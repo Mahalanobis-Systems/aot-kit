@@ -27,47 +27,71 @@ evidence_domains:
 categories:
 - orchestration.loop
 summary: 'Run the agent as a loop: the model reasons, calls a tool, reads the result and picks the next
-  step, until it answers or hits a cap. It pays where the agent has to find its own path and recover from
-  wrong steps: with the same lightweight models, each model''s best loop harness resolved 51 to 63 of
-  100 SWE-bench tasks against 17 to 39 for a fixed repair pipeline (the loops used 4.3 to 87.8 million
-  tokens per resolved task against 0.1 to 0.2 million), and on goal-only Google Maps tasks generic loops
-  that kept the full history beat a fixed-step loop by 9 to 28 points. Where the lookups or steps are
-  known in advance it buys little: a one-decision pipeline matched a tool loop on banking cases (90.5%
-  against 88.8% correct), a fixed-step loop matched generic ones on stepwise tests at 2.6 to 10.7 times
-  lower cost, and on web tasks with a trusted API, compiling a program before reading any page beat ReAct
-  by 11.1 points and kept injected content from steering its steps, at 2.0 to 4.4 times the cost. On current
-  models use native tool calling, carry the model''s reasoning across tool calls, bound the whole feedback
-  path, keep the per-step preamble small, and test per model and harness: with the model fixed, cost per
-  task differed up to 3x across production harnesses, and for lightweight models success differed 28 to
-  44 points across harnesses.'
+  step, until it answers or hits a cap, with its earlier reasoning and the full step history kept in context.
+  It pays where the agent has to find its own path and recover from wrong steps: with the same lightweight
+  models, each model''s best loop harness resolved 51 to 63 of 100 SWE-bench tasks against 17 to 39 for
+  a fixed repair pipeline (the loops used 4.3 to 87.8 million tokens per resolved task against 0.1 to
+  0.2 million), and on goal-only Google Maps tasks generic loops that kept the full history beat a fixed-step
+  loop by 9 to 28 points. Where the lookups or steps are known in advance it buys little: a one-decision
+  pipeline matched a tool loop on banking cases (90.5% against 88.8% correct), a fixed-step loop matched
+  generic ones on stepwise tests at 2.6 to 10.7 times lower cost, and on web tasks with a trusted API,
+  compiling a program before reading any page beat ReAct by 11.1 points and kept injected content from
+  steering its steps, at 2.0 to 4.4 times the cost. On current models use native tool calling but test
+  the call format per model, pass the model''s reasoning back across tool calls, keep the full history,
+  bound the whole feedback path and keep the per-step preamble small: dropping earlier reasoning cost
+  four open reasoning models 9 to 23 points on multi-hop questions, replacing past steps with one-line
+  briefs lowered all eight tested models'' scores on desktop tasks (by 6.7 to 24.5 points), and with the
+  model fixed, cost per task differed up to 3x across production harnesses, while for lightweight models
+  success differed 28 to 44 points across harnesses.'
 how: '1. Start from the cheapest design that could work and make the loop beat it. If every lookup can
   be run in advance, a pipeline that gathers them and asks for one decision may match it (90.5% against
   88.8% correct on banking cases); if the steps are prescribed, a tight fixed-step loop may match a generic
   one (same success on stepwise GUI tests at 2.6 to 10.7 times lower cost). Use the generic loop where
   the agent must pick its next step from what it finds or recover from wrong steps; where it reads untrusted
   content and a trusted API covers the actions, also test compiling the plan before any content is read
-  (6.c.i, 6.c.ii). 2. Use the provider''s native tool calling, not a text Thought/Action/Observation template.
-  3. Loop: call the model, run every tool call it returns, append each result to the history (errors included,
-  as observations), and call again; stop on a final answer or an explicit finish tool. Keep the accumulated
-  history rather than rebuilding a compact prompt each step: on goal-only Google Maps tasks, runs with
-  a wrong tool call still succeeded 78% to 83% of the time in generic loops that kept it, against 24%
-  to 53% in a fixed-step loop that rebuilt its prompt from a step log. 4. Let the model reason before
-  each action (interleaved or adaptive thinking; a think tool on models without it), and pass its reasoning
-  back unchanged across tool calls. 5. Cap steps, cost and wall time on the whole feedback path, retries
-  and handoffs included; count a cap hit as a failure (7.b.iii sizes the caps, 7.b.i catches stalls).
-  6. Keep the per-step preamble (system prompt and tool schemas) small: it and the growing history are
-  re-sent every step, and with the model fixed, cost per task differed up to 3x across production harnesses,
-  set by the preamble (16k tokens to under a thousand) times the step count. 7. Paired eval against the
-  step 1 baseline, per model and harness and separately for prescribed and goal-only tasks, several runs
-  per arm: success scored from the executed actions, not the final message (in one banking study, across five harnesses, 26.1%
-  of violations came with a message denying the executed action), steps, cost and tokens per task, latency,
-  cap-hit rate, and success after a wrong tool call.'
+  (6.c.i, 6.c.ii). 2. Default to the provider''s native tool calling rather than a text Thought/Action/Observation
+  template, but test the call format per model: on desktop tasks, changing only how calls were written
+  (native calls, a Python block or a JSON block) moved one model''s mean score by 21.2 points on average,
+  and for another, moving from native calls to a Python block cost 2.1 points with one tool interface
+  and gained 14.5 with another. Return parse and validation errors to the model rather than resending
+  the same request (with the error fed back, 98.7% of invalid first responses were fixed within three
+  attempts; see 2.b.i). 3. Loop: call the model, run every tool call it returns, append each result to
+  the history (errors included, as observations), and call again; stop on a final answer or an explicit
+  finish tool. Keep the accumulated history rather than rebuilding a compact prompt each step: on goal-only
+  Google Maps tasks, runs with a wrong tool call still succeeded 78% to 83% of the time in generic loops
+  that kept it, against 24% to 53% in a fixed-step loop that rebuilt its prompt from a step log, and on
+  desktop tasks replacing the full history with one-line briefs of past actions lowered all eight models''
+  scores (by 6.7 to 24.5 points; 11.5 for GPT 6 Astra). 4. Let the model reason before each action (interleaved
+  or adaptive thinking; a think tool on models without it), and pass its reasoning back unchanged across
+  tool calls, in the model''s own format: dropping earlier reasoning cost four open reasoning models 9
+  to 23 points of fully correct multi-hop answers. Check each provider''s retention default, which differs
+  by model (Claude Sonnet 4.5 strips earlier thinking; Claude Opus 4.5 and Sonnet 4.6 keep it and bill
+  it as input), and do not trim old reasoning with a sliding window: each advance rebuilds the cache behind
+  it, about 4 times the compute of keeping everything in one replay. Where tools are slow and latency
+  matters, test reasoning during the wait: short side reasoning forked while each tool ran and appended
+  to the next observation cut turns in all nine model-benchmark pairs tested and per-task wall time by
+  10.9% in a paired replay, with success unchanged in seven pairs and 10 to 12 points higher in two, at
+  66% to 182% more API cost (16% to 36% with one branch). 5. Cap steps, cost and wall time on the whole
+  feedback path, retries and handoffs included; count a cap hit as a failure (7.b.iii sizes the caps,
+  7.b.i catches stalls). 6. Keep the per-step preamble (system prompt and tool schemas) small: it and
+  the growing history are re-sent every step. With the model fixed, cost per task differed up to 3x across
+  production harnesses, set by the preamble (16k tokens to under a thousand) times the step count; across
+  five harnesses and eleven current models, success averaged 42.9% to 45.2% per harness while cost per
+  run ranged from $0.29 to $0.53, with Claude Code sending about 500,000 input tokens per run against
+  192,000 for Pi. 7. Paired eval against the step 1 baseline, per model and harness and separately for
+  prescribed and goal-only tasks, several runs per arm: success scored from the executed actions, not
+  the final message (in one banking study, across five harnesses, 26.1% of violations came with a message
+  denying the executed action), steps, cost and tokens per task, wall time, cap-hit rate, and success
+  after a wrong tool call; rerun it on each model when changing the call format, the history kept or whether
+  earlier reasoning is returned.'
 detect:
   static: A loop that alternates model call and tool dispatch, feeds results back, and has a max-iteration
     guard; check that the guard bounds the whole feedback path (retries, handoffs), not just the outer
-    loop.
+    loop, that earlier reasoning items or thinking blocks are passed back unchanged, and that the history
+    is appended to rather than rebuilt from a step log.
   traces: Thought before each action; observations used in the next thought; loops that ignore results;
-    final messages that contradict the executed actions.
+    final messages that contradict the executed actions; earlier reasoning missing from later requests;
+    runs ended by repeated malformed tool calls.
   evals: Success on tool-use tasks, scored from the executed actions; steps per task; tool error rate;
     success after a wrong tool call; tokens per resolved task.
   judge: Do thoughts inform the next action or are they boilerplate.
@@ -85,9 +109,11 @@ impact:
     when: 'tasks that need several dependent calls or recovery from wrong steps: each model''s best loop
       harness 51 to 63 of 100 SWE-bench tasks against 17 to 39 for a fixed repair pipeline (Zhao, Oct
       2026); EHR-SQL 45.9 to 72.2 over a single shot, BIRD 78.5 to 79.1 (Lu, Aug 2026); goal-only Google
-      Maps tasks +9 to +28 points for loops keeping the full history (Khoee, Oct 2026). No gain over a
-      one-decision pipeline when lookups can be precomputed (88.8% against 90.5%, Huyut, Nov 2026); a
-      compiled plan beat ReAct by 11.1 points on web tasks with a trusted API (Chow, Nov 2026)'
+      Maps tasks +9 to +28 points for loops keeping the full history (Khoee, Oct 2026); dropping earlier
+      reasoning cost 9 to 23 points on multi-hop questions (Wisznia, Nov 2026) and one-line step briefs
+      in place of the full history 6.7 to 24.5 points on desktop tasks (Zhao, Nov 2026). No gain over
+      a one-decision pipeline when lookups can be precomputed (88.8% against 90.5%, Huyut, Nov 2026);
+      a compiled plan beat ReAct by 11.1 points on web tasks with a trusted API (Chow, Nov 2026)'
     basis: evidence
   cost:
     effect: degrades
@@ -95,17 +121,23 @@ impact:
     when: 'one model call per step, each re-sending the preamble and the growing history: 4.3 to 87.8
       million tokens per resolved SWE-bench task in loop harnesses against 0.1 to 0.2 million for a fixed
       pipeline (Zhao, Oct 2026); generic loops 1.9 to 10.7 times the cost per task of a compact fixed-step
-      loop (Khoee, Oct 2026); up to 3x across harnesses with the model fixed (Liu and Han, Oct 2026);
-      but ReAct cost 2.0 to 4.4 times less than a compiled plan (Chow, Nov 2026)'
+      loop (Khoee, Oct 2026); up to 3x across harnesses with the model fixed (Liu and Han, Oct 2026) and
+      $0.29 to $0.53 per run across five harnesses at near-equal success (Koc, Nov 2026); dropping earlier
+      reasoning cost 1.7 to 1.9 times keeping it on a science simulator when the server reuses cached
+      generated states, and a sliding reasoning window about 4 times (Wisznia, Nov 2026); reasoning during
+      tool waits added 66% to 182% (Sun, Aug 2026); but ReAct cost 2.0 to 4.4 times less than a compiled
+      plan (Chow, Nov 2026)'
     basis: evidence
   performance:
     effect: mixed
     size: medium
     when: 'serial calls, one per step: median 23 to 169 model calls per SWE-bench run in loop harnesses
-      against 4 for a fixed pipeline (Zhao, Oct 2026); yet faster than heavier designs: 60 to 87 s per
-      web task against 327 s for a compiled plan (Chow, Nov 2026), up to 8x faster than elaborate text-to-SQL
-      pipelines (Lu, Aug 2026), and generic loops 3 to 57 s faster per task than a fixed-step loop that
-      observed the screen every step (Khoee, Oct 2026)'
+      against 4 for a fixed pipeline (Zhao, Oct 2026); the harness alone moved median run time from 1.31
+      to 2.86 minutes with the same models (Koc, Nov 2026); reasoning during tool waits cut per-task wall
+      time 10.9% and turns in nine of nine settings (Sun, Aug 2026); yet faster than heavier designs:
+      60 to 87 s per web task against 327 s for a compiled plan (Chow, Nov 2026), up to 8x faster than
+      elaborate text-to-SQL pipelines (Lu, Aug 2026), and generic loops 3 to 57 s faster per task than
+      a fixed-step loop that observed the screen every step (Khoee, Oct 2026)'
     basis: evidence
   security:
     effect: degrades
@@ -119,9 +151,9 @@ impact:
     effect: mixed
     size: medium
     when: 'each action is a tool call in the trace, and the trace, not the transcript, is the record to
-      audit: in one banking study, across five harnesses, 26.1% of rule violations came with a customer message denying the action
-      just executed (Huyut, Nov 2026); with a vendor-maintained loop the team controls less of what the
-      model receives and must keep its own run records (Khoee, Oct 2026)'
+      audit: in one banking study, across five harnesses, 26.1% of rule violations came with a customer
+      message denying the action just executed (Huyut, Nov 2026); with a vendor-maintained loop the team
+      controls less of what the model receives and must keep its own run records (Khoee, Oct 2026)'
     basis: evidence
   brand:
     effect: none
@@ -135,11 +167,13 @@ measure:
   how: 'paired eval of the loop against the cheapest design that could work (one call, a precomputed pipeline,
     a fixed-step loop, or a compiled plan where untrusted content is read), per model and harness and
     separately for prescribed and goal-only tasks, several runs per arm: success scored from the executed
-    actions, steps, cost and tokens per task, latency, cap-hit rate, and success after a wrong tool call;
-    use the full task pool, since 45 tasks catch a 12.9-point gap only half the time'
+    actions, steps, cost and tokens per task, wall time, cap-hit rate, and success after a wrong tool
+    call; rerun on each model when changing the call format, the history kept or whether earlier reasoning
+    is returned; use the full task pool, since 45 tasks catch a 12.9-point gap only half the time'
 - method: monitor
-  how: steps per task, cap-hit rate, tool error rate, preamble tokens per call, cost and tokens per resolved
-    task, and final messages that contradict the action log
+  how: steps per task, cap-hit rate, tool error and malformed-call rate, preamble tokens per call, whether
+    earlier reasoning is returned on each call, cost, tokens and wall time per resolved task, and final
+    messages that contradict the action log
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -356,6 +390,107 @@ evidence:
   direction: mixed
   measured: true
   locator: Abstract; §II-A Table I; §II-D; §III Table III; §IV Finding 4; §V Table V, Findings 5 and 6
+- source: 'Juan Wisznia, Santiago Luis Groba Alonso, Matías Gómez Taddeo, Gonzalo Zabaleta, Joaquín Cullen,
+    Luciano Del Corro (Universidad de San Andrés), "Think or Remember: The Exchange Rate of Agentic Inference",
+    https://arxiv.org/abs/2611.10982'
+  date: '2026-11-07'
+  task: Rerun reasoning-model agents live from the same fork points with the model's earlier reasoning
+    returned in later prompts (Keep) or removed (Drop), and price live runs and replays of recorded runs
+    with an operation-count cost model checked against an instrumented vLLM, under different server cache
+    rules
+  effect: 'Live from the same forks, with the server reusing cached generated states: on title-hidden
+    HotpotQA, Drop lost 13.3 (Qwen3-8B), 13.9 (Qwen3-4B), 22.7 (Qwen3-30B-A3B) and 9.2 (gpt-oss-20b) points
+    of fully correct answers, every interval excluding zero, at cost ratios of 0.70 to 0.92 with intervals
+    including 1; on ScienceWorld, Drop cost 1.74, 1.73 and 1.94 times Keep for Qwen3-8B, 30B-A3B and 32B
+    (1.18 for 4B, interval including 1) with success differences spanning zero, while gpt-oss-20b solved
+    20 of 88 tasks under Drop against 3 under Keep. On the same recorded Qwen3-8B ScienceWorld runs, Drop
+    cost 1.74 times Keep when the server reuses generated states and 0.34 times when it reuses nothing.
+    Replaying 132 recorded runs, a sliding window keeping the latest five reasoning blocks cost 3.97 to
+    4.56 times keeping everything, because each advance rebuilt the cache, while deleting each block at
+    once stayed within 2% of keeping. Carrying history across distinct tasks under Keep cost 0.60 of fresh
+    sessions but solved 17 of 96 new tasks against 30.'
+  conditions: Qwen3 4B, 8B, 30B-A3B and 32B and gpt-oss-20b served on vLLM at different precisions, plus
+    recorded hosted Qwen3.7-Plus runs; ScienceWorld (52 to 126 forks per model) and HotpotQA with paragraph
+    titles hidden and only the answer graded (88 to 195 forks); episodes of up to 30 calls (12 on HotpotQA)
+    in a 32K window; costs are operation counts at declared coefficients, not billed prices; for gpt-oss
+    both arms used custom renderings of earlier turns, which the authors say do not separate content from
+    formatting; fixed arm order in the fork studies; independent
+  direction: supports
+  measured: true
+  locator: Abstract; §4.2; §4.3; §4.4 Table 1; §4.5; App. C; App. E.3
+- source: Ji Zhao, Taiqiang Wu, Xinlei Yu, et al. (USTC, JD.COM, HKU, CUHK and others), "Harness Tax for
+    GUI Agents", https://arxiv.org/abs/2611.36377
+  date: '2026-11-26'
+  task: 'Hold the model, prompt template and serving fixed and vary only the harness on 55 OSWorld desktop
+    tasks over 126 configurations: action interface, output protocol (native tool calls, calls written
+    in a Python block, or JSON objects in a code block), history (all previous turns, recent turns with
+    briefs of earlier ones, or one-line operation briefs only), screenshot budget and input resolution'
+  effect: Replacing full interaction histories with operation briefs lowered mean scores for all eight
+    models with one screenshot, by 6.66 (Qwen3.5 397B) to 24.47 points (DeepSeek v4.1 Flash), 11.45 for
+    GPT 6 Astra; Qwen3.8 Flash Next fell from 73.48% to 55.41%. Changing only the output protocol moved
+    Kimi K3's mean score by 21.24 points on average; for Qwen3.8 Flash Next, switching from native calls
+    to Python blocks cost 2.10 points under one action interface and gained 14.52 under another. The action
+    interface was the largest factor for six of eight models (over 18 matched settings, +38.52 points
+    for Kimi K3 and -34.48 for Qwen3.8 Flash Next). Across configurations, GPT 6 Astra spanned 84.27 to
+    94.18 (10th to 90th percentile) and Claude Fable 5 52.45 to 88.33. With validation errors fed back,
+    98.70% of invalid first responses became valid within three attempts.
+  conditions: GLM 5.3 Flash, DeepSeek v4.1 Flash, Kimi K3, Kimi K2.6, Qwen3.8 Flash Next, Qwen3.5 397B,
+    GPT 6 Astra and Claude Fable 5 at the highest available reasoning effort; 55 OSWorld tasks across
+    ten applications, scored on the final desktop state; 50-decision budget; each configuration run once;
+    in the main runs invalid responses were resent up to three times without error feedback; independent
+  direction: mixed
+  measured: true
+  locator: Abstract; §1; §3; §4.1; §5.2 Table 1; §5.3; §5.4; App. B.5
+- source: 'Vincent Koc, Aditya Washikar, Rishab Naveen Venkataraman, Onur Solmaz, et al. (OpenClaw Foundation,
+    Parsewave, Red Hat, NVIDIA and others), "ShellBench: What Matters More for AI Agents, Models, or Harness
+    for Everyday Tasks", https://arxiv.org/abs/2611.32946'
+  date: '2026-11-24'
+  task: Run twelve models through five shipped agent harnesses with their default tools (Claude Code,
+    Codex, Hermes, OpenClaw, Pi) at three reasoning levels, three attempts each, on 100 everyday tasks
+    set in messy file workspaces, graded for correctness and safety
+  effect: Model means ranged from 62.5% to 18.8% pass@1, while the five harness means stayed between 42.9%
+    (Claude Code) and 45.2% (OpenClaw). Over the eleven models run in all five harnesses, the model explained
+    95.7% of the variance in configuration means, the harness 0.36% and their interaction 4.0% (65.6%
+    and 16.5% among the five strongest models); within a model, harnesses spanned a median of 6.2 points
+    (9.9 for the five strongest), the largest deviation 9.2 points below a model's mean. Averaged over
+    ten models, a run cost an estimated $0.29 in Pi, $0.32 in Codex, $0.33 in Hermes, $0.51 in Claude
+    Code and $0.53 in OpenClaw; median run time was 1.31 minutes in Pi and 2.86 in OpenClaw, and per model
+    the slowest harness took 1.5 to 3.3 times as long as the fastest. Pi averaged 192,000 input and 7,800
+    output tokens per run against 500,000 and 10,800 in Claude Code, where tool calls rose 59% on average.
+    Harness choice explained 4.7% of the variation in safety failures.
+  conditions: Twelve current models including GPT-6 Astra, Claude Fable 5.2, GPT-6.1 Sol, Gemini 4 Carbon
+    and Claude Sonnet 5.5; 53,100 rollouts run 7 to 20 November 2026; 90 tasks graded by a GPT-6.1 Sol
+    judge (89.9% agreement with human consensus on 278 sampled criterion decisions, kappa 0.75) and 10
+    by code tests, all-or-nothing; costs estimated from recorded tokens at OpenRouter list prices with
+    heuristic cache accounting; a harness comparison changes prompt, tools and runtime together; several
+    authors maintain OpenClaw, one of the five harnesses
+  direction: mixed
+  measured: true
+  locator: Abstract; §4.1; §4.3; §5.1 Fig. 3; §5.2; §5.3; §5.4 Fig. 6; §5.5; §6
+- source: 'Zhensu Sun, Chengran Yang, Yunbo Lyu, Jieke Shi, David Lo (Singapore Management University),
+    "Second Thought: Reasoning in Parallel as LLM Agents Act and Observe", https://arxiv.org/abs/2608.13667'
+  date: '2026-08-13'
+  task: When each thought ends, fork four short reasoning branches (check assumptions, recall earlier
+    constraints, rehearse next steps, draft alternatives) that run while the action is sent and the tool
+    executes, stop them when the observation arrives, and append their completed points (at most five
+    per branch) to the tool message for the next turn; compared with the unmodified loop and with a compute-matched
+    control that forces the same extra reasoning onto the main thought
+  effect: 'Turns fell in all nine model-benchmark pairs (significant in five) and main-thread output tokens
+    fell in six, by up to 43% (36,519 to 20,798 on SWE-Bench Pro with Qwen3.6-Plus). Pass@1 was not significantly
+    changed in seven pairs and rose significantly in two, both on Terminal-Bench 2.1: 39.3% to 51.7% (Qwen3.6-Plus)
+    and 49.4% to 59.6% (MiniMax-M3). In the four settings where the compute-matched control ran, Pass@1
+    was higher with 1.3 to 3.2 times fewer main-thread tokens; forcing longer reasoning onto the main
+    thread cut Qwen3.6-Plus on SWE-Bench Pro from 52.0% to 48.7%. In a paired replay, median per-task
+    wall time fell from 256.9 s to 229.0 s (-10.9%). API cost per SWE-Bench Pro task rose 66.4% to 181.5%
+    with four branches (16.3% to 35.5% with one), mostly from cached prefix reads.'
+  conditions: DeepSeek-V4-Flash, Qwen3.6-Plus and MiniMax-M3 with native thinking on, via streaming APIs;
+    SWE-Bench Pro (random 150-instance subset, mini-SWE-agent, 100-turn limit), Terminal-Bench 2.1 (89
+    tasks) and τ3-bench banking (97 tasks); one run per setting, McNemar tests with Benjamini-Hochberg
+    correction; the timing replay used 50 SWE-Bench Pro instances, one model, three repeats; the compute-matched
+    control could run in four of nine settings; the authors' own method; independent
+  direction: supports
+  measured: true
+  locator: Abstract; Method; Experiments Table 1; Measured Timing Analysis; Table 2; Table 3
 assessment:
   qa:
     unit: Loop terminates; max_turns respected; tool result is appended to the next prompt.
@@ -402,6 +537,10 @@ related:
 - 10.c.i
 - 7.d.ii
 - 7.a.ii
+- 6.b.i
+- 5.a.i
+- 1.b.i
+- 2.b.i
 provenance:
   layer: target
   origin: observed
@@ -409,15 +548,20 @@ provenance:
   sub_type: control_flow
   library_group: Prompting Strategies
   library_source: master
-caveats: 'The 2022 gains came from few-shot text prompting on PaLM-540B, and a 2024 study found the interleaved
-  reasoning in that template mattered little next to the choice of examples. The newer comparisons are
-  single studies with limits: the pipeline that matched the loop on banking cases ran four open models
-  with reasoning off, the fixed pipeline the loops beat on SWE-bench ran without its own test validation
-  and with one run per pairing, and the compiled plan that beat ReAct needs a trusted API per site, ran
-  its compiler inside coding-agent harnesses at high or medium reasoning effort while ReAct called the
-  models directly, and cost 2.0 to 4.4 times more. Harness and reasoning effects depend on the model:
-  two of three production harnesses were within 5 points on 447 tasks while the third trailed by up to
-  9.2, six harnesses spread 28 to 44 points on lightweight models, and switching thinking off cost one
-  harness 11 points and moved two others by less than the noise. Every tool result feeds the next action,
-  so untrusted content can steer the loop: contain it (10.c.i) or commit to a plan before reading it (6.c.i,
-  6.c.ii), and compare harnesses only on large task pools.'
+caveats: 'The 2022 gains came from few-shot text prompting on PaLM-540B (a 2024 study found the interleaved
+  reasoning mattered little next to the choice of examples), and the newer loop-against-pipeline comparisons
+  are single studies with limits: four open models with reasoning off on the banking cases, one run per
+  pairing and a pipeline without its own test validation on SWE-bench, and a compiled plan that needs
+  a trusted API per site, ran inside coding-agent harnesses at higher effort and cost 2.0 to 4.4 times
+  more. Harness, call-format and history effects depend on the model: two of three production harnesses
+  were within 5 points on 447 tasks (the third trailed by up to 9.2) and five harness averages fell between
+  42.9% and 45.2% across eleven current models (in a study co-written by maintainers of one harness),
+  six harnesses spread 28 to 44 points on lightweight models, the call format helped or hurt by model
+  and tool interface in single runs where malformed calls got no error feedback, and switching thinking
+  off cost one harness 11 points and moved two others by less than the noise. The reasoning-retention
+  evidence comes from open models of 4B to 32B parameters on runs of at most 30 calls, priced as computed
+  operations: dropping reasoning lost 9 to 23 points on multi-hop questions but changed success within
+  noise on a science simulator, and reasoning during tool waits is one group''s method, one run per setting,
+  at 66% to 182% more API cost. Every tool result feeds the next action, so untrusted content can steer
+  the loop: contain it (10.c.i) or commit to a plan before reading it (6.c.i, 6.c.ii), and compare harnesses
+  only on large task pools.'

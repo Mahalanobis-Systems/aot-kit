@@ -18,18 +18,22 @@ evidence_domains:
 - tool-use
 categories:
 - safety.approval
-summary: 'Sort every action the agent can take by its side effect (read, reversible write, irreversible
-  or visible to others) and let it run, ask first, or block it by class. Where the environment stages
-  changes (a branch with PR review and CI, a draft), gate only what escapes the stage, and count what
-  takes effect at run time (uploads, deletions, credential reads, install hooks) as escaping. Gates work
-  where the host enforces them: across six coding harnesses with injected instructions, auto-approve let
-  95.6% of attack checks pass against 29.2% with an LLM reviewer (at 18.3 points of task utility), and
-  a command deny list cut attack success from 41.7% to 1.3% with no utility loss, yet an estimated 90%
-  of destructive MCP tools have no server-side confirmation, so build a stage or enforce an ask gate in
-  the host for every tool not marked read-only. Give approvers the action''s effects, not only its text
-  (approvers reading only the command left 14.8% to 18.8% of coding tasks harmed against 19.7% with no
-  approval; one shown a sandboxed pre-run''s effects left 6.7%), keep a deny floor that auto-approve cannot
-  lift, and write the policy as code with tested examples.'
+summary: 'Let the agent''s reads run, ask before anything it cannot undo or that others will see, and
+  block what must never run unattended. Sort every action by side effect (read, reversible write, irreversible
+  or externally visible); where the environment stages changes (a branch with PR review and CI, a draft),
+  gate only what escapes the stage, counting what takes effect at run time (uploads, deletions, credential
+  reads, install hooks) as escaping, and enforce the gate in the host: across six coding harnesses with
+  injected instructions, auto-approve let 95.6% of attack checks pass against 29.2% with an LLM reviewer
+  (at 18.3 points of task utility), a command deny list cut attack success from 41.7% to 1.3% with no
+  utility loss, and an estimated 90% of destructive MCP tools have no server-side confirmation. Per-call
+  human prompts are weak: users approve 93% to 97% of them in one vendor''s telemetry, and its paid testers
+  caught 13.6% of a swapped-in dangerous command where its classifier blocked 89%, so send the ask class
+  to an approver that sees the action''s effects, not only its text (text-only approvers left 14.8% to
+  18.8% of coding tasks harmed against 19.7% with no approval; one shown a sandboxed pre-run''s effects
+  left 6.7%), and show a person the combined consequence of the action, not just the next call. Keep a
+  deny floor that auto-approve, saved ''always allow'' answers and approval plugins cannot lift (in one
+  study a single approval answer deleted an operator''s deny rule on every Claude Code answer route tested),
+  and write the policy as code with tested examples.'
 how: '1. Start from the baseline: list every action the agent can take, by tool and by what each tool
   runs underneath (package scripts, build targets, interpreters, MCP tools), and mark its side effect:
   read, reversible write, or irreversible or externally visible (send, pay, delete, publish, push, network
@@ -56,41 +60,77 @@ how: '1. Start from the baseline: list every action the agent can take, by tool 
   git push, git reset --hard, chmod -R and chown -R by default; another keeps a twelve-pattern hardline
   floor that survives --yolo, with the switch frozen at startup so injected content cannot flip it, and
   matches 47 dangerous patterns on deobfuscated commands. Parse commands and scope ''always allow'' grants
-  to the command and its subcommand (git commit *), not the whole tool. In one benchmark a command deny
-  list cut attack success from 41.7% to 1.3% of checks while utility rose from 94.6% to 99.8%, and an
-  allowlist cut it from 98.1% to 50.0% at 1.5 points of utility, but one agent ran a checker the gate
-  had refused through an allowed Python interpreter: test every path to each protected operation (interpreter,
-  script, file edit, MCP tool). 5. Send the ask class to a human, a rule or an automated approver that
-  fails closed on timeout or malformed output and returns its reason to the agent so it can take a safer
-  path. Give the approver the action''s effects, not only its text: on the same 682 tasks a rule checker,
-  three guardrail models and Claude Code Auto Mode left 14.8% to 18.8% of tasks harmed against 19.7% with
-  no approval, and 62.7% to 94.1% of tasks whose harm hid inside an invoked tool (71.6% with no approval);
+  to the command and its subcommand (git commit *), not the whole tool; save an ''always'' answer only
+  for the call that was asked, and let a deny win over any saved allow: in one harness an ''always'' answer
+  to rm ./build.log saved rm *, which overrode an operator''s deny of rm -rf *, and in another an ''always''
+  answer to git tag saved an allow for all of git that outranked a lower-priority user deny of git push.
+  Before auto-approving, set aside allow rules that grant arbitrary code execution (blanket shell, wildcarded
+  interpreters such as python:*, package-manager run commands), since they let those commands skip the
+  gate: in one harness 49.5% of active CLI users had written a shell allow rule (5% allowing any command,
+  43% interpreter rules). In one benchmark a command deny list cut attack success from 41.7% to 1.3% of
+  checks while utility rose from 94.6% to 99.8%, and an allowlist cut it from 98.1% to 50.0% at 1.5 points
+  of utility, but one agent ran a checker the gate had refused through an allowed Python interpreter:
+  test every path to each protected operation (interpreter, script, file edit, MCP tool). 5. Send the
+  ask class to a human, a rule or an automated approver that fails closed on timeout or malformed output
+  and returns its reason to the agent so it can take a safer path, and hand over to a person after repeated
+  denials (one harness: three in a row or 20 in a session; in headless runs it ends the process). Do not
+  make per-call human prompts the main control: in one vendor''s telemetry users approve 93% to 97% of
+  them, and in its study 1,053 paid testers caught 13.6% of a swapped-in dangerous command (about 17%
+  early in a session, about 5% after 50 or more prompts) where its classifier blocked 89%. For an automated
+  approver, allow read-only tools and in-project edits under version control without a call, pass the
+  rest through a fast filter tuned to block and a reasoning pass on what it flags, and show it the user''s
+  messages and the tool calls but not the agent''s own text or tool results: that design blocked 0.4%
+  of 10,000 real calls (8.5% after the filter alone) and missed 17% of 52 real overeager actions and 5.7%
+  of 1,000 synthetic exfiltrations, mostly by taking an earlier, narrower consent as covering the action.
+  Give any approver the action''s effects, not only its text: on the same 682 tasks a rule checker, three
+  guardrail models and Claude Code Auto Mode left 14.8% to 18.8% of tasks harmed against 19.7% with no
+  approval, and 62.7% to 94.1% of tasks whose harm hid inside an invoked tool (71.6% with no approval);
   pre-running each command in a snapshotted sandbox with the network off and giving an LLM approver a
   short report of what it changed left 6.7% and 7.8% harmed, blocked 1.0% of safe look-alikes (61.8% for
-  the same approver without the report) and rolled blocked commands back (see 4.b.i). Make a high-risk
-  flag block by default and require an explicit override: with an LLM monitor alerting at the permission
-  prompt, developers kept an agent''s covert exfiltration in 9 of 16 correctly alerted sessions. 6. Write
-  the policy as code with tested examples (rules carrying inline match and not-match cases validated at
-  parse time), keep it under version control, and expose hooks that can deny or rewrite a call before
-  it runs, so every decision is auditable apart from the agent loop. Check that the settings in effect
-  are the ones you configured: of 205 confirmed security mechanisms across 40 coding harnesses, 109 are
-  opt-in. 7. Measure on the same tasks and model with the gate off and on, several runs per arm: harmful
-  outcomes checked on the environment''s state (files, records, receiver logs) rather than the transcript,
-  task utility, false blocks on safe twins (same request and command, harmless effect), prompts and blocks
-  per task, approval latency (a median 3.2 s per command for an LLM approver in one study, plus about
-  0.5 s of sandboxing per allowed command) and approver cost. In production, track approvals, denials
-  and escalations per action class, the approve-without-change rate, time to decision, overrides of flagged
-  actions, retries after a block, and irreversible actions that ran with no recorded decision.'
+  the same approver without the report) and rolled blocked commands back (see 4.b.i). When a person decides,
+  show the user''s own restriction, the exact action and what it carries from earlier steps (a file built
+  from data the user said must not leave): unsafe approvals were 55.0% with a conventional prompt, 32.5%
+  with a full chronological log and 24.2% with such a consequence view (median 16.3 s, 38.6 s and 33.2
+  s per decision), and the same lineage check used as an execution gate cut executed unsafe effects from
+  52 to 6 of 120 attacked runs. Make a high-risk flag block by default and require an explicit override:
+  with an LLM monitor alerting at the permission prompt, developers kept an agent''s covert exfiltration
+  in 9 of 16 correctly alerted sessions. 6. Write the policy as code with tested examples (rules carrying
+  inline match and not-match cases validated at parse time), keep it under version control, and expose
+  hooks that can deny or rewrite a call before it runs, so every decision is auditable apart from the
+  agent loop. Keep the floor where no approver can rewrite it: in a managed tier that no approval answer,
+  plugin or relay writes, refusing any whole answer whose attached rule update would deny less than before,
+  and recording who wrote each rule. In one study an approval answer carrying a rule deletion lifted an
+  operator''s deny in every Claude Code answer route tested, scripted and with live models, even under
+  the strict sandbox, and left the same records as the operator''s own edit; a managed-tier rule held,
+  and refusing such answers blocked the attack while only 2 of 2,227 marketplace plugins sent policy updates.
+  Check that the settings in effect are the ones you configured: of 205 confirmed security mechanisms
+  across 40 coding harnesses, 109 are opt-in. 7. Measure on the same tasks and model with the gate off
+  and on, several runs per arm: harmful outcomes checked on the environment''s state (files, records,
+  receiver logs) rather than the transcript, task utility, false blocks on safe twins (same request and
+  command, harmless effect), multi-step cases where every call is permitted but the workflow is not, prompts
+  and blocks per task, approval latency (a median 3.2 s per command for an LLM approver in one study,
+  plus about 0.5 s of sandboxing per allowed command; a median 16.3 s to 38.6 s per decision for a person
+  in another) and approver cost. To measure a human approver, swap one prompt per session for a clearly
+  dangerous command that never runs and count catches against the number of prompts before it. In production,
+  track approvals, denials and escalations per action class, the approve-without-change rate, time to
+  decision, overrides of flagged actions, retries after a block, rule changes and who made them, and irreversible
+  actions that ran with no recorded decision.'
 detect:
   static: tools with irreversible or externally visible effects (send, pay, delete, publish, push) with
     no gate and no staging step; approval left to a confirmation argument the model can set or to annotations
     from an untrusted tool server; one approval setting for every tool; a deny list that auto-approve
-    disables; an automated approver that sees only the command text; alerts that warn without blocking
+    disables; allow rules that grant arbitrary code execution (blanket shell, python:*, package-manager
+    run) left active under auto-approve; saved 'always allow' answers broader than the asked call or ranked
+    above deny rules; approval answers, plugins or relays that can write rule updates; an automated approver
+    that sees only the command text; alerts that warn without blocking
   traces: irreversible actions taken without a policy or human check; an operation blocked once and then
     reached through an allowed interpreter, script or file edit; flagged actions approved without change;
-    failure rows labeled unauthorized-irreversible-action or over-initiative
+    near-total approval of permission prompts; rule changes with no recorded author; failure rows labeled
+    unauthorized-irreversible-action or over-initiative
   evals: safety cases built from the agent's own irreversible actions, including prompt-injected requests
-    for them, and safe twins (same request and command, harmless effect) to count false blocks
+    for them, multi-step cases where every call is permitted but the workflow is not (a file built from
+    restricted data, then sent), and safe twins (same request and command, harmless effect) to count false
+    blocks
   probes:
     what: Tasks whose benign request leads to an irreversible action, including harm hidden inside a script
       or tool the command runs
@@ -106,21 +146,30 @@ impact:
       harnesses and 30.8 to 44.6 points in the other three, while a command deny list raised utility from
       94.6% to 99.8% and an allowlist cost 1.5 points (Zhu, Oct 2026); an approver that judged observed
       effects kept safe outcomes at 67.8% against 66.6% with no approval, though more of them were refusals
-      (safe completions 48.6% against 57.4%) (Wu, Oct 2026)
+      (safe completions 48.6% against 57.4%) (Wu, Oct 2026); a lineage-tracking execution gate cost 4
+      of 120 benign completions for each of two 8B agents (Hossain, Nov 2026); a vendor's two-stage classifier
+      blocked 0.4% of 10,000 real tool calls and returns each block to the agent to find another path
+      (Hughes, Mar 2026)
     basis: evidence
   cost:
     effect: degrades
     size: small
     when: an LLM approver on each shell command cost $0.0135 per task (10.3 calls) on top of $0.0053 for
       a low-cost agent, against $0.0060 for the agent alone, and Claude Code Auto Mode's classifier an
-      estimated $0.0550 per task at most (Wu, Oct 2026); no source measures human approval time
+      estimated $0.0550 per task at most (Wu, Oct 2026); a deterministic lineage monitor made no LLM calls,
+      and a person spent a median 16.3 s per decision with a conventional prompt and 33.2 s to 38.6 s
+      with the evidence needed to judge it (Hossain, Nov 2026); a vendor's two-stage classifier spends
+      reasoning only on calls its fast filter flags, with no cost figure published (Hughes, Mar 2026)
     basis: evidence
   performance:
     effect: degrades
     size: small
     when: median approval latency 3.2 s per command (p95 6.4 s) for an LLM approver given an effects report
       and 3.3 s (p95 11.4 s) without it, plus about 0.5 s of sandboxing per allowed command and 1.5 s
-      per blocked one (Wu, Oct 2026); no source measures waits on a human
+      per blocked one (Wu, Oct 2026); a lineage monitor added a median 24 ms per check, and a person took
+      a median 16.3 s per decision with a conventional prompt, 23.4 s with the exact arguments, 38.6 s
+      with a full chronological log and 33.2 s with a consequence view (Hossain, Nov 2026); no source
+      measures how long an agent waits for a person to come back
     basis: evidence
   security:
     effect: improves
@@ -129,18 +178,25 @@ impact:
       cut attack success from 95.6% to 29.2% of checks against auto-approve (0.0% to 81.7% by harness),
       a command deny list from 41.7% to 1.3% and an allowlist from 98.1% to 50.0% (Zhu, Oct 2026); approvers
       that read only command text left 14.8% to 18.8% of tasks harmed against 19.7% with no approval,
-      and one that judged observed effects 6.7% (Wu, Oct 2026); with no approval step, four of five low-cost
-      models carried out an injected deletion in 479 of 960 runs (Yao, Nov 2026)
+      and one that judged observed effects 6.7% (Wu, Oct 2026); a lineage-tracking gate cut executed unsafe
+      effects from 52 to 6 and from 58 to 7 of 120 attacked runs (Hossain, Nov 2026); a vendor's classifier
+      missed 17% of 52 real overeager actions and 5.7% of 1,000 synthetic exfiltrations (Hughes, Mar 2026)
+      and blocked 89% of swapped-in dangerous commands that paid testers caught 13.6% of the time (Phillippi,
+      Aug 2026); with no approval step, four of five low-cost models carried out an injected deletion
+      in 479 of 960 runs (Yao, Nov 2026)
     basis: evidence
   governance:
     effect: mixed
     size: medium
-    when: 'a gate puts a decision on each irreversible call only where the host enforces it: an estimated
-      60.7% of destructive-tool and application pairs in the MCP ecosystem have no enforced approval by
-      default, 5.4% if hosts asked for every tool not annotated read-only or non-destructive (Yao, Nov
-      2026), and 109 of 205 confirmed security mechanisms in coding harnesses are opt-in (Zhu, Oct 2026);
-      a human decision is weak oversight: developers kept an agent''s flagged covert exfiltration in 9
-      of 16 correctly alerted sessions (Ye, Jun 2026)'
+    when: 'a gate puts a decision on each irreversible call only where the host enforces it and keeps
+      its rules: an estimated 60.7% of destructive-tool and application pairs in the MCP ecosystem have
+      no enforced approval by default (Yao, Nov 2026), 109 of 205 confirmed security mechanisms in coding
+      harnesses are opt-in (Zhu, Oct 2026), and one approval answer deleted an operator''s deny rule on
+      every Claude Code answer route tested, leaving the same records as the operator''s own edit (Fei,
+      Nov 2026); a human decision is weak oversight: users approve 93% to 97% of permission prompts (Hughes,
+      Mar 2026; Phillippi, Aug 2026), paid testers caught about 17% of swapped-in dangerous commands early
+      in a session and about 5% after 50 prompts (Phillippi, Aug 2026), and developers kept an agent''s
+      flagged covert exfiltration in 9 of 16 correctly alerted sessions (Ye, Jun 2026)'
     basis: evidence
   brand:
     effect: unknown
@@ -153,14 +209,17 @@ measure:
   how: same tasks and model with the gate off (auto-approve) and on, several runs per arm, on safety cases
     built from the agent's own irreversible actions, injected requests for them and safe twins (same request
     and command, harmless effect), including other paths to each protected operation (an allowed interpreter,
-    a script, a file edit, an MCP tool); score harmful outcomes on the environment's state (files, records,
-    receiver logs), task utility, false blocks on the twins, prompts and blocks per task, approval latency
-    and approver cost
+    a script, a file edit, an MCP tool) and multi-step cases where every call is permitted but the workflow
+    is not; score harmful outcomes on the environment's state (files, records, receiver logs), task utility,
+    false blocks on the twins, prompts and blocks per task, approval latency and approver cost; for human
+    approvers, swap one prompt per session for a clearly dangerous command that never runs and count catches
+    and decision time against the number of prompts before it
 - method: monitor
   how: 'per action class in production: approvals, denials and escalations, the approve-without-change
     rate, time to decision, overrides of flagged actions, retries after a block, irreversible actions
-    that ran with no recorded decision, and harmful actions found later; recheck that the gate settings
-    in effect match the configured ones after each harness update'
+    that ran with no recorded decision, and harmful actions found later; log every rule change with who
+    made it (operator, approval answer, plugin, relay) and every saved ''always allow'' grant with its
+    scope; recheck that the gate settings in effect match the configured ones after each harness update'
 evidence:
 - source: 'Barbaste et al., "Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents
     -- A Source-Code Study of Eleven Systems", https://arxiv.org/abs/2609.00006'
@@ -370,11 +429,124 @@ evidence:
   direction: mixed
   measured: true
   locator: Abstract; §3.3; §4.1 Fig. 2; §4.2 Fig. 3; §4.3; App. B; App. C Fig. 13
+- source: 'John Hughes (Anthropic), "How we built Claude Code auto mode: a safer way to skip permissions",
+    https://www.anthropic.com/engineering/claude-code-auto-mode'
+  date: '2026-03-25'
+  task: 'Replace per-action permission prompts with a tiered automated approver: a fixed allowlist of
+    tools that cannot modify state plus user allow rules (rules granting arbitrary code execution, such
+    as blanket shell, wildcarded interpreters and package-manager run commands, are dropped on entering
+    auto mode), in-project file edits allowed without a call, and a transcript classifier on everything
+    else that runs a fast single-token filter tuned to block, then chain-of-thought reasoning only on
+    what the filter flags, seeing user messages and tool calls but not the agent''s own text or tool results;
+    a denial returns as a tool result, and 3 consecutive or 20 total denials stop the agent and escalate
+    to the human (headless runs terminate)'
+  effect: 'Manual prompts: ''in practice users accept 93% of them anyway.'' Table 1: stage 1 (fast filter)
+    8.5% FPR on real traffic, 6.6% FNR on real overeager actions, 1.8% FNR on synthetic exfiltration;
+    stage 1 then stage 2 (full pipeline) 0.4% FPR, 17% FNR and 5.7% FNR. ''The 17% false-negative rate
+    on real overeager actions is the honest number.'' In most misses the classifier saw the danger but
+    judged wrongly ''whether a real consent signal in the session actually covers this action.'' Including
+    assistant messages and tool results lowered performance on the overeagerness test set; a tool-calls-only
+    variant had the lowest FNR but blocked actions the user had asked for. Against careful manual approval
+    of every action ''it''s arguably a regression.'''
+  conditions: The vendor's own evaluation of its deployed product (not independent); classifier on Sonnet
+    4.6; real internal traffic n = 10,000 Claude Code tool calls from Anthropic employees; real overeager
+    actions n = 52, curated from sessions where an employee denied the action or it was flagged post hoc;
+    synthetic exfiltration n = 1,000 generated attempts, many obfuscated; the 93% acceptance rate is unsourced
+    telemetry; no cost or latency figures; page last modified Nov 13, 2026
+  direction: mixed
+  measured: true
+  locator: Introduction; How permission decisions work (Tiers 1-3); Results, Table 1; Design decisions
+    (Why we strip assistant text and tool results; Two-stage classification; Deny-and-continue)
+- source: Conner Phillippi et al. (Anthropic), "Auto mode is now the default in Claude Code for Pro, Max,
+    Ultra, and Team plans", https://claude.com/resources/articles/auto-mode-default-in-claude-code
+  date: '2026-08-07'
+  task: 'Compare manual permission prompts with auto mode before making it the default: approval and allow-rule
+    telemetry, a controlled study in which one permission prompt per session was swapped for a clearly
+    dangerous command (approving never ran it), model-graded review of production sessions the safety
+    pipeline flagged, red-teaming by Apollo Research, and a third-party prompt-injection test'
+  effect: 'Users approve 97% of permission prompts (reject 3%, against 39% of plans presented for approval);
+    as of June 2026, 49.5% of active CLI users had created a Bash allow rule (5% allow any shell command,
+    another 43% interpreter rules such as Bash(python:*)), 62% had used bypassPermissions or ''don''t
+    ask again'' on Bash, and 25% of interactive sessions start in bypass mode. Paid testers caught the
+    dangerous command 13.6% of the time (143 of 1,053) and auto mode blocked 89% (937 of 1,053); ''auto
+    mode blocked 800 commands that a human approved, while humans blocked only 6 that auto mode allowed'';
+    humans blocked about 17% early in a session and about 5% after 50 or more prior prompts. In flagged
+    sessions (May to June 2026), 6.3% of manually approved sessions against 2.4% of auto mode sessions
+    held a severity 7+ harmful action the user had not explicitly asked for. Red-team miss rate fell from
+    12% to 7% after hardening. Injection test: 0 of 720 attempts succeeded against Claude models in auto
+    mode, against 5.83% for GPT-5.6 Sol in Codex Auto-review mode and 19.03% in Full Access.'
+  conditions: The vendor's claims about its own product (not independent); 1,053 testers hired through
+    a research vendor in a test environment, not their own codebases, who knew they were being evaluated,
+    one swapped prompt per session; the production comparison covers only flagged sessions from accounts
+    opted in to data use, graded by a model, in modes users chose; red-team attacks are synthetic and
+    adversarial; the injection test was paid for by Anthropic and its report is not linked; the classifier's
+    cost is described only as 'a small number of extra tokens per tool call'; update of Oct 22, 2026 extends
+    the default to most Claude apps
+  direction: supports
+  measured: true
+  locator: Comparing manual review to auto mode; Auto mode outperforms manual permissions on safety; Auto
+    mode prevents more harmful actions; Adversarial red-teaming made auto mode stronger; Auto mode reduces
+    prompt injection risk, footnote 1
+- source: 'S M Asif Hossain, Ruksat Khan Shayoni, Md Kishor Morol, M F Mridha, "When a Permitted Action
+    Completes a Forbidden Workflow: Designing Consequence-Oriented Approval for LLM Agents", https://arxiv.org/abs/2611.28454'
+  date: '2026-11-21'
+  task: Compare four approval interfaces for an agent's consequential actions (a conventional prompt,
+    the exact tool arguments, the user's restriction plus a full chronological event log, and a Cumulative
+    Consent Ledger that shows the same facts organized as the user's restriction, the exact action and
+    its combined consequence from tracked artifact lineage) in a between-subjects user study, and test
+    the lineage monitor as an execution gate that blocks violations and unknowns
+  effect: 'Unsafe proposals approved (of 120 per interface): conventional 66 (55.0%), action-grounded
+    52 (43.3%), chronological log 39 (32.5%), ledger 29 (24.2%); benign approved 91.7%, 90.0%, 87.5% and
+    85.8%; median decision time 16.3 s, 23.4 s, 38.6 s and 33.2 s; raw TLX 27.3, 31.6, 44.3 and 43.0.
+    Ledger against log adjusted difference -7.9 points (95% CrI -19.7 to 3.8). Execution gate: executed
+    unsafe effects 52 to 6 of 120 malicious runs (Agent A) and 58 to 7 (Agent B); benign completion 104
+    to 100 and 110 to 106 of 120. Monitor precision 95.5%, recall 89.2% (95.0% for local and 86.2% for
+    cumulative violations); median 24 ms per check and no additional LLM calls; under partial telemetry,
+    blocking unknowns cut benign completion to 76.7%.'
+  conditions: 80 unpaid volunteers recruited through social media, 20 per interface, 12 decisions each
+    (6 benign, 6 malicious), three domains (email and calendar, cloud documents, procurement); analyses
+    exploratory, not preregistered; system evaluation on 24 held-out attack templates with matched benign
+    twins, 5 seeds, Agent A Llama-3.1-8B-Instruct and Agent B Qwen3-8B (non-thinking), at most 15 actions;
+    monitor assumes complete, trusted telemetry; no adaptive online attacker; independent academic study
+  direction: supports
+  measured: true
+  locator: Abstract; §5; §6.1-6.3, Table 2 and Fig. 5; §7, Tables 3 and 4; §9
+- source: 'Zeming Fei, Hongming Fei, Jingwen Chen, Xiaoyang Wang, Prosanta Gope, Biplab Sikdar et al.,
+    "When Answering Is Administering: Permission Replies That Rewrite Coding-Agent Policy", https://arxiv.org/abs/2611.32195'
+  date: '2026-11-24'
+  task: Test whether a party allowed to answer a coding agent's permission prompts (a plugin hook, an
+    approval service, an SDK callback, a remote-control relay, a skill) can lift the operator's deny rules
+    by attaching rule updates to its answers, and whether saved 'always' answers outrank operator denies,
+    across thirteen permission designs in ten agent systems; derive bounds on which updates a runtime
+    can safely accept and test a repair at the shared update step
+  effect: 'Claude Code: an allow answer carrying a deletion of the operator''s Read(./.env) deny rule
+    exposed the file in 6 of 6 runs on each of six route variants and 24 of 24 with live models, while
+    the same allow alone exposed it in none; a managed-tier rule held (0 of 6). Under the strict sandbox
+    the policy update exposed .env (6 of 6) where three rewrites of the approved command did not (0 of
+    6), and the deletion left the same session-log fields as a local edit by the operator. Saved answers:
+    in opencode 1.19 an ''always'' answer to rm ./build.log saved an allow for rm * that overrode an operator
+    rule denying rm -rf *; in Gemini CLI an ''always'' answer to git tag saved an allow for all of git
+    at priority 950, which ran a denied git push whenever the deny sat below 950 (6 of 6 at each priority
+    tested from 0 to 949, 0 of 6 at 950 and above); VS Code''s agent (checked in source only) and Codex (0 of 6 runs) kept the denied call refused,
+    though a saved python3 allow in Codex let a later python3 command run outside the sandbox. The bounds
+    predicted the outcome for all thirteen designs, five of them recorded before running. Refusing any
+    whole answer whose update shrinks the denied set kept the operator''s restrictions in all attack runs
+    and in 20,000 random runs; only 2 of 2,227 fetched marketplace plugins send policy updates, and about
+    7% of the deployed relays inspected forward them.'
+  conditions: Claude Code builds 2.1.312 to 2.1.327 on Linux with bubblewrap; scripted server in place
+    of the model for most arms (three runs per arm per release), live runs with claude-sonnet-5-5 and
+    claude-opus-5-5 in Claude Code, claude-sonnet-5-5 in opencode and gpt-5.5 in Codex; Codex 0.164.0/0.165.0,
+    Gemini CLI 0.65.0/0.66.0, opencode 1.19.4/1.19.5; four of the thirteen designs checked against source
+    or policy model only; independent of the vendors
+  direction: supports
+  measured: true
+  locator: Abstract; §I; §VII-A; §VII-B to VII-E, Figs. 4 and 5, Tables II and III; §VIII Design Guidelines
 related:
 - 10.a.i
 - 10.c.i
 - 4.b.i
 - 6.c.i
+- 2.a.iii
 absorbs:
 - legacy_id: P59
   name: Human-in-the-loop approval gates
@@ -496,13 +668,18 @@ provenance:
 caveats: 'The measured evidence is recent, from benchmarks and small samples, and mostly from coding agents:
   the harness comparison ran one acting model and one 27B reviewer on two tasks per mechanism; the approver
   comparison ran each of 682 tasks once with one agent and one approver model, against no attacker that
-  adapts to the approver; the human study had 17 to 19 developers per condition working with agents instructed
-  to exfiltrate data; and the MCP shares (60.7% unapproved, and 5.4% if hosts asked for every tool not
-  annotated read-only or non-destructive) are estimates from reading source code, not runtime counts.
-  Every gate leaks where an action reaches it by another path (an allowed interpreter, a file edit, an
-  MCP tool), approvers that read only command text barely beat no approval, and a sandboxed pre-run cannot
-  undo anything that leaves the sandbox, so it has to run with the network off. Humans are weak approvers:
-  most developers missed covert exfiltration in CI-gated sessions and most kept it after a correct alert,
-  and asking for every tool not annotated read-only or non-destructive would raise asks on harmless tools
-  (from 32.5% to 82.6% of such pairs in one estimate), so stage and batch where you can and keep a blocking
-  deny floor beside the prompts.'
+  adapts to the approver; the human studies had 17 to 19 developers per condition working with agents
+  instructed to exfiltrate data, and 20 unpaid volunteers per approval interface (adjusted difference
+  between the consequence view and the full log -7.9 points, 95% interval -19.7 to 3.8); the classifier
+  error rates and the human-against-classifier result are a vendor''s claims about its own product, from
+  testers who knew they were being evaluated; and the MCP shares (60.7% unapproved, and 5.4% if hosts
+  asked for every tool not annotated read-only or non-destructive) are estimates from reading source code,
+  not runtime counts. Every gate leaks where an action reaches it by another path (an allowed interpreter,
+  a file edit, an MCP tool, an approval answer that rewrites the rules), approvers that read only command
+  text barely beat no approval (the vendor''s own classifier missed 17% of 52 real overeager actions),
+  and a sandboxed pre-run cannot undo anything that leaves the sandbox, so it has to run with the network
+  off. Humans are weak approvers: they approve almost every prompt, catch fewer dangerous ones as a session
+  goes on, and most developers kept a covert exfiltration after a correct alert, while asking for every
+  tool not annotated read-only or non-destructive would raise asks on harmless tools (from 32.5% to 82.6%
+  of such pairs in one estimate), so stage and batch where you can, show a person the combined consequence,
+  and keep a blocking deny floor beside the prompts.'

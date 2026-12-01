@@ -19,64 +19,84 @@ evidence_domains:
 - computer-use
 - tool-use
 - document-extraction
+- planning
 categories:
 - orchestration.bound
-summary: 'Give the agent one tool that holds a task list (a status per item, one item in progress), require
-  the list on the first turn of non-trivial tasks, and show the current list every turn instead of keeping
-  old copies in history. It pays mainly for models that would otherwise stop early or drop work: in controlled
-  studies it added 11.6 points on SWE tasks for a 30B model and kept an open 120B model working through
-  long browser workflows (0.18 lower, to about zero, without it), while strong models gained little (0.77
-  to 1.36 points on repository generation) or traded about 2 points of success for about 30% lower cost
-  on SWE tasks. Writing a list is not enough on its own: a TODO list the model wrote once at the start
-  moved workspace pass rate between -3.90 and +1.66 points across three models, while a record kept by
-  the harness, with done marks checked against what the agent read and a finish check of open items, gained
-  3.10 to 15.49 points (in the one model ablated, the gain disappeared without the harness''s own capture of reads and its checks). Updates
-  cost tokens and actions (21.10% more prompt tokens for one model; maybe a third of actions in some tasks,
-  by one vendor''s account), so measure per model and re-run after a model change.'
+summary: 'Give the agent one task list that the harness holds, checks and shows every turn, but switch
+  it on per model: Claude Code and Gemini CLI now leave theirs off by default for their newest models,
+  and Codex for all models. It pays mainly for models that would otherwise stop early or drop work: in
+  controlled studies it added 11.6 points on SWE tasks for a 30B model and kept an open 120B model working
+  through long browser workflows (0.18 lower, to about zero, without it), while strong models gained little
+  (0.77 to 1.36 points on repository generation) or traded about 2 points of success for about 30% lower
+  cost on SWE tasks, and Anthropic says its newer models track multi-step work without a written list
+  (no numbers published). Writing a list is not enough on its own: a TODO list the model wrote once at
+  the start moved workspace pass rate between -3.90 and +1.66 points across three models, while a record
+  kept by the harness, with done marks checked against what the agent read and a finish check of open
+  items, gained 3.10 to 15.49 points (in the one model ablated, the gain disappeared without the harness''s
+  own capture of reads and its checks). Updates cost tokens and actions (21.10% more prompt tokens for
+  one model; maybe a third of actions in some tasks, by one vendor''s account), so measure per model against
+  a no-list arm and re-run after a model change, and keep the list where users or logs rely on it even
+  when it does not raise success.'
 how: '1. Start from the baseline: run your eval set per model with no list and record success, cost, tokens,
   turns, runs that end without the required output (no edit, no answer file) or at a timeout, and items
-  the task asks for that are missing from the output. Expect the list to matter where runs end early or
-  drop items: without a plan, a 30B coding model ended 68.6% of SWE runs without an edit (27.8% with one)
-  at a median of 5 turns (40 with one); an open 120B model''s browser workflows fell from a median of
-  176.5 to 63 turns; and a plain workspace agent left about one in five numeric values it had been shown
-  (19.8%) out of its deliverable. Report the answer rate next to the score: at similar scores, a 35B model
-  without a plan left 47 of 96 tool-task episodes without the required output against 24 with one, and
-  timed out twice as often (44 against 22). 2. Add one task-list tool whose every call re-sends the complete
-  list (each item with its text and a status: pending, in_progress or completed; exactly one in_progress),
-  and have the harness validate each call (item format, allowed statuses, a length cap such as 10 items,
-  consistency) and return a clear error when it fails. Require it on non-trivial tasks: a system instruction
-  to make the first action a list for any task of about three or more steps (skip a single trivial step
-  or a purely informational request), a reminder each turn until a list exists, and an instruction to
-  mark an item completed as soon as it is actually done, not in batches. 3. Keep only the latest list
-  in the harness and show it fresh before every model call, never as a copy in history: one study appended
-  it to the end of the model input as a reminder block, another appended a one-line status of open items
-  to each tool result. No source compares the end of the context with a block after the system prompt
-  or a file; appending at the end leaves the cached prefix unchanged (3.b.i). If the list has not been
-  updated for several turns, inject a reminder to update it. 4. Keep updates cheap and count them: the
-  list costs actions and tokens. In one coding study it raised prompt tokens 21.10% for one model and
-  3.51% for another; Manus''s co-founder recalled that maybe a third of actions in some of its tasks went
-  to updating a todo file, and Manus moved planning to a separate planner agent. Log list updates as a
-  share of all actions; if the share is large, ask for updates only when an item changes status, or move
-  planning to a planner. 5. Keep the list honest: a done mark should rest on evidence the harness can
-  check, not on the model''s say-so. Have the agent cite what completes an item (a passing test, a written
-  file, an excerpt it read) and refuse a done that cites nothing relevant; let the harness record what
-  it can observe itself (files read, files listed but never opened) instead of asking the model to write
-  it down; and before the agent stops, return the items still open (9.b.iii). In one workspace study a
-  TODO list the model wrote at the start moved pass rate between -3.90 and +1.66 points across three models,
-  while a harness-kept record of requirements, reads and unopened files, with evidence-checked done marks
-  and a finish check, gained 3.10 to 15.49 points; removing the evidence check or the finish check each
-  cost 1.84 points, and without the harness''s own record of reads (and the review and evidence check
-  built on it) the pass rate fell to 41.36, level with the plain agent''s 41.63. 6. Measure per model
-  and task type, with several runs per arm, with and without the list: success and answer rate, cost,
-  tokens, turns, timeouts, list updates as a share of actions, items marked done without evidence and
-  items still open at the finish. Expect the sign to depend on the model: the list added 11.6 points on
-  SWE tasks for a 30B model that otherwise stopped early, 0.77 to 1.36 points for two strong models on
-  repository generation, and no clear score change for a 35B model on clinical tasks, and it cost strong
-  coding models 2.0 and 0.4 points of success while cutting their SWE cost about 30% by trimming post-edit
-  verification. Re-run it when the model changes.'
+  the task asks for that are missing from the output. Treat no list as the default to beat on current
+  frontier models: Claude Code offers its task tools by default only on Claude Opus 4.7, Sonnet 4.6, Haiku
+  4.5 and earlier models, Codex made its plan tool opt-in in August 2026, and Gemini CLI offers write_todos
+  by default only on Gemini 2 models. Expect the list to matter where runs end early or drop items: without
+  a plan, a 30B coding model ended 68.6% of SWE runs without an edit (27.8% with one) at a median of 5
+  turns (40 with one); an open 120B model''s browser workflows fell from a median of 176.5 to 63 turns;
+  and a plain workspace agent left about one in five numeric values it had been shown (19.8%) out of its
+  deliverable. Report the answer rate next to the score: at similar scores, a 35B model without a plan
+  left 47 of 96 tool-task episodes without the required output against 24 with one, and timed out twice
+  as often (44 against 22). 2. Where the paired test shows a gain, add one task-list tool whose every
+  call re-sends the complete list (each item with its text and a status: pending, in_progress or completed;
+  exactly one in_progress), and have the harness validate each call (item format, allowed statuses, a
+  length cap such as 10 items, consistency) and return a clear error when it fails. Require it on non-trivial
+  tasks: a system instruction to make the first action a list for any task of about three or more steps
+  (skip a single trivial step or a purely informational request), a reminder each turn until a list exists,
+  and an instruction to mark an item completed as soon as it is actually done, not in batches. 3. Keep
+  only the latest list in the harness and show it fresh before every model call, never as a copy in history:
+  one study appended it to the end of the model input as a reminder block, another appended a one-line
+  status of open items to each tool result. Keep the shown block short and limited to the state the agent
+  must track: in one small-model study an exact one-line statement of the current state placed just before
+  each message kept a counter correct in 20 of 20 seeds under distracting context (15 of 20 failed without
+  it, 19 of 20 with neutral text of the same length), a single reminder after the first error re-aligned
+  8 of 15 seeds for five steps and 4 of those 8 went wrong again, and a list of items already seen, injected
+  the same way, broke the counter in 19 of 20 seeds. No source compares the end of the context with a
+  block after the system prompt or a file; appending at the end leaves the cached prefix unchanged (3.b.i).
+  If the list has not been updated for several turns, inject a reminder to update it. 4. Keep updates
+  cheap and count them: the list costs actions and tokens. In one coding study it raised prompt tokens
+  21.10% for one model and 3.51% for another; Manus''s co-founder recalled that maybe a third of actions
+  in some of its tasks went to updating a todo file, and Manus moved planning to a separate planner agent;
+  Anthropic says the tools'' definitions and reminders take up context on its newer models. Log list updates
+  as a share of all actions; if the share is large, ask for updates only when an item changes status,
+  or move planning to a planner (6.c.ii). 5. Keep the list honest: a done mark should rest on evidence
+  the harness can check, not on the model''s say-so. Have the agent cite what completes an item (a passing
+  test, a written file, an excerpt it read) and refuse a done that cites nothing relevant; let the harness
+  record what it can observe itself (files read, files listed but never opened) instead of asking the
+  model to write it down; and before the agent stops, return the items still open (9.b.iii). In one workspace
+  study a TODO list the model wrote at the start moved pass rate between -3.90 and +1.66 points across
+  three models, while a harness-kept record of requirements, reads and unopened files, with evidence-checked
+  done marks and a finish check, gained 3.10 to 15.49 points; removing the evidence check or the finish
+  check each cost 1.84 points, and without the harness''s own record of reads (and the review and evidence
+  check built on it) the pass rate fell to 41.36, level with the plain agent''s 41.63. 6. Decide separately
+  whether you need the list for people rather than for the model: if users watch the agent''s progress
+  or you log task activity, keep the tool on and measure only its cost. Anthropic tells Agent SDK users
+  to turn the tools on when an application logs task activity or renders its own progress display, and
+  Claude Code keeps them on every model in background and cloud sessions. 7. Measure per model and task
+  type, with several runs per arm, with and without the list: success and answer rate, cost, tokens, turns,
+  timeouts, list updates as a share of actions, items marked done without evidence and items still open
+  at the finish. Expect the sign to depend on the model: the list added 11.6 points on SWE tasks for a
+  30B model that otherwise stopped early, 0.77 to 1.36 points for two strong models on repository generation,
+  and no clear score change for a 35B model on clinical tasks, and it cost strong coding models 2.0 and
+  0.4 points of success while cutting their SWE cost about 30% by trimming post-edit verification. Do
+  not copy a vendor default in either direction (none of the three vendors published numbers for turning
+  its list off), and re-run the comparison when the model changes.'
 detect:
   static: no task list or todo mechanism in the harness, or a list the model writes once in its reply
-    that the harness never shows again
+    that the harness never shows again; or a list tool left on or off by copying a vendor default without
+    a paired test (current Claude Code and Gemini CLI leave theirs off for their newest models, Codex
+    for all models)
   traces: runs ending with no edit, output or answer file, or at a timeout, and short aimless trajectories
     (models that stop early); long post-edit verification loops (stronger models); list updates a large
     share of all actions; no update for many turns; items marked done with no evidence, or still open
@@ -97,7 +117,11 @@ impact:
       two strong models (Hu, Sep 2026); without it an open 120B model lost 0.18 on long browser workflows,
       while a 35B model kept its scores but left twice as many tool-task episodes without the required
       output (Wang, Oct 2026); a TODO list written once at the start moved workspace pass rate -3.90 to
-      +1.66 points, a harness-kept record +3.10 to +15.49 (Baek, Oct 2026)
+      +1.66 points, a harness-kept record +3.10 to +15.49 (Baek, Oct 2026); the vendors of Claude Code
+      and Gemini CLI ship the list off by default for their newest models and Codex for all models, Anthropic
+      saying newer Claude models track multi-step work without it and Google's team calling it a "net-negative"
+      for Gemini 3 in the replace-all form it still has, with no numbers published (Anthropic, Sep 2026; OpenAI, Aug 2026;
+      Google, Nov 2026); an exact state line before each message kept a small model's counter right in 20 of 20 seeds against 15 of 20 failing without it, under injected distracting text (Serval, Sep 2026)
     basis: evidence
   cost:
     effect: mixed
@@ -107,7 +131,8 @@ impact:
       now works the task (Fan, Sep 2026); prompt tokens +21.10% and +3.51% (Hu, Sep 2026); about five
       times the tokens on browser workflows for the model it kept working (Wang, Oct 2026); maybe a third
       of actions spent updating a todo file in some production tasks, by the vendor's recollection (Ji,
-      Oct 2025)
+      Oct 2025); the tool definitions and reminders take up context, unquantified, by Anthropic's account
+      (Anthropic, Sep 2026)
     basis: evidence
   performance:
     effect: mixed
@@ -119,9 +144,21 @@ impact:
   security:
     effect: unknown
   governance:
-    effect: unknown
+    effect: improves
+    size: small
+    when: 'the list''s tool calls are a structured record of planned and finished steps: Anthropic tells
+      Agent SDK users to turn the tools on when an application logs task activity (Anthropic, Sep 2026),
+      and a harness-kept record accepted a done mark only with a cited read-log entry (Baek, Oct 2026);
+      no source measures audit use or how often the list matches what the agent did'
+    basis: assessment
   brand:
-    effect: unknown
+    effect: improves
+    size: small
+    when: 'the list is what users see of the agent''s progress: Claude Code shows it as a task list, keeps
+      the tools on every model in background and cloud sessions, and Anthropic suggests them where an
+      application renders its own progress display (Anthropic, Sep 2026); no source measures how users
+      perceive it'
+    basis: assessment
   primary:
   - quality
   - cost
@@ -129,12 +166,14 @@ measure:
 - method: experiment
   tier: 3
   how: 'paired eval with and without the task list, separately for each model and task type you run, several
-    runs per arm: success and answer rate, cost, tokens, turns, timeouts, list updates as a share of actions,
-    items marked done without evidence and items still open at the finish; re-run after a model change'
+    runs per arm, with no list as the default arm on current frontier models: success and answer rate,
+    cost, tokens, turns, timeouts, list updates as a share of actions, items marked done without evidence
+    and items still open at the finish; re-run after a model change'
 - method: monitor
   how: 'per model in production: share of non-trivial runs that create a list, list updates as a share
     of actions, turns since the last update, items marked done without evidence or still open when the
-    agent stops, and runs ending without the required output'
+    agent stops, and runs ending without the required output; where the list is kept for users or logs,
+    how often the shown list disagrees with what the agent actually did'
 evidence:
 - source: Fan et al., "An Empirical Study of Harness Design for Coding Agents", https://arxiv.org/abs/2609.20804
   date: '2026-09-17'
@@ -236,12 +275,87 @@ evidence:
   direction: mixed
   measured: false
   locator: Q&A on planning, about 49:45 to 50:40
+- source: Anthropic, Claude Code documentation, "Tools reference" (Task tool availability), https://code.claude.com/docs/en/tools-reference#task-tool-availability
+  date: '2026-09-10'
+  task: Offer the task-tracking tools (TaskCreate, TaskGet, TaskUpdate, TaskList, TodoWrite) by default
+    only on older Claude models
+  effect: '"The task-tracking tools, TaskCreate, TaskGet, TaskUpdate, TaskList, and TodoWrite, are available
+    by default only on Opus 4.7, Sonnet 4.6, Haiku 4.5, and earlier models." "On newer models, Claude
+    keeps track of multi-step work without a written checklist, and the tools'' definitions and reminders
+    take up context." "In background sessions and in cloud sessions, Claude Code provides the same tools
+    on every model, listed or not." The Agent SDK page (https://code.claude.com/docs/en/agent-sdk/todo-tracking)
+    says "Newer models track multi-step work without a written todo list" and to opt a session in "only
+    when your application reads those tool calls, whether to log task activity or to render its own progress
+    display." Changelog: v2.1.233 (Aug 14, 2026) made the tools unavailable on "Opus 4.8, Sonnet 5, Fable
+    5, Mythos 5, and newer models"; v2.1.268 (Sep 10, 2026) set the current default. No numbers.'
+  conditions: Claude Code v2.1.268 and later, and the Agent SDK that bundles it; CLAUDE_CODE_ENABLE_TODO_TOOLS=1
+    opts back in; vendor claim with no published eval, method or sample; vendor of the practice
+  direction: mixed
+  measured: false
+  locator: Tools reference, Task tool availability; Agent SDK "Track todos", Model availability; CHANGELOG
+    v2.1.233 (https://github.com/anthropics/claude-code/releases/tag/v2.1.233) and v2.1.268
+- source: 'OpenAI Codex, "Make the update_plan tool opt-in" (pull request #41744), https://github.com/openai/codex/pull/41744'
+  date: '2026-08-31'
+  task: Turn Codex's plan tool off by default and drop its guidance from the prompts
+  effect: '"Default tools.update_plan.enabled to false; users can explicitly enable it to expose update_plan."
+    "Remove bundled update_plan guidance from model, collaboration-mode, multi-agent, compaction, prewarm,
+    and goal-continuation prompts when the tool is disabled." No rationale or numbers given. The option
+    had been added default-on in July 2026 (#35054); the config schema on main still defaults it to false
+    (checked Nov 27, 2026).'
+  conditions: Codex CLI, all models; vendor change with no published eval, rationale or sample; vendor
+    of the practice
+  direction: contradicts
+  measured: false
+  locator: PR description; codex-rs/core/config.schema.json, UpdatePlanToolConfig (enabled default false)
+- source: Google, Gemini CLI source, packages/core/src/config/config.ts (write_todos default), https://github.com/google-gemini/gemini-cli/blob/62bab5b232c15b925d31e655ce844ab939c882b7/packages/core/src/config/config.ts
+  date: '2026-11-06'
+  task: Offer the write_todos list tool by default only on Gemini 2 models
+  effect: 'The write_todos tool is registered only for a non-preview Gemini 2.x model with the experimental
+    task tracker off (isGemini2 && !isPreviewModel && !trackerEnabled ? (useWriteTodos ?? true) : false),
+    so Gemini 3 models cannot get it even with useWriteTodos set, and get no list tool unless the experimental
+    taskTracker setting (default false) is turned on. The team''s tracking issue (#17035, Jan 19, 2026,
+    https://github.com/google-gemini/gemini-cli/issues/17035) says "The write_todos tool was initially disabled
+    for the Gemini 3 model family because it was found to be a ''net-negative'' in its current form" and
+    proposed re-enabling it with incremental updates instead of "replace-all" semantics "to reduce token
+    overhead and cognitive load on the model"; the issue was closed Feb 10, 2026 as ''superseded by other
+    work to replace the todo system'' (issue #18836, a persistent file-based task tracker, still open),
+    write_todos still takes ''the full list of todos'' and overwrites the existing list, and the default
+    on main is unchanged (checked Dec 1, 2026). No numbers published.'
+  conditions: Gemini CLI main at commit 62bab5b (Nov 6, 2026); vendor change and claim with no published
+    eval or sample; vendor of the practice
+  direction: mixed
+  measured: false
+  locator: 'config.ts, Config constructor (useWriteTodos); models.ts, isGemini2Model; issue #17035, Background and closing comment; write-todos.ts, todos parameter; settingsSchema.ts, experimental.taskTracker'
+- source: 'Thomas Serval, "Context Injection and Long-Horizon Reliability: Separating Duplicate Recognition,
+    Local Processing, and Counter Tracking", https://arxiv.org/abs/2610.20633'
+  date: '2026-09-30'
+  task: Score a written counter, duplicate recognition and local processing step by step in a 400-step
+    ledger task (one record per message, the model's own answers kept in history), with blocks injected
+    before each message against length-matched controls, including an exact reminder of the current state
+  effect: 'Counter error-free in 8,000 bare steps; an irrelevant block before each step made it fail in
+    20 of 20 seeds on each machine. A corrupted counter in history persisted in 20 of 20 seeds; with "last
+    valid counter = N" before each later message, 20 of 20 re-aligned within 1 to 2 steps. Under the irrelevant
+    block (200 steps): counter failed in 15 of 20 seeds (37% of lines wrong) without a reminder, 0 of
+    20 (0%) with the exact reminder just before each message, 19 of 20 (43%) with neutral text of the
+    same length; one reminder after the first error re-aligned 8 of 15 analyzable seeds for five steps
+    and 4 of those 8 later relapsed. Listing the codes already seen before each step lowered duplicate-recognition
+    errors only partly and broke the counter (20 of 20 seeds over 400 steps; 19 of 20 in a 200-step re-run; none bare); repeating the rules before each
+    step was followed by a duplicate-recognition error in every seed within 25 steps.'
+  conditions: Qwen3-8B non-thinking (Q4_K_M via ollama, temperature 0), 20 seeds per condition (rules arm 8 and 4); original arms on two machines; follow-up experiments R, L and S pre-registered and run on one machine (the Phase 0 hazard test was not pre-registered); synthetic task with a trivial +1 counter; the reminder
+    is an exact oracle, not a list the model maintains; single author; independent
+  direction: mixed
+  measured: true
+  locator: Section 3 (Bench); 5.3 (experiment R); 5.4 (experiment L); 5.5 (experiment S, Fig 3, Table
+    2); 5.6
 related:
 - 4.b.iii
 - 5.a.i
 - 9.b.iii
 - 7.b.i
 - 3.b.i
+- 6.c.ii
+- 3.a.iii
+- 2.a.i
 absorbs:
 - legacy_id: P25
   name: Attention recitation
@@ -304,15 +418,20 @@ provenance:
   sub_type: planning
   harness_role: control_loop
   action: add
-caveats: 'The evidence is small: four controlled studies on coding, clinical tool and browser, and workspace
-  tasks, two of them with one run per setting; none tests a frontier closed model with and without the
-  list, and none compares where in the context the list is shown. The effect follows whether a model would
-  otherwise stop early, not size alone: the list kept a 30B coding model and an open 120B browser agent
-  working, left a 35B model''s scores unchanged (though without it the model left the required output
+caveats: 'The measured evidence is small: four controlled studies on coding, clinical tool and browser,
+  and workspace tasks, two of them with one run per setting, none testing a frontier closed model with
+  and without the list, and the strongest signal on current models is unmeasured: Anthropic and Google
+  ship their coding agent''s list off by default for their newest models and OpenAI for all models, Anthropic
+  saying newer Claude models track multi-step work without it and Google''s team calling it a "net-negative"
+  for Gemini 3 in the replace-all form it still has, but none has published numbers. The effect follows whether a model
+  would otherwise stop early, not size alone: the list kept a 30B coding model and an open 120B browser
+  agent working, left a 35B model''s scores unchanged (though without it the model left the required output
   missing twice as often), and on strong coding models mostly cut post-edit verification, trading a little
   success for cost. Agents do not use or honor a list reliably: one small model stated its requirements
   before the finish check in only 56.9% of attempts, a TODO list written at the start hurt one of three
   models, and a harness-kept requirement list with a finish check but without the harness''s record of
-  reads did no better than the plain agent (41.36 against 41.63). Updating the list costs actions and
-  tokens (maybe a third of actions in some Manus tasks, by its co-founder''s recollection), and keeping
+  reads did no better than the plain agent (41.36 against 41.63). How to show the list rests on one synthetic
+  small-model study, where an exact state line before each message held while other injected blocks (a
+  list of items already seen, the rules repeated) broke other tracking; updating the list costs actions
+  and tokens (maybe a third of actions in some Manus tasks, by its co-founder''s recollection), and keeping
   the plan in a file only matters when work outlives one context window (4.b.iii).'

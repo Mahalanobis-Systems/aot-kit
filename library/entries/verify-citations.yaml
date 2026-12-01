@@ -18,20 +18,24 @@ domains:
 evidence_domains:
 - web-research
 - judging
+- retrieval
 categories:
 - verification.external
 - retrieval.results
-summary: 'Check every citation in a research agent''s report against the page it cites, and fix or drop
-  what fails before the report goes out. It pays wherever readers rely on the citations: in one 14-model
-  study, over 94% of frontier agents'' links worked and over 80% pointed to relevant pages, yet the page
-  supported the claim only 38.9 to 76.8% of the time; in another, a URL checker in the loop cut non-resolving
-  links from 4.9-16.0% to under 1%, and a writer that cites from extracted source facts cut misattributed
-  claims 2.4 to 6.2 times in three systems, at 1.2 to 9.5 times the writing-stage input tokens. Cap search
-  calls (GPT-5.4''s supported share fell from 78.6% at 2 calls to 16.7% at 150) and make the writer read
-  what it cites: two web-search agents fetched only 2% and 19% of the pages they cited. The checks have
-  limits: cheap judges matched frontier ones but rejected 18 to 47% of supported citations, and a binary
-  support check passes conclusions that overstate their sources, which were at least 22% of the conclusions
-  in each of seven systems.'
+summary: 'Check every claim in a research agent''s report against the text of the page it cites, and fix,
+  drop or flag what fails before the report goes out. It pays wherever readers rely on the citations:
+  in one 14-model study over 94% of frontier agents'' links worked, yet the page supported the claim only
+  38.9 to 76.8% of the time; a URL checker in the loop cut non-resolving links from 4.9-16.0% to under
+  1%, and a writer that cites from extracted source facts cut misattributed claims 2.4 to 6.2 times at
+  1.2 to 9.5 times the writing-stage input tokens. Make the writer read what it cites (two web-search
+  agents fetched only 2% and 19% of the pages they cited), cap search calls (GPT-5.4''s supported share
+  fell from 78.6% at 2 calls to 16.7% at 150), and judge support only on fetched pages that hold content:
+  in one study 23.2% of cited sources'' static HTTP 200 responses did not. The checks have limits: judges
+  caught only 36.5 to 60.6% of court-opinion citations moved to the wrong page of the right case, a binary
+  check passes conclusions that overstate their sources (at least 22% in each of seven systems), and acting
+  on the verdicts has not yet raised support (a post-draft repair step fixed broken links but left more
+  claims uncited, and gating answers on a strict support threshold with rewrites cut strict accuracy by
+  22.7 points), so use the verdicts to flag, re-cite or drop rather than to loop rewrites.'
 how: '1. Start from the baseline: run the current agent on a fixed question set and audit its reports.
   Parse claim-citation pairs deterministically with a Markdown parser (numbered, footnote, inline-link
   and range citations; a citation at the end of a passage covers the uncited sentences before it), fetch
@@ -40,65 +44,101 @@ how: '1. Start from the baseline: run the current agent on a fixed question set 
   over 80% relevant pages, but support ranged from 38.9% (GPT-5 Mini) to 76.8% (Claude Opus 4.5). Do not
   rely on a holistic report score instead: in another study a writer change cut misattributed claims 2.4
   to 6.2 times while the overall RACE score moved at most 1.8 points of 100. 2. Check links in the loop,
-  before the answer is returned: give the agent a URL tool that sends HEAD (then GET), treats 403 as blocked
-  rather than dead, and labels a dead URL with an archive snapshot as stale and one without as likely
-  fabricated, and have the agent replace or drop failing citations. In one study on 435 questions this
-  cut non-resolving citation URLs from 16.0% to 0.6% (GPT-5.1), 6.1% to 0.1% (Gemini 2.5 Pro) and 4.9%
-  to 0.8% (Claude Sonnet 4.5) in a mean 1.56 to 4.06 correction rounds. 10.3 to 20.2% of URLs stayed unknown
-  (bot blocking, paywalls, timeouts) and need a browser fetch or a person, and gpt-5-nano called the tool
-  but kept re-proposing flagged URLs (7.5% still not live), so check that the model acts on the verdicts.
-  3. Check support with a judge that sees only the claim and the fetched page text, one decision per pair,
-  and choose and calibrate it on a human-labeled sample of your own claim-citation pairs (the studies
-  here used 50 to 624) rather than by price. On one 624-pair benchmark, eight judges'' factual-support
-  F1 ran from 0.649 to 0.750 with overlapping confidence intervals across a 49-fold spread in cost per
-  decision, and GPT-5-mini, among the cheapest, had the best relevance F1 (0.908). Track false negative
-  and false positive rates, not only F1: those judges rejected about 86% to nearly all deliberately falsified
-  claims but also 18.3 to 47.0% of supported ones, so a strict judge understates support. Compare variants
-  under one judge: on the same ten tasks, one audit measured 12.09 to 23.80% hallucinated claims with
-  GPT-5.5 as judge and 45.24 to 58.72% with Gemini 3.5 Flash. 4. Act on each failure rather than only
-  reporting the share: re-cite a claim to the retrieved source that supports it (in one audit, claims
+  before the answer is returned, and check what came back, not only the status code. Give the agent a
+  URL tool that sends HEAD (then GET), treats 403 as blocked rather than dead, and labels a dead URL with
+  an archive snapshot as stale and one without as likely fabricated, and have the agent replace or drop
+  failing citations. In one study on 435 questions this cut non-resolving citation URLs from 16.0% to
+  0.6% (GPT-5.1), 6.1% to 0.1% (Gemini 2.5 Pro) and 4.9% to 0.8% (Claude Sonnet 4.5) in a mean 1.56 to
+  4.06 correction rounds; 10.3 to 20.2% of URLs stayed unknown (bot blocking, paywalls, timeouts), and
+  gpt-5-nano called the tool but kept re-proposing flagged URLs (7.5% still not live), so check that the
+  model acts on the verdicts. A 200 response is not the page: in one study of 4,795 cited URLs, 23.2%
+  of static 200 responses were app shells, bot challenges, block, error or substitute pages, and counting
+  every 200 as content put the share of claim-source pairs checkable against a live page at 52.6% (40.5%
+  with outcome labels) and apparent drift in support at 21.9% (5.8%). Have the fetch tool return an outcome
+  type with each page (2.b.i), set by cheap rules (under about 930 characters of visible text, a deep
+  link redirected to the site root, a page that matches the site''s answer to a random path), which caught 79% of unusable pages (86% counting the random-path probes) at a 5.6% false-alarm rate; render in a browser only the flagged pages (81.4%
+  usable content against 80.3% for rendering every page, at a mean 5.8 s against 20.6 s per page), and
+  judge support only on usable pages. Record the fetch outcome and time with each verdict: in another
+  audit, 15 of 20 URLs a judge had reached were unreachable when a person refetched them. 3. Check support
+  with a judge that sees only the claim and the fetched page text (the cited passage, where the citation
+  names one), one decision per pair, and choose and calibrate it on a human-labeled sample of your own
+  claim-citation pairs (the studies here used 50 to 624) rather than by price. On one 624-pair benchmark,
+  eight judges'' factual-support F1 ran from 0.649 to 0.750 with overlapping confidence intervals across
+  a 49-fold spread in cost per decision, and GPT-5-mini, among the cheapest, had the best relevance F1
+  (0.908). Track false negative and false positive rates, not only F1: those judges rejected about 86%
+  to nearly all deliberately falsified claims but also 18.3 to 47.0% of supported ones, so a strict judge
+  understates support. Test the judge on citations that name the right source but the wrong passage: across
+  14 configurations, legal citation judges caught 93 to 100% of citations swapped for an unrelated case (73.6 to 93.0% for another case cited nearby)
+  but only 36.5 to 60.6% of those pointed at the wrong page of the same cited case in court opinions (GPT-5.4
+  at high reasoning effort, 59.8%) and 51.5 to 82.7% in briefs, accepting topical overlap as support.
+  Among GPT-5''s misses that carried a verbatim quote, the quote was absent from the cited page 92% of
+  the time, so match quoted text against the page before the judge runs; a prompt telling judges to check
+  quotes and the specific page raised wrong-page recall 6.5 to 35.5 points but also their false positive
+  rate by 1.0 to 24.7 points. Compare variants under one judge: on the same ten tasks, one audit measured
+  12.09 to 23.80% hallucinated claims with GPT-5.5 as judge and 45.24 to 58.72% with Gemini 3.5 Flash.
+  4. Act on each failure with a fixed action rather than only reporting the share, and do not loop rewrites
+  until the judge passes. Re-cite a claim to the retrieved source that supports it (in one audit, claims
   citing the wrong retrieved source were 5.9 to 24.7% of claims, against 12.1 to 27.1% that no retrieved
-  source supported), and hedge or drop what nothing supports. For conclusions drawn across several sources,
-  also check that the claim is no stronger or broader than the cited documents allow, which a binary support
-  check passes: in one study at least 22% of conclusions in each of seven systems were overstated this
-  way (22 to 35% severely for Gemini Deep Research). A no-search revision pass given the supporting and
-  qualifying quotes a checker collected raised rubric scores by 4.4 and 12.0 points, against 0.4 and 1.1
-  for revising without them, with a fifth to a tenth of the tokens of the full documents. 5. Make the
-  writer read what it cites, and cap search calls when it synthesizes cited facts. Two web-search agents
-  fetched the full page for only 19% (GPT Luna 5.6) and 2% (Claude Sonnet 5) of the documents they cited,
-  working mostly from search snippets; giving them the full cited documents plus instructions to match
-  each claim''s strength and scope to the evidence cut overstated conclusions from 29% to 12% and from
-  61% to 25%, while either change alone did much less. In one two-model ablation, GPT-5.4''s supported
-  share fell from 78.6% at 2 search calls to 45.9% at 10 and 16.7% at 150 (Claude Opus 4.6: 80.0% to 57.9%),
-  while working links and relevance stayed above 92%. Prefer primary sources: Anthropic''s early research
-  agents chose SEO content farms over academic PDFs until source-quality heuristics were added to the
-  prompt (unmeasured). 6. If support or attribution stays low, change how the writer cites rather than
-  adding checks: feed it single-source units that carry their citation. One writer that extracts facts
-  from each source, assigns them to an outline drawn from the query and drafts each section with fact-level
-  citation ids resolved at assembly cut misattributed claims from 22.31% to 3.62%, 18.94% to 5.43% and
-  5.92% to 2.50% in three open deep research systems and hallucinated claims 2.6 to 4.5 times, at 1.2
-  to 9.5 times the writing-stage input tokens and 3.8 to 5.5 points of 100 lower RACE readability (its
-  authors'' own method). Cite selectively: providers whose models cited most had lower support, and more
-  citations per query did not mean fewer errors per citation, though both findings compare models rather
-  than test the change. 7. Measure with paired runs on the same questions, before and after, scored by
-  the same calibrated judge: the share of claim-citation pairs passing each check, non-resolving, likely
-  fabricated and unknown URLs, misattributed and unsupported claims, the share of synthesized conclusions
-  stronger than their sources, an overall report score, and tokens, page fetches, judge calls and wall-clock
-  per report; recheck the judge''s false negative and false positive rates on a fresh labeled sample.'
+  source supported), and hedge or drop what nothing supports. Gate the answer on deterministic checks
+  (required structure, every citation resolves to a retrieved source) and keep the support verdicts as
+  flags in an audit trace, with a fail-closed exit after a few rounds: in one legal study with an open
+  30B model, this committed 98.6% of answers in one round and flagged under-supported claims at precision
+  0.80 and recall 0.88 against two law-trained annotators, while gating instead on a 0.95 per-claim support
+  threshold sent most answers through the full rewrite budget and cut strict accuracy from 70.8% to 48.1%.
+  Count dropped citations as a cost: in another legal study, a post-draft verify-and-repair step at a
+  matched three-retrieval budget cut unreachable citations from 2.4% to 0.9% but did not significantly
+  raise strict citation F1 (0.254 to 0.287), because claims left without a citation rose from 13.2% to
+  36.6%; repair fixes broken citations but cannot create support that retrieval did not find. For conclusions
+  drawn across several sources, also check that the claim is no stronger or broader than the cited documents
+  allow, which a binary support check passes: in one study at least 22% of conclusions in each of seven
+  systems were overstated this way (22 to 35% severely for Gemini Deep Research). A no-search revision
+  pass given the supporting and qualifying quotes a checker collected raised rubric scores by 4.4 and
+  12.0 points, against 0.4 and 1.1 for revising without them, with a fifth to a tenth of the tokens of
+  the full documents. 5. Make the writer read what it cites, and cap search calls when it synthesizes
+  cited facts. Two web-search agents fetched the full page for only 19% (GPT Luna 5.6) and 2% (Claude
+  Sonnet 5) of the documents they cited, working mostly from search snippets; giving them the full cited
+  documents plus instructions to match each claim''s strength and scope to the evidence cut overstated
+  conclusions from 29% to 12% and from 61% to 25%, while either change alone did much less. In a 50-question
+  legal case study, GPT-5.4-mini with its native web search tool scored strict citation F1 0.223 under
+  an external audit, against 0.72 to 0.77 for pipelines that retrieved first and drafted from the retrieved
+  text. In one two-model ablation, GPT-5.4''s supported share fell from 78.6% at 2 search calls to 45.9%
+  at 10 and 16.7% at 150 (Claude Opus 4.6: 80.0% to 57.9%), while working links and relevance stayed above
+  92%. Prefer primary sources: Anthropic''s early research agents chose SEO content farms over academic
+  PDFs until source-quality heuristics were added to the prompt (unmeasured). 6. If support or attribution
+  stays low, change how the writer cites rather than adding checks: feed it single-source units that carry
+  their citation. One writer that extracts facts from each source, assigns them to an outline drawn from
+  the query and drafts each section with fact-level citation ids resolved at assembly cut misattributed
+  claims from 22.31% to 3.62%, 18.94% to 5.43% and 5.92% to 2.50% in three open deep research systems
+  and hallucinated claims 2.6 to 4.5 times, at 1.2 to 9.5 times the writing-stage input tokens and 3.8
+  to 5.5 points of 100 lower RACE readability (its authors'' own method). Cite selectively: providers
+  whose models cited most had lower support, and more citations per query did not mean fewer errors per
+  citation, though both findings compare models rather than test the change. 7. Measure with paired runs
+  on the same questions, before and after, scored by the same calibrated judge: the share of claim-citation
+  pairs passing each check, fetch outcomes (content, blocked, challenge, shell, substitute) and the share
+  of verdicts made on unusable pages, non-resolving, likely fabricated and unknown URLs, misattributed
+  and unsupported claims, claims a fix left uncited or hedged, the share of synthesized conclusions stronger
+  than their sources, answer accuracy and an overall report score, and tokens, page fetches, judge calls,
+  rewrite rounds and wall-clock per report; recheck the judge''s false negative and false positive rates
+  on a fresh labeled sample that includes citations to the right source but the wrong passage.'
 detect:
   static: a research or RAG agent that returns citations with no check of what they support, no URL check
-    before the answer is returned, or a writer that drafts from multi-source notes or search snippets
-    instead of the cited documents; no cap on search calls
+    before the answer is returned, a URL check that treats any HTTP 200 as the page, or a writer that
+    drafts from multi-source notes or search snippets instead of the cited documents; a rewrite loop gated
+    on the support judge's verdict with no round cap or fail-closed exit; no cap on search calls
   traces: search-call counts far above what the question needs; cited URLs never fetched in the run (cited
-    from snippets only); cited passages that do not contain the claim; cited URLs that return 404 with
-    no archive snapshot
+    from snippets only); cited passages that do not contain the claim or a quote attributed to them; support
+    verdicts made on fetched pages with little visible text, a bot challenge or a redirect to the site
+    root; cited URLs that return 404 with no archive snapshot; repair steps that drop many citations
   evals: share of citations whose source supports the claim, scored by a judge with known false negative
-    and false positive rates; a holistic report score with no claim-level audit
+    and false positive rates; a holistic report score with no claim-level audit; a fix scored on support
+    alone, without the claims it left uncited
   probes:
     what: whether the support check catches unsupported citations without rejecting supported ones
     construct: take clean cited reports and edit some claims (negate one, change a number, swap the citation
-      for a relevant page that does not state the claim); the judge should reject the edited pairs and
-      pass the untouched ones
+      for a relevant page that does not state the claim, point it at another passage or page of the same
+      source, attribute a quote the page does not contain); the judge should reject the edited pairs and
+      pass the untouched ones; also serve some cited URLs as a 200 response holding a bot challenge or
+      an empty app shell, which the link check should not pass as content
 impact:
   quality:
     effect: improves
@@ -108,8 +148,13 @@ impact:
       from 4.9-16.0% to 0.1-0.8% (Rao, Apr 2026), a writer citing from extracted source facts cut misattributed
       claims 2.4 to 6.2 times and hallucinated claims 2.6 to 4.5 times with overall RACE within 1.8 points
       (Hayashi, Aug 2026), and full cited documents plus calibration instructions cut overstated conclusions
-      from 29% to 12% and 61% to 25% (Singha Roy, Oct 2026); no study has gated reports on the support
-      check itself'
+      from 29% to 12% and 61% to 25% (Singha Roy, Oct 2026); acting on support verdicts has not yet raised
+      support: a post-draft verify-and-repair step cut unreachable citations from 2.4% to 0.9% but not
+      significantly strict citation F1 (0.254 to 0.287), with uncited claims up from 13.2% to 36.6% (Yuan,
+      Nov 2026), and gating answers on a 0.95 per-claim support threshold cut strict accuracy from 70.8%
+      to 48.1%, while the same audit used as a flag found under-supported claims at precision 0.80 and
+      recall 0.88 (Qian, Sep 2026); judges caught only 36.5 to 60.6% of court-opinion citations moved
+      to the wrong page of the right case (Verma, Aug 2026)'
     basis: evidence
   cost:
     effect: mixed
@@ -119,20 +164,32 @@ impact:
       link self-correction took a mean 1.56 to 4.06 rounds per question (Rao, Apr 2026); a claim-first
       writer used 1.2 to 9.5 times the writing-stage input tokens (Hayashi, Aug 2026); revising with checker-gathered
       evidence used 11k and 65k tokens of context against 117k and 324k for the full documents (Singha
-      Roy, Oct 2026); capping search calls at 2 to 10 instead of 150 cuts search calls and kept support
-      higher (Onweller, May 2026)
+      Roy, Oct 2026); a per-claim audit took 9.78 and 13.03 LLM calls per answer against 1, about $2.45
+      against $0.85 (gpt-5.4-mini) and $10.30 against $3.10 (gpt-5.4) for 185 answers (Qian, Sep 2026);
+      capping search calls at 2 to 10 instead of 150 cuts search calls and kept support higher (Onweller,
+      May 2026)
     basis: evidence
   performance:
     effect: mixed
     size: small
     when: link self-correction added a mean 1.56 to 4.06 correction rounds per question, up to 8 (Rao,
-      Apr 2026); capping search calls cuts calls (Onweller, May 2026), whose checks ran 15 evaluators
-      concurrently; no source timed the checks
+      Apr 2026); a browser-rendered fetch took a median 19.7 s against 1.6 s for a static one, and rendering
+      only the pages flagged as unusable took a mean 5.8 s per page against 20.6 s for rendering all and
+      2.5 s for none (Zhang, Oct 2026); capping search calls cuts calls (Onweller, May 2026), whose checks
+      ran 15 evaluators concurrently; no source timed the support check per report
     basis: evidence
   security:
     effect: unknown
   governance:
-    effect: unknown
+    effect: improves
+    size: small
+    when: 'a per-claim audit trace makes each verdict reviewable: it flagged under-supported claims at
+      precision 0.80 and recall 0.88 against two law-trained annotators, and a fail-closed exit returned
+      13 of 925 answers as failed with the trace instead of committing them silently (Qian, Sep 2026);
+      fetch-time evidence is brittle: 15 of 20 URLs a judge had reached were unreachable when a person
+      refetched them (Yuan, Nov 2026), and 200 responses without content inflated apparent support drift
+      from 5.8% to 21.9% (Zhang, Oct 2026), so record the fetch outcome with each verdict'
+    basis: evidence
   brand:
     effect: unknown
   primary:
@@ -140,15 +197,19 @@ impact:
 measure:
 - method: experiment
   tier: 3
-  how: 'paired runs on the same questions with and without the checks (and any writer change), scored
-    by the same calibrated judge: the share of claim-citation pairs whose link works, whose page is relevant
-    and whose page supports the claim; non-resolving, likely fabricated and unknown URLs; misattributed
-    and unsupported claims; the share of synthesized conclusions stronger or broader than their sources;
-    an overall report score; and tokens, page fetches, judge calls and wall-clock per report'
+  how: 'paired runs on the same questions with and without the checks (and any writer or repair change),
+    scored by the same calibrated judge: the share of claim-citation pairs whose link works, whose page
+    is relevant and whose page supports the claim; fetch outcomes and the share of verdicts made on unusable
+    pages; non-resolving, likely fabricated and unknown URLs; misattributed and unsupported claims; claims
+    a fix left uncited or hedged; the share of synthesized conclusions stronger or broader than their
+    sources; answer accuracy and an overall report score; and tokens, page fetches, judge calls, rewrite
+    rounds and wall-clock per report'
 - method: monitor
   how: 'in production traces: per report, the share of citations failing each check, likely fabricated
-    URLs, the share of cited documents the agent actually fetched, and search calls; recheck the judge''s
-    false negative and false positive rates on a fresh human-labeled sample of claim-citation pairs'
+    URLs, fetches that returned a block, challenge, shell or substitute page, the share of cited documents
+    the agent actually fetched, citations a fix dropped or re-cited, reports that failed closed, and search
+    calls; recheck the judge''s false negative and false positive rates on a fresh human-labeled sample
+    of claim-citation pairs that includes citations to the right source but the wrong passage'
 evidence:
 - source: 'Onweller et al., "Cited but Not Verified: Parsing and Evaluating Source Attribution in LLM
     Deep Research Agents", https://arxiv.org/abs/2605.06635'
@@ -349,12 +410,118 @@ evidence:
   direction: supports
   measured: true
   locator: Abstract; §2; §3.3; §4.1 Table 2; §4.2; §4.5; §5.1 Table 3
+- source: 'Chen Qian, Yimeng Wang, Yu Chen, Lingfei Wu, Andreas Stathopoulos (William & Mary, Anytime
+    AI), "GANDR: Claim Auditing for Verifiable Legal Answer Generation", https://arxiv.org/abs/2609.10293'
+  date: '2026-09-09'
+  task: Audit each claim of a drafted legal answer against its cited passage with a separate-context critic
+    (per-claim SUPPORTED, PARTIAL, UNSUPPORTED or MISCITED verdicts kept in a trace), commit on a deterministic
+    structure and citation-resolution check, rewrite up to three rounds on failure and fail closed; ablate
+    a commit gate on the per-claim support audit itself
+  effect: 'Table 1 (185 items, seed 0): strict accuracy (judge-correct and every citation resolves to
+    a retrieved passage) 70.8% against 59.5% for the same structured drafter with a self-check prompt
+    (B2), 38.4% zero-shot, 43.2% advanced RAG and 21.6% for CrewAI and LangGraph self-correction; McNemar
+    p<0.01 against B2. App. C: 912 of 925 runs (98.6%) committed at round 1, none was rewritten into a
+    passing answer, 13 failed closed. Table 3: gating the commit on a 0.95 per-claim support-verification
+    threshold instead cut strict accuracy to 48.1% (-22.7 points) and returned passed=False on 92.7% of
+    runs, as rewrites fired on almost every item and quality degraded across rounds. App. A: as a binary
+    flag for claims needing attention, the audit had precision 0.802, recall 0.875, F1 0.837 against two
+    law-trained annotators (131 agreed of 148 sampled assertions); its four-way labels agreed weakly (kappa
+    0.275). Table 2: strict lead over B2 +6.5 (GLM-4.7-Flash), +3.7 (gpt-5.4-mini) and +3.2 points (gpt-5.4),
+    single runs. App. M Table 6: 9.78 and 13.03 LLM calls per item against 1; about $2.45 against $0.85
+    (gpt-5.4-mini) and $10.30 against $3.10 (gpt-5.4) for the 185 items.'
+  conditions: 185 items from LegalBench and LegalBench-RAG; one BM25 index, the same top-8 passages for
+    all six systems; main backbone Nemotron-Cascade-2-30B-A3B (the gated ablation ran on it only), transfer
+    on GLM-4.7-Flash, gpt-5.4-mini and gpt-5.4; critic shares the drafter's weights; correctness judge
+    Claude Opus 4.7 (r 0.846 against two annotators); strict accuracy checks citation resolution, not
+    support; annotators are project collaborators; the authors' own system
+  direction: mixed
+  measured: true
+  locator: Abstract; §3; §5 Tables 1-3; App. A; App. B; App. C; App. M Table 6
+- source: Apurv Verma (Bloomberg; New Jersey Institute of Technology), "Is this Citation on Point?", https://arxiv.org/abs/2608.12571
+  date: '2026-08-12'
+  task: Test LLM support judges on real legal citations corrupted at three levels (the cited case replaced
+    by an unrelated one, by another case cited nearby, or only the pinpoint page changed within the same
+    case), then add a page-grounded prompt
+  effect: 'Tables 2-3 (14 configurations): recall on corrupted citations 94.8-99.8% (CLERC) and 93.0-100%
+    (BriefMe) for a different case, 73.6-93.0% for a nearby case (CLERC), and 36.5-60.6% (CLERC) and 51.5-82.7%
+    (BriefMe) for a wrong page in the same case; false positive rate on valid citations 4.1% (Claude Opus
+    4.6, also the lowest wrong-page recall) to 43.7% (GPT-4o-mini) on CLERC. GPT-5.4 with high reasoning
+    effort against none: wrong-page recall 48.5% -> 59.8% (CLERC) and 64.0% -> 82.0% (BriefMe), FPR 15.6%
+    -> 13.1% and 14.6% -> 14.4%. §6.1: among GPT-5''s missed wrong-page citations with verbatim quotes,
+    the quoted text was absent from the cited page 92% of the time; about two-thirds of missed rationales
+    said the page "expressly states" text that is not there. Tables 4-5: a page-grounded prompt (check
+    that quotes appear, judge the specific page, no "expressly states" unless the words are there, one
+    wrong-page negative example) raised wrong-page recall 9.7-27.8 points (CLERC) and 6.5-35.5 (BriefMe)
+    and FPR by 1.0-24.7 points across both.'
+  conditions: CLERC court opinions (2,064 substantive case citations) and BriefMe briefs (442); wrong-page
+    corruptions only for citations with a pinpoint page; the judge sees the marked passage and the cited
+    page (or the full document without a pinpoint) and answers yes or no; GPT-4o, GPT-4o-mini, GPT-4.1,
+    GPT-4.1-mini, GPT-5, GPT-5-mini, GPT-5.4 (two efforts), Claude Sonnet 4, Sonnet 4.6, Opus 4.6, Gemini
+    2.5 Flash, 2.5 Pro, 3.1 Pro; labels from rule-based corruptions, 84-88% agreement with three legal
+    analysts on 23 citations per dataset; one run; numbers from v2 (Oct 2026); single author
+  direction: mixed
+  measured: true
+  locator: Abstract; §2.1; §3.2-3.3; §5.1 Tables 2-3; §6.1; §6.2 Tables 4-5; App. C Tables 6-7
+- source: 'Shuyang Zhang (The Hong Kong Polytechnic University), "When 200 OK Is Not an Answer: Silent
+    Fetch Failures in Agentic Web Content Acquisition", https://arxiv.org/abs/2611.00884'
+  date: '2026-10-31'
+  task: Fetch pages agents are pointed at, including the 4,795 URLs cited by expert-verified ExpertQA
+    claims, with a static and a browser-rendered client; label what each HTTP 200 response contains; test
+    cheap detectors of unusable responses; recompute citation liveness and support drift under each
+  effect: 'Table 3: 20.9% of static 200 responses lacked the page''s main content by automatic labels
+    (20.0% reweighted from the reviewed test sample): app shells, bot challenges, block, error or substitute
+    pages; 23.2% for cited sources, whose static fetches were also answered 401/403/429 25.7% of the time.
+    Table 6 (6,156 claim-source pairs): counting every 200 as content, 52.6% of pairs could be checked
+    against a live page, against 40.5% with outcome labels; apparent silent drift (passage supported the
+    claim in 2023, live page no longer does) 21.9% against 5.8%, and 217 of the 274 status-only drifts
+    (79%) were unusable responses. Table 4 (reviewed test sample, 99 unusable, 195 usable): status code
+    recall 0; text length alone 0.76; tuned OR of redirect-to-root, random-path probe similarity and under
+    930 characters of text 0.86 at a false-alarm rate of 0.056; TF-IDF classifier 0.91 at 0.133; zero-shot
+    Qwen3-32B 0.57. §5: median rendered fetch 19.7 s against 1.6 s static. Table 5 (920 test pages): rendering
+    only flagged pages gave 81.4% usable content against 80.3% for always rendering and 74.3% for never,
+    at a mean 5.8 s per page against 20.6 s and 2.5 s, with unusable static responses passed on for 7.8% of pages, against 25.7% when never rendering (shares of all test pages; about 30% of unusable responses still pass).'
+  conditions: 10,307 fetches over three days (Oct 19-21, 2026) from one vantage point; pages from 1,507
+    sites in five strata plus the ExpertQA cited sources; static GET and headless Chromium; automatic
+    labels by deepseek-v4-flash, 300 items reviewed by an LLM assistant (Claude), 60 checked blind by
+    an author (82.5% agreement); drift judged by the labeling model on the best-matching 4,000-character
+    window of the live page; rendering and per-system drift comparisons exploratory; single author
+  direction: mixed
+  measured: true
+  locator: Abstract; §3; §4; §5 Table 3; §6 Tables 4-5; §7 Table 6; §8
+- source: 'Boqin Yuan, Ziqi Wang (University of California San Diego, University of Southern California),
+    "L-MARS: Legal Multi-Agent System with Agentic Search and Citation-Faithfulness Audit", https://arxiv.org/abs/2509.00761'
+  date: '2026-11-05'
+  task: Audit a legal QA agent claim by claim against its cited source with a verifier from another provider,
+    before and after a post-draft step in which the verifier checks each claim against its cited source
+    and the agent re-searches on its flags, replacing an unreachable citation with a new source whose
+    snippet supports the claim or dropping it, at a matched retrieval budget
+  effect: 'Table 3 (Bar Exam QA, n=100): strict citation F1 0.131 (naive RAG) -> 0.254 with a pre-draft
+    judge loop that re-searches when evidence is insufficient (paired +0.123, 95% CI +0.056 to +0.191);
+    adding the post-draft verify-and-repair step at the same three-retrieval budget gave 0.287 (+0.033,
+    CI -0.048 to +0.113), precision 0.273 -> 0.370, recall 0.237 -> 0.234, unreachable citations 2.4%
+    -> 0.9%, answer accuracy 0.760 -> 0.690 (overlapping CIs). Table 4: claims with no citation 13.2%
+    -> 36.6%, as citations with no supported replacement were dropped. §6.4: without URL replacement F1
+    0.170 and unreachable 2.3%; a failure-type-aware re-query router added nothing (0.286). Table 1 (LegalSearchQA,
+    n=50): GPT-5.4-mini with native web_search strict citation F1 0.223 against 0.722-0.767 for retrieve-then-draft
+    pipelines. App. C: strict-binary kappa between the human-final labels and the verifier 0.458 on 65
+    claims (below the authors'' 0.55 gate; 0.518 without unreachable labels); of 20 URLs the verifier
+    reached, 15 were unreachable when the human refetched them.'
+  conditions: answerer gpt-5.4-mini, verifier gemini-2.5-flash reading only the cited source, claude-haiku-4-5
+    cross-check (kappa 0.683, n=57); stratified 100-question Bar Exam QA subset and a 50-question LegalSearchQA
+    case study; Serper search; one run per condition; numbers from v5 (Nov 2026); the title and citation
+    audit first appear in v4 (Jul 2026), not in v1; the authors' own system
+  direction: mixed
+  measured: true
+  locator: 'v5 (Nov 5, 2026): Abstract; §3; §5.1 Table 1; §6.1-6.6 Tables 3-4; App. C'
 related:
 - 8.b.i
 - 9.a.i
 - 6.b.iii
 - 7.c.ii
+- 7.c.iii
 - 9.c.iii
+- 8.a.ii
+- 2.b.i
 provenance:
   layer: target
   origin: observed
@@ -362,14 +529,20 @@ provenance:
   sub_type: validation
   harness_role: submission
   action: add
-caveats: 'No study has yet gated reports on the support check itself and measured the gain: the 14-model
-  support rates come from an evaluation with an unnamed judge whose agreement with humans is not reported,
-  and the tested fixes act on links (one study, URL validity only), on the writer (its authors'' own method,
-  at up to 9.5 times the writing-stage input tokens and lower readability) or on revision with gathered
-  evidence (one study, two models). The judge is a weak point: on one adversarial benchmark built by the
-  14-model study''s team, judges rejected 18 to 47% of supported citations, so measured support rates
-  may understate true support, and in another audit absolute hallucination rates differed 2.5 to 3.9 times
-  between two judges on the same reports, so compare variants only under one calibrated judge. A binary
-  support check also passes conclusions that overstate their sources, and the advice to cap search calls
-  and cite selectively rests on one two-model ablation and on comparisons across models (within one system,
-  citing more documents did not predict more overstatement).'
+caveats: 'No study has yet shown that acting on the support check raises support: a post-draft verify-and-repair
+  step fixed broken links but not strict citation F1 and left more claims uncited (one 100-question legal
+  study, one answering model), and gating answers on a strict per-claim support threshold with rewrite
+  rounds cut strict accuracy 22.7 points (one legal study, an open 30B model, the authors'' own system);
+  the tested gains come from link checks (URL validity only), writer changes (the authors'' own method,
+  at up to 9.5 times the writing-stage input tokens) and revision with gathered evidence (one study, two
+  models). The judge is a weak point: on one adversarial benchmark built by the 14-model study''s team,
+  judges rejected 18 to 47% of supported citations; on legal citations in court opinions they caught only
+  36.5 to 60.6% of those moved to the wrong page of the right case, and prompting them to look harder
+  raised false positives by up to 24.7 points; in another audit absolute hallucination rates differed
+  2.5 to 3.9 times between two judges on the same reports, so compare variants only under one calibrated
+  judge. The 14-model support rates come from an unnamed judge whose agreement with humans is not reported,
+  and the fetch-outcome figures come from one author''s study from one vantage point over three days,
+  with LLM labels checked by a person on 60 items. A binary support check also passes conclusions that
+  overstate their sources, and the advice to cap search calls and cite selectively rests on one two-model
+  ablation and on comparisons across models (within one system, citing more documents did not predict
+  more overstatement).'

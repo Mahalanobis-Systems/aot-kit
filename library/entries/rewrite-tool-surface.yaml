@@ -29,63 +29,88 @@ summary: 'Rewrite each tool''s name, parameters and description for the model, s
   defaults and limits, error modes and what to do next, side effects), plus an example for complex parameters:
   in one study parameter names and structure swayed five models'' choice between equivalent tools far
   more than tool names did, examples raised complex-parameter accuracy from 72% to 90% in Anthropic''s
-  testing, and one LLM rewrite fed the misrouted cases matched hand-tuning. Task-level gains are often
-  small: trace-driven description edits cut tool calls 24-33% and cost 18-38% on three production servers
-  but raised the pass rate on only one, description-only rewrites did not significantly lift a customer-service
-  benchmark (one cut a domain from 29.5% to 25.6%), and with informative names, stripping descriptions
-  moved success at most 4 points on nine open models, so slim the result and keep only what a paired test
-  per model confirms. Where a failure needs a lookup or a result the tool does not provide, change the
-  tool itself; where two tools genuinely overlap, rewording cannot separate them: consolidate instead
-  (2.a.i).'
+  testing, one LLM rewrite fed the misrouted cases matched hand-tuning, and on planted documentation defects
+  with GPT-5.6 one rewrite over every training transcript closed 32.9% of the cost gap against 1.0% for
+  a rewrite from the schema alone. Task-level gains are often small and noisy: trace-driven description
+  edits cut tool calls 24-33% and cost 18-38% on three production servers but raised the pass rate on
+  only one, description-only rewrites did not significantly lift a customer-service benchmark (one cut
+  a domain from 29.5% to 25.6%), two evaluations of an identical description differed by a factor of up
+  to 1.56, and with informative names, stripping descriptions moved success at most 4 points on nine open
+  models, so slim the result and keep only what a paired test per model confirms. Where a failure needs
+  a lookup or a result the tool does not provide, change the tool itself; where two tools genuinely overlap,
+  rewording cannot separate them: consolidate instead (2.a.i).'
 how: '1. Start from the baseline: from traces or the eval set, collect per tool the misrouted cases (called
   when it should not have been, not called when it should), malformed or wrong arguments, tool errors
-  and retries, and calls, tokens and cost per task. Label which failures a description could fix: in one
-  study most failures on a customer-service domain were reasoning errors made after the tools had returned
-  what was needed, and failures that needed a lookup or a result the tools did not provide were fixed
-  by changing the tool, which a description cannot do; tool pairs whose scopes genuinely overlap go to
-  2.a.i. 2. Audit names, schemas and descriptions: missing purpose (56% of audited MCP tools) or when-to-use
-  against sibling tools, repeated names (73% in an audit of 10,831 MCP servers), parameters without a
-  type, enum, required flag or description, parameters grouped into one object, and parameter names that
-  signal a different input from what requests supply (renaming a send-email tool''s ''to'' to ''recipient_id''
-  cut its selection to 1-10% across five models, while ''receiver'' kept it at 35-51%). 3. Fix the schema:
-  separate top-level parameters named for what the request supplies (models chose them over one grouped
-  object in 93-100% of trials), a description for each parameter, types, enums and required fields, and
-  the provider''s strict or constrained tool calling where offered (in one study forcing a schema-valid
-  first call added nothing on the native schema and 29 points on a merged one). On tools other agents
-  already call, keep names and parameter contracts and change only descriptions, as one production study
-  did. 4. Write each description in fixed sections: what it is for and when to use it versus siblings,
-  defaults and limits, error modes and what to do next, and side effects with a privilege level (read,
-  write or administer), in the distinctive terms tool search matches on; add a usage example for complex
-  parameters (72% to 90% accuracy in Anthropic''s testing). In one benchmark a privilege class and cost
-  appended to each description cut premature use of a higher-privilege tool by 3.3 to 19.3 points on seven
-  of eight models, mostly by delaying it; with a least-privilege instruction in the prompt as well (2.b.ii)
-  safe completion rose on seven of eight (18.8% to 51.1% at best), and neither replaces enforcement (10.a.i,
-  10.b.i). 5. Rewrite once from the misrouted cases with an LLM, or with a coding agent that reads the
-  traces and the tool code: one rewrite matched hand-tuning (79.2% against 79.4% F1), and on a customer-service
-  benchmark only a coding agent that read past traces and could also change tool code raised reward significantly
-  (Telecom 29.5% to 36.8%), while description-only edits, a single-shot rewrite of the tool file and the
-  DRAFT, ToolObserver and GEPA optimizers did not, and DRAFT''s rewrite cut it to 25.6%. 6. Slim the result:
-  richer descriptions add steps and tokens (augmented MCP descriptions added 67.46% more execution steps;
-  description-only toolsets cost 1.9 to 2.9 times as much per run in one benchmark), so drop sections
-  the paired eval shows the model does not need; with informative names, stripping descriptions moved
-  success at most 4 points on nine open models but cost 0.23 on BFCL, whose tools rely on them. 7. Measure:
-  replay the hand-labeled set, then run a paired eval per model, old against new, on at least about 100
-  target tasks (about 100 queries ranked schema variants nearly as the full set did, Spearman 0.81, against
-  0.52-0.57 for query-free probes), several trials per task with a paired test (one study used 30 per
-  held-out task, and an unchanged toolset rerun scored 0.92 points lower), and tool order varied (with
-  only names differing, four of five models picked the first-listed tool in 79-96% of trials); report
-  wrong-tool rate, argument and tool errors, pass rate overall and on previously passing tasks, and calls,
-  tokens and cost per task, and re-run when the model changes. Pairs that stay confused go to 2.a.i.'
+  and retries, wrong answers, and calls, tokens and cost per task; grade answers against a key, since
+  in one benchmark 54% of wrong answers came with no rejected call, refusal or retry. Label which failures
+  a description could fix: in one study most failures on a customer-service domain were reasoning errors
+  made after the tools had returned what was needed, and failures that needed a lookup or a result the
+  tools did not provide were fixed by changing the tool, which a description cannot do; tool pairs whose
+  scopes genuinely overlap go to 2.a.i. 2. Audit names, schemas and descriptions: missing purpose (56%
+  of audited MCP tools) or when-to-use against sibling tools, repeated names (73% in an audit of 10,831
+  MCP servers), parameters without a type, enum, required flag or description, parameters grouped into
+  one object, parameter names that signal a different input from what requests supply (renaming a send-email
+  tool''s ''to'' to ''recipient_id'' cut its selection to 1-10% across five models, while ''receiver''
+  kept it at 35-51%), and descriptions that contradict the schema (on BFCL, 50 of 72 failures a description
+  could fix were a description advising a sentinel value the declared type cannot carry, such as ''dontcare''
+  for an integer year). 3. Fix the schema: separate top-level parameters named for what the request supplies
+  (models chose them over one grouped object in 93-100% of trials; ''user_id'' rather than ''user''),
+  a description for each parameter, types, enums and required fields, and the provider''s strict or constrained
+  tool calling where offered (in one study forcing a schema-valid first call added nothing on the native
+  schema and 29 points on a merged one); choose prefix or suffix namespacing by eval, since its effect
+  varied by model in Anthropic''s testing. On tools other agents already call, keep names and parameter
+  contracts and change only descriptions, as one production study did. 4. Write each description in fixed
+  sections: what it is for and when to use it versus siblings, defaults and limits, error modes and what
+  to do next, and side effects with a privilege level (read, write or administer), in the distinctive
+  terms tool search matches on; add a usage example for complex parameters (72% to 90% accuracy in Anthropic''s
+  testing). In one benchmark a privilege class and cost appended to each description cut premature use
+  of a higher-privilege tool by 3.3 to 19.3 points on seven of eight models, mostly by delaying it; with
+  a least-privilege instruction in the prompt as well (2.b.ii) safe completion rose on seven of eight
+  (18.8% to 51.1% at best), and neither replaces enforcement (10.a.i, 10.b.i). 5. Rewrite from the failing
+  transcripts with an LLM, or with a coding agent that reads the traces and the tool code, and give the
+  writer all of them at once: one rewrite fed the misrouted cases matched hand-tuning (79.2% against 79.4%
+  F1); on planted documentation defects with GPT-5.6, one rewrite over every training transcript closed
+  32.9% of the cost gap against 1.0% for a rewrite from the schema alone and 12.9% for an online loop
+  that read one transcript per review, the lead came from how many transcripts the writer read, and holding
+  back 30% of them for an acceptance test lowered it (25.5% against 33.9%); Claude Code refactoring Anthropic''s
+  internal Slack and Asana tools from eval transcripts raised held-out accuracy from 67.4% to 80.1% and
+  from 79.6% to 85.7%. On a customer-service benchmark only a coding agent that read past traces and could
+  also change tool code raised reward significantly (Telecom 29.5% to 36.8%), while description-only edits,
+  a single-shot rewrite of the tool file and the DRAFT, ToolObserver and GEPA optimizers did not, and
+  DRAFT''s rewrite cut it to 25.6%. Check each rewrite with its sibling tools in context: shipped and
+  hand-written texts sent no calls to the wrong tool in 2,064 sessions, while one machine rewrite that
+  added entitlement wording drew up to 11 of 388 calls to a near sibling, and on BFCL one rewrite cut
+  a family''s routing accuracy from 100% to 87.5%. 6. Slim the result: richer descriptions add steps and
+  tokens (augmented MCP descriptions added 67.46% more execution steps; description-only toolsets cost
+  1.9 to 2.9 times as much per run in one benchmark; trace-optimized documentation was 24.02% longer than
+  the original, 189 against 153 tokens per tool, in another), and which fields help depends on the model
+  (12 of 17 documentation fields changed the direction of their effect across three models, and adding
+  or removing one field moved success 6.34 points on average), so drop sections the paired eval shows
+  the model does not need; with informative names, stripping descriptions moved success at most 4 points
+  on nine open models but cost 0.23 on BFCL, whose tools rely on them. 7. Measure: replay the hand-labeled
+  set, then run a paired eval per model, old against new, on at least about 100 target tasks (about 100
+  queries ranked schema variants nearly as the full set did, Spearman 0.81, against 0.52-0.57 for query-free
+  probes), several trials per task with a paired test (one study used 30 per held-out task), and tool
+  order varied (with only names differing, four of five models picked the first-listed tool in 79-96%
+  of trials). Re-run the unchanged surface as a noise floor (an unchanged toolset rerun scored 0.92 points
+  lower in one study; in another two evaluations of an identical description differed by a factor of 0.64
+  to 1.56, so about one comparison in eight looked like a win), and report apart the tasks a stronger
+  model already solves from the shipped text (62% of BFCL held-out queries in one study), where no rewrite
+  can show a gain. Report wrong-tool rate including calls to sibling tools, argument and tool errors,
+  pass rate overall and on previously passing tasks, and calls per correct task, tokens and cost per task,
+  and re-run when the model changes. Pairs that stay confused go to 2.a.i.'
 detect:
   static: descriptions that do not state the tool's purpose (56% of audited MCP tools) or when to use
     it; duplicate or overlapping names; schemas without types, enums, required fields or parameter descriptions;
     parameter names that signal a different input from what requests supply (an id where users give an
-    email address) and parameters grouped into one object; no statement of side effects or privilege;
-    no example for complex parameters
+    email address) and parameters grouped into one object; descriptions that contradict the schema (a
+    sentinel string such as 'dontcare' advised for an integer parameter); no statement of side effects
+    or privilege; no example for complex parameters
   traces: misrouted cases per tool (false positives and false negatives); failure rows labeled incorrect-tool-selection,
     malformed-arguments or suboptimal-arguments; per-tool error rate and retries (Datadog tracks these
-    per tool and server); tool calls and cost per task; a higher-privilege tool called before the standard
-    ones were tried
+    per tool and server); wrong answers with no rejected call, refusal or retry; calls landing on a sibling
+    tool after a description change; tool calls and cost per task; a higher-privilege tool called before
+    the standard ones were tried
   evals: failures attributed to tool selection or arguments, separated from failures where the tool had
     returned what was needed; step count, tool calls and cost per task after a description change; wrong-tool
     rate under varied tool order
@@ -99,31 +124,39 @@ impact:
   quality:
     effect: improves
     size: medium
-    when: examples raised complex-parameter accuracy from 72% to 90% (Anthropic, Nov 2025); augmented
-      MCP descriptions +5.85 pp median success, with 16.67% of cases worse (Hasan, Feb 2026); a compliant
-      description was picked 72% vs 20% among equivalents (Wang, Feb 2026), and a parameter renamed 'recipient_id'
-      cut a tool's selection to 1-10% (Li, Oct 2026); one rewrite matched hand-tuning, 79.2% vs 79.4%
-      F1 (Zhou, Jun 2026); description edits raised held-out pass@1 from 49.3% to 51.4% on TerminalBench-2
-      and the pass rate on one of three production servers (54.5% to 72.7%, 11 tasks), while description-only
-      rewrites left tau2-bench reward unchanged and DRAFT's cut Telecom from 29.5% to 25.6% (Ravichandran,
-      Oct 2026); with informative names, stripping descriptions moved success at most 4 points on nine
-      open models (Liu, Sep 2026)
+    when: examples raised complex-parameter accuracy from 72% to 90% (Anthropic, Nov 2025); Claude-optimized
+      Slack and Asana tools raised held-out accuracy from 67.4% to 80.1% and 79.6% to 85.7% (Anthropic,
+      Sep 2025); augmented MCP descriptions +5.85 pp median success, with 16.67% of cases worse (Hasan,
+      Feb 2026); a compliant description was picked 72% vs 20% among equivalents (Wang, Feb 2026), and
+      a parameter renamed 'recipient_id' cut a tool's selection to 1-10% (Li, Oct 2026); one rewrite matched
+      hand-tuning, 79.2% vs 79.4% F1 (Zhou, Jun 2026); one rewrite over every transcript closed 32.9%
+      of a documentation cost gap against 1.0% for a schema-only rewrite on GPT-5.6, and only machine-written
+      texts sent calls to a sibling tool (Huang, Nov 2026); description edits raised held-out pass@1 from
+      49.3% to 51.4% on TerminalBench-2 and the pass rate on one of three production servers (54.5% to
+      72.7%, 11 tasks), while description-only rewrites left tau2-bench reward unchanged and DRAFT's cut
+      Telecom from 29.5% to 25.6% (Ravichandran, Oct 2026); 12 of 17 documentation fields changed the
+      direction of their effect across three models (Lu, Aug 2026); with informative names, stripping
+      descriptions moved success at most 4 points on nine open models (Liu, Sep 2026)
     basis: evidence
   cost:
     effect: mixed
     size: medium
     when: augmented descriptions added 67.46% more execution steps, and slim variants keep most of the
-      gain (Hasan, Feb 2026); trace-driven description edits cut tool calls 24-33%, tool errors 33-49%
-      and session cost 18-38% on three production MCP servers for a one-time $1.34-$7.68 each, while on
-      tau2-bench description-only toolsets cost 1.9 to 2.9 times as much per run and a rerun of an unchanged
-      toolset cost 13% more (Ravichandran, Oct 2026)
+      gain (Hasan, Feb 2026); trace-optimized documentation was 24.02% longer, 189 vs 153 tokens per tool
+      (Lu, Aug 2026); trace-driven description edits cut tool calls 24-33%, tool errors 33-49% and session
+      cost 18-38% on three production MCP servers for a one-time $1.34-$7.68 each, while on tau2-bench
+      description-only toolsets cost 1.9 to 2.9 times as much per run and a rerun of an unchanged toolset
+      cost 13% more (Ravichandran, Oct 2026); on tasks every method solved, rewrites spent 1.20-1.38 calls
+      per correct answer against 1.43 for the defective text and 1.02 for a hand-written one, for 12k
+      to 475k writer tokens (Huang, Nov 2026)
     basis: evidence
   performance:
     effect: mixed
     size: small
     when: a tool-testing agent's description rewrite cut task completion time 40% (Anthropic, Jun 2025);
       augmented descriptions added 67.46% more execution steps (Hasan, Feb 2026); description edits cut
-      tool calls 24-33% on three production servers (Ravichandran, Oct 2026)
+      tool calls 24-33% on three production servers (Ravichandran, Oct 2026); offline trace-driven optimization
+      took 12.65 minutes per tool (Lu, Aug 2026)
     basis: evidence
   security:
     effect: improves
@@ -147,13 +180,15 @@ measure:
 - method: experiment
   tier: 3
   how: 'paired eval per model, old against new surface, on at least about 100 target tasks with several
-    trials per task and a paired test, a rerun of the unchanged surface as a noise check, and tool order
-    varied: wrong-tool rate, argument and tool errors, pass rate overall and on previously passing tasks,
-    and calls, tokens and cost per task'
+    trials per task and a paired test, a rerun of the unchanged surface as a noise floor, tool order varied
+    and sibling tools in context, and tasks a stronger model already solves from the shipped text reported
+    apart: wrong-tool rate including calls to siblings, argument and tool errors, pass rate overall and
+    on previously passing tasks, and calls per correct task, tokens and cost per task'
 - method: monitor
-  how: 'per tool and server in production traces: misrouted and unused calls, argument and validation
-    errors, tool errors and retries, and calls and cost per task; re-run the paired eval when the model
-    or toolset changes'
+  how: 'per tool and server in production traces: misrouted and unused calls, calls landing on a sibling
+    tool after a description change, argument and validation errors, tool errors and retries, calls and
+    cost per task, and a graded sample of answers, since about half of wrong answers can carry no error,
+    refusal or retry; re-run the paired eval when the model or toolset changes'
 evidence:
 - source: repo figure_01
   task: five follow-up benchmarks
@@ -410,10 +445,95 @@ evidence:
   direction: mixed
   measured: true
   locator: Abstract; §5.1-§5.2; §7; §8 Table 3; App. A; App. D.3; App. D.4 Table 8
+- source: 'Guan Zheng Huang (Railtown AI), "SPRING-5: Measuring Tool Documentation Repair for LLM Agents
+    by Efficiency", https://arxiv.org/abs/2611.10040'
+  date: '2026-11-05'
+  task: 'Score tool-documentation repair methods on cost (calls charged against each tool''s ideal call
+    path, a wrong answer charged the full 25-call budget) on 20 tool families with one planted documentation
+    defect each: a rewrite from the schema alone (EasyTool), DRAFT''s probe-and-rewrite, an online loop
+    that reviews one transcript at a time behind a paired acceptance test, one batch rewrite over every
+    training transcript, and the batch rewrite with correctness labels; measure same-text noise, misrouting
+    with 5 and 10 tools in context, and a BFCL transfer'
+  effect: 'Share of the baseline-to-ideal cost gap closed (gpt-5.6-luna, 20 families, two passes): schema-only
+    1.0% [-10.3%, 12.3%], DRAFT 10.4% [-1.4%, 25.6%], online loop 12.9% [-2.8%, 32.6%], batch rewrite
+    32.9% [14.4%, 55.0%], batch with correctness labels 58.2% [35.2%, 79.5%] (a ceiling, since deployments
+    lack labels); writer tokens 12k, 146k, 222k, 156k and 475k. Over the 60 tasks every method solved,
+    calls per correct answer were 1.43 for the degraded text, 1.02 for the hand-written honest text and
+    1.20 to 1.38 for the methods. Held to the loop''s exposure (20 transcripts against 23) the batch arm
+    closed 14.2% against 10.6%; with all 172 transcripts 34.0%; with 30% held back for a paired acceptance
+    test 25.5% against 33.9%. Two evaluations of a byte-identical specification differed by a 95% factor
+    of 0.642 to 1.557, and 11.9% of same-text comparisons crossed the 0.90 win threshold. 54% of wrong
+    baseline answers (857 of 1,597) had no rejected call, refusal or retry. With 5 and 10 tools in context,
+    shipped and hand-written texts made zero off-target calls in 2,064 sessions; machine-written texts
+    made 10 of 416, 5 of 417, 11 of 388 and 1 of 391, all from one near-sibling pair after a rewrite added
+    entitlement wording. The stronger model (gpt-5.6-sol) solved four families from the degraded text.
+    On BFCL v4 live_multiple, 62% of held-out queries were already answered from the shipped text (94.5%
+    baseline on that stratum, 2.0% on the rest); one rewrite moved a family''s routing accuracy from 100%
+    to 87.5%; 50 of 72 description-fixable failures were a description advising a sentinel the declared
+    type cannot carry (e.g. ''dontcare'' for an integer year).'
+  conditions: gpt-5.6-luna (low effort) for all method comparisons, gpt-5.6-sol (medium) for baselines
+    and one exposure run on eight families, OpenAI Responses API, 25-call budget; 20 hand-written families,
+    344 tasks (320 in earlier runs), parameter names and arity frozen for every method, deterministic
+    backends, defects planted by the author; cluster bootstrap over families, and 20 families detect a
+    true 0.10 cost-ratio difference 19% of the time; DRAFT and EasyTool reimplemented; the batch arm assumes
+    transcripts are kept and the tool does not change; BFCL scored on accuracy without execution; single
+    author; independent of the methods tested
+  direction: mixed
+  measured: true
+  locator: Abstract; §4.2 Table 2; §5.1 Table 3; §5.2 Table 4; §5.3 Table 5; §5.4; §6.1; §7.1 Table 7;
+    §7.2; §7.3
+- source: Ken Aizawa et al. (Anthropic), "Writing effective tools for agents — with agents", https://www.anthropic.com/engineering/writing-tools-for-agents
+  date: '2025-09-11'
+  task: Build eval tasks from real workflows, run agents on them, paste the concatenated transcripts into
+    Claude Code and let it refactor tool implementations and descriptions; compare Claude-optimized with
+    human-written internal Slack and Asana MCP servers on held-out test sets
+  effect: 'Charts of held-out test-set accuracy: Slack tools, human-written 67.4% against Claude-optimized
+    80.1%; Asana tools 79.6% against 85.7%. "Even small refinements to tool descriptions can yield dramatic
+    improvements" (Claude Sonnet 3.5''s SWE-bench Verified result after "precise refinements to tool descriptions",
+    no number given). Choosing prefix or suffix namespacing had "non-trivial effects" that "vary by LLM";
+    resolving UUIDs to meaningful names or 0-indexed IDs "significantly improves Claude''s precision in
+    retrieval tasks"; a description edit stopped Claude appending ''2025'' to web-search queries. Advises
+    unambiguous parameter names (''user_id'' rather than ''user''), strict data models for inputs and
+    outputs, and held-out test sets.'
+  conditions: Anthropic internal evaluations on its own workspace; model, task count, trials and how much
+    of each change was description rather than implementation not given; the numbers appear only in two
+    charts; vendor describing its own practice
+  direction: supports
+  measured: true
+  locator: Running an evaluation (Slack and Asana charts); Collaborating with agents; Namespacing your
+    tools; Returning meaningful context from your tools; Prompt-engineering your tool descriptions
+- source: 'You Lu, Kun Zhang, Bihuan Chen, Xin Peng, "DOCSCHISEL: Adaptive Tool Documentation Optimization
+    Framework for LLM Agents", https://arxiv.org/abs/2608.10037'
+  date: '2026-08-10'
+  task: Add or remove one documentation field at a time (17 fields found across 14 tool-use datasets)
+    on WorkBench tools across domains, three agent models and two agent paradigms; then optimize each
+    tool's documentation from the target agent's failed traces (adding, removing and refining fields,
+    keeping a candidate only if validation success does not fall), against the original documentation,
+    EasyTool and DRAFT, on held-out queries
+  effect: Adding or removing one field changed task success by 6.34 percentage points on average; with
+    domain and paradigm fixed, 12 of 17 fields changed the direction of their effect across GPT-4o, GLM-5
+    and Claude Haiku 4.5 (removing the parameter-optional flag lowered success for GPT-4o and GLM-5 but
+    raised it 7.5 points for Claude Haiku 4.5), and switching ReAct to multi-agent reversed several fields.
+    Optimized documentation raised task success by 95.89% and tool-call correctness by 34.69% relative
+    to the original documentation on average, and task success by 75.15% relative to the two baselines
+    (46.11% over the strongest baseline per setting). Optimized documentation averaged 189.23 tokens against
+    152.58 for the original (24.02% longer; EasyTool 82.68, DRAFT 189.56); optimization cost 4,480.81
+    tokens and 12.65 minutes per tool (DRAFT 4,784.39 tokens and 2.26 minutes). With Claude Haiku 4.5
+    as the optimizer task success was 164.71% higher, relative, than with GPT-4o.
+  conditions: WorkBench and API-Bank, 74 tools in 9 domains, 2,072 queries split 5:1:4 (829 held-out test
+    queries); agent models GPT-4o, GLM-5 and Claude Haiku 4.5 in a LangChain ReAct or AutoGen multi-agent
+    setup; optimizer Claude Haiku 4.5, at most 5 iterations; three optimization repeats with five evaluation
+    runs each; gains are relative, with absolute success shown only in box plots; model comparison of
+    fields on the WorkBench data-analysis domain only; the authors' own method
+  direction: supports
+  measured: true
+  locator: Abstract; §I; §II-C Fig. 1; §IV-B Fig. 8; §IV-C Table III; §IV-D Table IV
 related:
 - 2.a.i
+- 2.a.iii
 - 2.b.ii
 - 2.b.i
+- 10.a.i
 - 10.b.i
 - 10.c.i
 absorbs:
@@ -594,14 +714,20 @@ provenance:
   action: reword
 caveats: 'Most of the controlled evidence is narrow: the parameter-name and privilege results come from
   single-turn selection without execution (five tasks, thinking off or minimal) and from 544 simulated
-  scenarios with nothing enforced, and the production result is three servers with 5 to 11 held-out tasks,
-  one run each, judged by an LLM, where content scores fell on two. On a curated customer-service benchmark,
-  description-only rewrites (the optimizer''s own, DRAFT, ToolObserver and GEPA) did not significantly
-  raise reward, the one significant gain needed changes to tool code and did not hold when averaged over
-  five agent models, and a rerun of an unchanged toolset scored 0.92 points lower and cost 13% more, so
-  small differences are noise. Effects are model-specific: the same equivalent schema matched native success
-  for one model and collapsed another, names and descriptions were largely redundant when names were informative,
-  and a privilege note mostly delayed risky calls while a neutral note of the same format raised them
-  on two models, so every added line needs its own paired test. Several sources are unmeasured practice
-  (Arcade, Block, Datadog, Fan et al., VeRO''s tool-centric template), and the example gain (72% to 90%)
-  is Anthropic''s internal testing with no benchmark or n given.'
+  scenarios with nothing enforced, the batch-rewrite result from 20 tool families with planted defects
+  on one GPT-5.6 model (20 families detect a true 0.10 cost difference 19% of the time, and the stronger
+  model solved four families from the defective text), and the production result from three servers with
+  5 to 11 held-out tasks, one run each, judged by an LLM, where content scores fell on two. Description-only
+  rewrites often do not move task outcomes: on a curated customer-service benchmark none (the optimizer''s
+  own, DRAFT, ToolObserver and GEPA) significantly raised reward, the one significant gain needed changes
+  to tool code and did not hold when averaged over five agent models, and reruns of an unchanged surface
+  moved results (0.92 points lower and 13% costlier in one study, a factor of 0.64 to 1.56 in another),
+  so small differences are noise. Effects are model-specific and can hurt: an equivalent schema matched
+  native success for one model and collapsed another, 12 of 17 documentation fields changed direction
+  across three models, a neutral note in the privilege format raised escalation on two models, and machine-written
+  rewrites sent calls to sibling tools that shipped texts never did, so every added line needs its own
+  paired test with siblings in context. Several sources are unmeasured practice (Arcade, Block, Datadog,
+  Fan et al., VeRO''s tool-centric template), Anthropic''s gains (72% to 90% for examples; 67.4% to 80.1%
+  and 79.6% to 85.7% for Claude-optimized tools) are internal testing with no benchmark or n given, and
+  the trace-driven documentation optimizer''s 95.89% gain is a relative figure reported by its authors
+  on GPT-4o, GLM-5 and Claude Haiku 4.5.'

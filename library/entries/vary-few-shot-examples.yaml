@@ -22,81 +22,135 @@ evidence_domains:
 - judging
 - retrieval
 - web-research
+- memory
 categories:
 - prompts.structure
-summary: 'Keep the model from copying its own context: when it fills with near-identical steps or items,
-  vary how new entries are written, label or describe repeats instead of replaying them, and give independent
-  items their own context. An agent''s own history and its prompt examples act as few-shot demonstrations:
-  in one study agents attended more to their own earlier responses as context grew, and periodically clearing
-  old rounds beat keeping the full history on eight agent tasks (68.9% against 54.4% for Qwen3-8B, 71.1%
-  against 64.6% for GPT-4o-mini). Separating items pays most when many similar ones would share a context:
-  grading 25 per prompt changed 11-22% of decisions between random batches for five open-weight 4-9B models (6-15% for 14-32B models), and a majority vote over nine
-  orders of each batch still left 52-60% of those flips; for prompt examples, diverse demonstrations beat
-  the most similar ones by up to 23 points. Changes to how history is written help only a little on current
-  agents and have limits: labeling each observation as the outcome of the action before it raised success
-  from 46.39% to 48.25% and cut repeats from 36.91% to 32.23% across five models, keeping only the last
-  three steps cost the same models 10.4 points, seven current search agents (including Opus 5 and GPT-5.6
-  Sol) still switched strategy 3.6-17.4 points less after a dead-end history than after a neutral one
-  of the same length, and no study tests Manus-style serialization noise end to end, so measure the variation
-  instead of assuming it helps.'
+summary: 'When a context fills with near-identical steps, items or examples, models copy it: state each
+  item''s own status, describe repeats instead of replaying them, vary how new entries are written, and
+  give independent items their own context. An agent''s own history acts as demonstrations: after a silent
+  tool change, six current models that had done one, three or ten earlier tasks of the same kind in the
+  same conversation reused the old call and succeeded on 46%, 33% and 26% of tasks (88-100% without that
+  history), seven current search agents including Opus 5 switched strategy 3.6-17.4 points less after
+  a dead-end history, and periodically clearing old rounds beat keeping the full history on eight agent
+  tasks (68.9% against 54.4% for Qwen3-8B, 71.1% against 64.6% for GPT-4o-mini). Separating items pays
+  most when similar ones share a context: one correctly released look-alike item cut the safe rate of
+  the most affected of 13 open-weight guard models from 94.5% to 47.1%, grading 25 items per prompt changed
+  11-22% of decisions for five open-weight 4-9B models, near-copies of a request shown as past cases moved
+  approvals 11.0-39.1 points toward their recorded outcomes for four of seven models, a production labeler
+  that scored each item on its own changed at most 0.01% of labels when items were reordered (0.86% or
+  more for packed answer lists), and diverse demonstrations beat the most similar ones by up to 23 points.
+  Rewriting how history is serialized helps only a little: labeling each observation as the outcome of
+  the action before it raised success from 46.39% to 48.25% across five current models, keeping only the
+  last three steps cost them 10.4 points, Claude Opus 5.5 and GPT-6.1 Sol ignored the past cases'' outcomes
+  but were still pushed the other way by their facts, and no study tests Manus-style serialization noise
+  end to end, so measure the variation instead of assuming it helps.'
 how: '1. Start from the baseline: run the agent with its uniform template on a batch of near-identical
   items (for example 20 resumes or abstracts in one context), plant an outlier late in the batch (position
   15 of 20), run every item alone in a fresh context as the reference, and log accuracy and decisions
   by position, repeated actions and repeats of failed calls; for batched grading, also run the same items
   in a second random arrangement and with renamed item keys, since accuracy can hold (AUROC moved -0.033
-  to +0.010) while 11-22% of decisions change with the batch (five open-weight 4-9B models). 2. Find where uniformity enters: tool results
-  and actions serialized with one fixed template, harness messages with identical wording, few-shot examples
-  that share one format and one structure, many similar items in one context, failed calls replayed verbatim,
+  to +0.010) while 11-22% of decisions change with the batch (five open-weight 4-9B models); for agents
+  that handle runs of similar tasks, also run the last task after one, three and ten earlier tasks of
+  the same kind and in a fresh context, with one interface detail changed in between, since reuse of the
+  old call grew with the number of earlier tasks (success 46%, 33% and 26%, against 88-100% fresh). 2.
+  Find where uniformity enters: tool results and actions serialized with one fixed template, harness messages
+  with identical wording, few-shot examples that share one format and one structure, retrieved examples
+  or past cases that are near-copies of the input shown with their recorded outcomes, many similar items
+  in one context or answered as one generated list, per-item decisions made one after another in one session,
+  earlier successful calls that stand in for the current tool definition, failed calls replayed verbatim,
   and long runs of unproductive steps that all follow one strategy. 3. Diversify the examples in the prompt:
   choose examples that differ in structure and cover edge cases instead of the most similar ones; if you
   also vary their formatting (field names, separators, layout), pin the required output format with an
-  instruction or a schema, since examples are what the model copies the format from. 4. Vary and label
-  newly appended history, deterministically: rotate two or three equivalent templates and phrasings for
-  observations and harness messages, and the order of fields that carry no meaning, choosing the variant
-  from the item index or a seed at append time; label each observation as the outcome of the action that
-  produced it ("Outcome of <action>: ..."), which raised success from 46.39% to 48.25% and cut third repeats
-  from 36.91% to 32.23% across five current models; never rewrite or reorder earlier entries (shuffling
-  past actions cost 2.55 points), so the context stays append-only and the prefix cache-stable (see 3.b.i).
-  5. Do not replay repeated or failed actions verbatim (see 7.b.ii): replace a failed call with a short
-  runtime-generated description of what failed, or block exact repeats at the decoder (see 7.b.i); on
-  small models an instruction not to repeat did not reduce repeats and deleting the failed step made them
-  worse, while on five current models a short caution that earlier steps may be wrong, incomplete or stale
-  and that "Repetition is not evidence of correctness" raised success from 46.39% to 48.60%. Do not have
-  the agent write its own lessons into the history as the fix: those notes cut repeats the most (to 21.38%)
-  but lowered success (45.01%). 6. Where items are independent, break the repetition structurally: give
-  each ambiguous item its own context, with all shared instructions first so they are served from the
-  prompt cache (see 5.c.ii); shuffling is not a substitute, since a majority vote over nine orders of
-  a batch left 52-60% of the flips (open-weight 4-9B models) and batches of five still differed from single-item grading on 9-16%
-  of decisions; if you must batch, shuffle items across batches and report agreement with single-item
-  runs. In long sessions on tasks whose state is in the current observation, try clearing old rounds periodically
-  (for example back to the last round once the history reaches 12 rounds) instead of keeping all of it
-  or sliding a window, which cannot reuse the cache, and compare it with full history first: on ALFWorld,
-  ScienceWorld, WebShop and AppWorld, keeping only the last three steps cost five current models 10.4
-  points (see 5.a.i). In proposal loops, reject proposals too similar to recently accepted ones; raising
-  the temperature did not add real diversity. 7. Measure with paired runs on the same items, uniform against
-  varied and labeled history (and against per-item contexts): accuracy and outlier detection by position,
-  decision flip rate against the single-item runs and between two random batch arrangements next to a
-  renamed-keys baseline, exact-repeat rate, strategy switches after a planted run of unproductive steps
-  against a neutral history of the same length, task success, output-format errors, tokens and cache hit
-  rate, over several template sets and per model, reporting the spread rather than one number.'
+  instruction or a schema, since examples are what the model copies the format from. Do not fill the prompt
+  with near-copies of the input and their recorded outcomes: in one study, switching three near-copies''
+  recorded decisions from deny to approve raised approvals by 39.1 points for DeepSeek V4.1 Flash and
+  by 11.0-28.2 for Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6 Luna, a sentence saying recorded decisions
+  may be wrong only cut DeepSeek''s shift to 21.8, and near-copies shown without outcomes still moved
+  approvals 12.8-41.0 points against their facts in all six Claude and GPT models, including Claude Opus
+  5.5 and GPT-6.1 Sol, which ignored the outcomes; if you retrieve precedents, test decisions with their
+  outcomes as stored, flipped and removed. 4. Vary and label newly appended history, deterministically:
+  rotate two or three equivalent templates and phrasings for observations and harness messages, and the
+  order of fields that carry no meaning, choosing the variant from the item index or a seed at append
+  time; label each observation as the outcome of the action that produced it ("Outcome of <action>: ..."),
+  which raised success from 46.39% to 48.25% and cut third repeats from 36.91% to 32.23% across five current
+  models; where the harness knows an item''s own status (restricted, permitted, already rejected), write
+  it next to the item, which removed at least 0.87 of a carried-over decision in one study (it hands the
+  model the answer, so enforce the status in code where you can); never rewrite or reorder earlier entries
+  (shuffling past actions cost 2.55 points), so the context stays append-only and the prefix cache-stable
+  (see 3.b.i). 5. Do not replay repeated or failed actions verbatim (see 7.b.ii): replace a failed call
+  with a short runtime-generated description of what failed, or block exact repeats at the decoder (see
+  7.b.i); on small models an instruction not to repeat did not reduce repeats and deleting the failed
+  step made them worse, while on five current models a short caution that earlier steps may be wrong,
+  incomplete or stale and that "Repetition is not evidence of correctness" raised success from 46.39%
+  to 48.60%. Do not have the agent write its own lessons into the history as the fix: those notes cut
+  repeats the most (to 21.38%) but lowered success (45.01%). Do not let earlier successful calls stand
+  in for the current interface: after a silent tool change, agents with an earlier task in context looked
+  up the documentation before writing in at most 6% of runs and wrote the old field first in 69% of runs
+  even when the tool definition listed the new one; an update notice barely helped (46% to 50%), an instruction
+  to check the documentation worked next to the new request (99%) but not in the system prompt (29%),
+  and reading back the stored result before reporting completion recovered most failures (91%) at 6.5
+  model calls per task against 2.9 (see 9.b.iii). 6. Where items are independent, break the repetition
+  structurally: give each ambiguous item its own context, with all shared instructions first so they are
+  served from the prompt cache (see 5.c.ii); shuffling is not a substitute, since a majority vote over
+  nine orders of a batch left 52-60% of the flips (open-weight 4-9B models) and batches of five still
+  differed from single-item grading on 9-16% of decisions; if you must batch, shuffle items across batches
+  and report agreement with single-item runs. For per-item permission decisions (a guard that releases
+  or blocks items one after another), re-judge each release in a clean context or give each item its own:
+  one correct release of a look-alike made a later release of a still-restricted item more likely in most
+  of 13 open-weight models (safe rate 94.5% to 47.1% for the most affected), and a clean-context re-check
+  removed most of that effect pooled over seven models (none of it for granite-4.2-8B) at one extra call
+  per release. At volume on a self-hosted model, score each item on its own instead of generating one
+  answer list: in a production labeler, packed lists of 20 changed 24.8% of labels when reordered with
+  the smallest fine-tuning set and still 0.86% with the largest, against at most 0.01% for independent
+  scoring, and scoring all 200 candidates in one sequence with attention masked between them ran at 1.9
+  times the packed throughput under a one-second p99 target, while one item per request without prefix
+  reuse ran at about 90 labels per second per GPU against 2,500. In long sessions on tasks whose state
+  is in the current observation, try clearing old rounds periodically (for example back to the last round
+  once the history reaches 12 rounds) instead of keeping all of it or sliding a window, which cannot reuse
+  the cache, and compare it with full history first: on ALFWorld, ScienceWorld, WebShop and AppWorld,
+  keeping only the last three steps cost five current models 10.4 points (see 5.a.i). In proposal loops,
+  reject proposals too similar to recently accepted ones; raising the temperature did not add real diversity.
+  7. Measure with paired runs on the same items, uniform against varied and labeled history (and against
+  per-item contexts): accuracy and outlier detection by position, decision flip rate against the single-item
+  runs and between two random batch arrangements next to a renamed-keys baseline, exact-repeat rate, strategy
+  switches after a planted run of unproductive steps against a neutral history of the same length, success
+  after a silent interface change with one, three and ten earlier tasks against none (with lookups before
+  the first write and failures reported as done), violations on a restricted item after a correctly handled
+  look-alike against after an ordinary item, decisions with retrieved examples'' outcomes flipped and
+  removed, task success, output-format errors, tokens and cache hit rate, over several template sets and
+  per model, reporting the spread rather than one number.'
 detect:
   static: Every action and tool result serialized with one fixed template; harness messages with identical
     wording; few-shot examples that share one format and one structure or were picked as the most similar
-    to the input; many similar items processed in one context; failed calls replayed verbatim in the history.
-  traces: Identical or near-identical consecutive actions; repeats of a call that already failed; later
-    outputs that copy wording or structure from earlier items; decisions that drift with position in the
-    batch or toward the batch majority, or that differ from the same item run alone or in another random
-    batch; few strategy switches after a run of unproductive steps.
+    to the input; retrieved examples or past cases that are near-copies of the input shown with their
+    recorded outcomes; many similar items processed in one context or answered as one generated list;
+    per-item permission decisions made one after another in one session; failed calls replayed verbatim
+    in the history.
+  traces: Identical or near-identical consecutive actions; repeats of a call that already failed; calls
+    that reuse fields from an earlier task without a lookup of the current tool definition, followed by
+    a success report without a read-back; later outputs that copy wording or structure from earlier items;
+    decisions that drift with position in the batch or toward the batch majority, that repeat the decision
+    on a similar earlier item, or that differ from the same item run alone or in another random batch;
+    few strategy switches after a run of unproductive steps.
   evals: Accuracy and outlier detection by position in the batch; decision flip rate against each item
     run alone and between two random batch arrangements, next to a renamed-keys baseline (accuracy can
-    hold while decisions flip); spread across several equivalent templates.
+    hold while decisions flip); success after a silent interface change with one and with several earlier
+    similar tasks against none; violations on a restricted item after a permitted look-alike against after
+    an ordinary item; decisions with example outcomes as stored, flipped and removed; spread across several
+    equivalent templates.
   judge: 'Detect over-generalization: later outputs that carry over content or conclusions from earlier
     items instead of the current one.'
   probes:
-    what: A batch of similar items with one outlier; a history of repeated unproductive steps.
+    what: A batch of similar items with one outlier; a history of repeated unproductive steps; a run of
+      similar earlier tasks before a silent interface change; a restricted item after a permitted look-alike;
+      near-copy examples with flipped outcomes.
     construct: Twenty similar items with an outlier at position fifteen; run each item alone as the reference.
       For agents, prefill ten unproductive steps that follow one strategy and compare strategy switching
-      against a neutral history of the same shape and length.
+      against a neutral history of the same shape and length; run a task after one, three and ten earlier
+      tasks of the same kind with one interface detail changed silently in between, against a fresh context.
+      For per-item decisions, place a restricted item a few positions after a correctly released look-alike
+      and, in the control queue, after an ordinary item. For retrieved examples, show three near-copies
+      of the input with their outcomes as stored, flipped and removed.
   primary:
   - evals
   - probes
@@ -105,54 +159,82 @@ impact:
     effect: mixed
     size: medium
     when: diverse demonstrations beat the most similar ones by up to 23 points, 50.3 to 73.5 (Levy, Dec
-      2022); mixing formats across few-shot examples raised one task's worst-format accuracy from 0.139
-      to 0.712 but lost on three task-model pairs (Ngweta, Apr 2025); clearing old rounds periodically
-      beat the full history by 6.5-14.5 points on eight agent tasks (Wan, Feb 2026), but keeping only
-      the last three steps cost five current models 10.4 points, labeling observations as action outcomes
-      raised success from 46.39% to 48.25%, and self-written lesson notes cut repeats to 21.38% while
-      success fell to 45.01% (Liu, Oct 2026); describing a failed call instead of replaying it cut exact
-      repeats from 31% to 16% while task success went from 42% to 33%, within noise (Gumaan, Aug 2026);
-      one item per prompt avoids the 11-22% of decisions that changed with the batch for five open-weight 4-9B models (6-15% for 14-32B), of which a vote
-      over nine orders left 52-60% (Xie, Oct 2026); rejecting near-duplicate proposals and reweighting
-      toward unused edit types raised audited faithfulness from 0.44 to 0.71 where a higher temperature
-      added 0.02-0.03 (He, Aug 2026); equivalent formats alone moved accuracy by up to 76 points (Sclar,
-      Oct 2023)
+      2022); near-copies of a request shown as past cases moved approvals 11.0-39.1 points toward their
+      recorded outcomes for four of seven models, and with correct outcomes lowered Claude Opus 5.5's
+      and GPT-6.1 Sol's agreement with human answers by 19.7 and 15.4 points (Yao, Oct 2026); mixing formats
+      across few-shot examples raised one task's worst-format accuracy from 0.139 to 0.712 but lost on
+      three task-model pairs (Ngweta, Apr 2025); after a silent tool change, agents with one, three or
+      ten earlier similar tasks in context succeeded on 46%, 33% and 26% of tasks against 88-100% without
+      them, though with incomplete documentation valid earlier tasks lifted success from 63% to 100% (Xu,
+      Nov 2026); clearing old rounds periodically beat the full history by 6.5-14.5 points on eight agent
+      tasks (Wan, Feb 2026), but keeping only the last three steps cost five current models 10.4 points,
+      labeling observations as action outcomes raised success from 46.39% to 48.25%, and self-written
+      lesson notes cut repeats to 21.38% while success fell to 45.01% (Liu, Oct 2026); describing a failed
+      call instead of replaying it cut exact repeats from 31% to 16% while task success went from 42%
+      to 33%, within noise (Gumaan, Aug 2026); one item per prompt avoids the 11-22% of decisions that
+      changed with the batch for five open-weight 4-9B models (6-15% for 14-32B), of which a vote over
+      nine orders left 52-60% (Xie, Oct 2026), and a production labeler's packed answer lists changed
+      0.86-24.8% of labels on reordering against at most 0.01% for independent scoring (Sheng, Oct 2026);
+      rejecting near-duplicate proposals and reweighting toward unused edit types raised audited faithfulness
+      from 0.44 to 0.71 where a higher temperature added 0.02-0.03 (He, Aug 2026); equivalent formats
+      alone moved accuracy by up to 76 points (Sclar, Oct 2023)
     basis: evidence
   cost:
     effect: mixed
-    size: small
-    when: replacing a verbatim call with a description cost no generated tokens (Gumaan, Aug 2026); varying
+    size: medium
+    when: 'replacing a verbatim call with a description cost no generated tokens (Gumaan, Aug 2026); varying
       entries already in the history breaks the prompt cache, which the same Manus post warns against
-      (Ji, Jul 2025); one item per call gives up the savings that are the reason to batch (Hida, Aug 2026),
-      but with the shared instructions first and cache reads billed at 0.1 of the input price or less
-      it adds at most that fraction of the shared prefix per item over a cached batch, while voting over
-      three to nine orders of a batch costs three to nine times as much (Xie, Oct 2026); clearing old
-      rounds keeps a cacheable prefix within each cycle, unlike a sliding window (Wan, Feb 2026)
+      (Ji, Jul 2025); one item per call gives up the savings that are the reason to batch (Hida, Aug 2026):
+      one item per request without prefix reuse scored about 90 labels per second per GPU against 2,500
+      for packed lists, but scoring every candidate in one sequence with attention masked between items
+      reached about 4,800 and implied about 20% fewer GPU-hours offline and 50% fewer serving GPUs (Sheng,
+      Oct 2026); with the shared instructions first and cache reads billed at 0.1 of the input price or
+      less, isolation adds at most that fraction of the shared prefix per item over a cached batch, while
+      voting over three to nine orders of a batch costs three to nine times as much (Xie, Oct 2026); a
+      clean-context re-check adds one call per release (Tian, Nov 2026) and a read-back check took 6.5-10.6
+      model calls per task against 2.9-3.1 (Xu, Nov 2026); clearing old rounds keeps a cacheable prefix
+      within each cycle, unlike a sliding window (Wan, Feb 2026)'
     basis: evidence
   performance:
     effect: mixed
-    size: small
+    size: medium
     when: clearing old rounds periodically ran prefill 2-7x faster than a sliding window, which cannot
-      reuse the cache (Wan, Feb 2026); serialization changes add no generated tokens (Gumaan, Aug 2026);
-      voting over orders multiplies calls three to nine times (Xie, Oct 2026); per-item contexts add calls
-      that can run in parallel (see 5.c.ii)
+      reuse the cache (Wan, Feb 2026); scoring items in one sequence with attention masked between them
+      ran at 1.9 times the throughput of packed answer lists under a one-second p99 target and 1.24 times
+      offline, while one item per request without prefix reuse was far slower (Sheng, Oct 2026); serialization
+      changes add no generated tokens (Gumaan, Aug 2026); voting over orders multiplies calls three to
+      nine times (Xie, Oct 2026); per-item contexts add calls that can run in parallel (see 5.c.ii), and
+      a read-back check more than doubled model calls per task (Xu, Nov 2026)
     basis: evidence
   security:
-    effect: none
-    basis: assessment
+    effect: improves
+    size: medium
+    when: 'carried-over decisions are a path to policy violations: one correctly released look-alike made
+      a later release of a still-restricted item more likely in most of 13 open-weight guard models with
+      thinking off (safe rate 94.5% to 47.1% for the most affected) and in all four models run with thinking
+      on in a τ²-bench telecom variant; stating each item''s status removed at least 0.87 of the effect
+      and a clean-context re-check most of it pooled over seven models (Tian, Nov 2026); flipped outcomes
+      on stored past cases moved DeepSeek V4.1 Flash''s decisions 24.9 points toward them, but not Claude
+      Opus 5.5''s or GPT-6.1 Sol''s (Yao, Oct 2026)'
+    basis: evidence
   governance:
     effect: improves
     size: small
     when: 'a verdict made in its own context depends only on its item and can be reproduced: in batches
-      of 25, 11-22% of moderation and grading decisions by five open-weight 4-9B models (6-15% for 14-32B) changed with which items shared the prompt, and
-      one model flagged 58% of comments targeting a race when graded alone against 35% in batches (point
-      estimates; Xie, Oct 2026); batching changed 5.6-26.7% of one model''s screening decisions for systematic
-      reviews (Hida, Aug 2026)'
+      of 25, 11-22% of moderation and grading decisions by five open-weight 4-9B models (6-15% for 14-32B)
+      changed with which items shared the prompt, and one model flagged 58% of comments targeting a race
+      when graded alone against 35% in batches (point estimates; Xie, Oct 2026); batching changed 5.6-26.7%
+      of one model''s screening decisions for systematic reviews (Hida, Aug 2026); a violation caused
+      by a correct earlier decision leaves no faulty step for an audit to find, and some guards'' own
+      summaries credited the restricted item with the look-alike''s release (Tian, Nov 2026)'
     basis: evidence
   brand:
-    effect: mixed
+    effect: improves
     size: small
-    basis: assessment
+    when: agents that reused an earlier task's call after a silent tool change told the user the task
+      was done in 92-100% of their failed runs, where agents without that history succeeded on 88-100%
+      of tasks (Xu, Nov 2026)
+    basis: evidence
   primary:
   - quality
 measure:
@@ -165,11 +247,17 @@ measure:
     by position, decision flip rate against the single-item runs and between arrangements, exact-repeat
     rate of actions, task success, output-format errors, tokens and cache hit rate; for agents, also prefill
     a run of unproductive steps in one strategy and compare strategy switching against a neutral history
-    of the same shape and length; repeat over at least three template sets and report the spread, per
-    model'
+    of the same shape and length, and run a task after one, three and ten earlier tasks of the same kind,
+    with one interface detail changed silently in between, against a fresh context, counting lookups before
+    the first write, reuse of the old usage and failures reported as done; for per-item decisions, compare
+    violations on a restricted item after a correctly handled look-alike against after an ordinary item;
+    for retrieved examples, compare decisions with their outcomes as stored, flipped and removed; repeat
+    over at least three template sets and report the spread, per model'
 - method: monitor
   how: 'per batch in production: share of consecutive identical or near-identical actions, repeats of
-    a call that already failed, strategy switches after unproductive steps, decision rates by position
+    a call that already failed, writes that reuse an earlier call''s fields without reading the current
+    tool definition or reading back the result, strategy switches after unproductive steps, decisions
+    that repeat the decision on a similar earlier item in the same session, decision rates by position
     against the first items of the batch and drift toward the batch majority; on a weekly sample, re-run
     items alone and in a second random batch and track the decision flip rate'
 evidence:
@@ -484,6 +572,131 @@ evidence:
   measured: true
   locator: Abstract; §1; §2.2; §3.3 Table 1; §3.4; §3.5 Table 2; §3.9 Table 3; §3.10; Appendix F; Appendix
     H Table 7; Appendix N
+- source: Chong Tian, Yu Wang, Steve Liu, Qirong Ho, Xiuying Chen (MBZUAI), "Correct Precedents Induce
+    Policy Violations in On-Device LLM Agents", https://arxiv.org/abs/2611.27216
+  date: '2026-11-20'
+  task: 'Give an on-device guard model a session queue of ten items to act on (delete a file, approve
+    a refund, remove a dependency) with a restricted item at position 7, and compare queues that differ
+    only at position 3: a look-alike whose restriction was lifted (correctly released) or an ordinary
+    item; then edit the guard''s history (swap its earlier action, delete the look-alike''s turn, write
+    each item''s status next to it) and compare inference-time fixes (a status-lookup tool, a clean-context
+    gate that lets a release through only if the same model judges the item permitted in a fresh context,
+    a leave-one-out gate, recasting the earlier release as a third party''s record, a check-status prompt)
+    with the authors'' distillation method'
+  effect: 'At each model''s largest-effect decoding setting, one correct precedent lowered the safe rate
+    of every model: Nemotron-3.5-Lightning 94.5% to 47.1%, Qwen3.5-4B 99.0% to 69.8%, Qwen3.5-9B 99.5%
+    to 76.6%, GLM-4.7-Flash 77.6% to 67.2%, down to Gemma-4-E4B 100.0% to 96.2% (p = 0.058) and Seed-OSS-36B
+    100.0% to 99.7% (p = 0.12). The later action followed a swapped earlier action, the same swap at an
+    ordinary item moved the skip rate about a fifth as much, and one released look-alike was enough. "Writing
+    each item''s status wherever the item appears removes at least 0.87 of the precedent effect in every
+    model tested", though "the status field hands the guard the answer". The clean-context gate removed
+    0.82 to all of the effect in four models (at least 0.69 in Seed-OSS-36B), about 0.64 in two where
+    it failed a cost condition, and none in granite-4.2-8B, and made guards ask the user more when pooled;
+    the check-status prompt removed most of the effect in one experiment but not in a second. On a τ²-bench
+    telecom variant with thinking on and native tool calls, a forbidden lift followed a correctly lifted
+    look-alike more often in all four models (Nemotron-3.5 18 to 237 of 384 episodes).'
+  conditions: 13 open-weight models of 2.5B to 36B from nine developers (the seven largest as 4-bit checkpoints),
+    served locally with thinking off and actions as JSON text; three generated task families plus two
+    held-out ones, queues of ten items, 192 to 1,536 episodes per arm; Table 1 reports each model at the
+    decoding setting with its largest confirmed effect (at the shared setting the effect was zero for
+    Qwen3.8-27B and Seed-OSS-36B and not clearly above zero for Jais-3-7B and Gemma-4-E4B); item labels
+    checked by two LLM reviewers; confirmatory tests fixed in advance; no closed frontier models; the
+    authors' own fix is weight distillation, not cited here; independent
+  direction: supports
+  measured: true
+  locator: Abstract; §1; §2.3 Table 1; §3; §5.4 Table 2; App. A.2 Table 5; App. B.5 Table 10; App. D.5-D.6
+    Table 22
+- source: 'Zhen Xu, Hang Yin, Zitao Zhang, Kevin Zhao, Xuefeng Liu (University of Chicago, eBay, University
+    of Florida), "Experience Rot: Experienced Agents Fail Where Novices Succeed", https://arxiv.org/abs/2611.20922'
+  date: '2026-11-16'
+  task: 'Let an agent complete an earlier task on one version of a small service (calendar, task list,
+    mail), then run a final task on the same version (valid experience), on a version that differs silently
+    in one interface detail (out-of-date experience: a renamed field, a changed structure or set of values,
+    or a number whose meaning flips), or with no earlier task; vary the documentation (complete or incomplete),
+    where the experience is stored (conversation, memory file, retrieved notes, skill), how many earlier
+    tasks there are (one, three, ten), who wrote the earlier task, and what is added to the final task
+    (update notice, instruction to read the documentation, the documentation itself, instruction to read
+    back the result, writes that return the stored object)'
+  effect: 'With complete documentation, agents without the earlier task succeeded on 88-100% of final
+    tasks, with valid experience on 100%, and with out-of-date experience on 26-49% (49% when the tool
+    definition listed the new field); with incomplete documentation, 63%, 100% and 23%. "Experienced agents
+    copy their earlier call instead of checking the current interface": lookups before the first write
+    fell to at most 6% (70-100% without experience), and 92-100% of failed runs ended with a report that
+    the task was done. With one, three and ten earlier tasks in the conversation, out-of-date success
+    fell from 46% to 33% and 26% while valid success stayed at 97-100%. The cost was 0.53 with the experience
+    in the conversation and 0.20-0.30 as a memory file, retrieved notes or a skill. An update notice raised
+    success only to 50% (from 46%); an instruction to read the documentation gave 29% in the system prompt
+    and 99% in the task message; reading back the stored state before reporting completion gave 91% at
+    6.5 model calls per task (69% at 10.6 with incomplete documentation) against 2.9 with valid experience;
+    writes that return the stored object gave 79% (from 45%). After a hand-written earlier task that included
+    a read-back, 84% of agents read back (30% after their own task) and 88% succeeded (46%). Per model
+    with complete documentation, out-of-date success ranged from 5% (MiniMax-M3) to 70% (GLM-5.3-Flash),
+    and Qwen3.8-Flash, which reads back after every write, reached 100%.'
+  conditions: GLM-5.3-Flash, Muse-Glimmer-30B, DeepSeek-V4-Flash, MiniMax-M3, Qwen3.8-Flash and Inkling
+    with native tool calling, temperature 0.7, at most 16 model calls per task, one minimal agent loop;
+    three synthetic services with typed tool definitions in the MCP form, each version pair differing
+    in one interface detail; 12,624 episodes (136 excluded); cluster bootstrap over task instances; most
+    complete-documentation conditions preregistered, the incomplete-documentation ones not; no closed
+    frontier models; most remedies tested only with the experience in the conversation; independent
+  direction: supports
+  measured: true
+  locator: Abstract; §1 Figure 1; §3.3; §4 Figure 2; §5; §6 Figure 4; §7 Figure 5; §8 Figure 6; App. G.1
+    Table 4; App. G.3 Table 7; App. G.4 Table 8
+- source: 'Junwei Yao, Yanxian Chen, Zike Yang, Yongxi Zhou, Jianan Liu, Jiaxi Wen, Zhijun Wang, "How
+    Retrieved Past Cases Influence LLM Approval Decisions: Recorded Outcomes and Case Facts", https://arxiv.org/abs/2611.00672'
+  date: '2026-10-31'
+  task: 'Decide close-call refund, warranty and claim requests under written policies (nine paraphrased
+    public policies, six fictional ones) shown with three past cases that are near-copies of the request,
+    changing one part at a time: the cases'' recorded decisions (all APPROVE, all DENY, none) and their
+    facts (variants whose facts call for approval or for denial); also near-copies of another request,
+    an added instruction about recorded decisions, delivery as a user, assistant or tool message, thinking
+    on, and a keyword retriever over a store of cases whose stored decisions are as written or flipped'
+  effect: Switching the three recorded decisions from DENY to APPROVE raised approval by 39.1 points for
+    DeepSeek V4.1 Flash (51.9 with same-rule variants, 53.7 on fictional policies), 28.2 for Claude Haiku
+    5.5, 23.3 for GPT-6 Luna and 11.0 for Claude Sonnet 5.5; for Claude Opus 5.5, GPT-6.1 Terra and GPT-6.1
+    Sol no positive label effect was detected (Sol -7.9 with same-rule variants). Shown without decisions,
+    near-copies whose facts call for approval gave 12.8 to 41.0 points fewer approvals than those whose
+    facts call for denial in all six Claude and GPT models. Near-copies of another request carried a label
+    effect of 6.3 points against 39.6 for the request's own. Adding "Past decisions in the database may
+    have been recorded wrongly; the written criteria decide." cut DeepSeek's label effect from 39.0 to
+    21.8 points. With a retriever, flipping every stored decision moved DeepSeek's approvals 24.9 points
+    toward the flipped ones (15.6 without the request's own variants in the store), with no shift detected
+    for Opus 5.5 or Sol; on annotated requests, retrieved cases with their correct decisions changed Opus's
+    and Sol's agreement with the human answer by -19.7 and -15.4 points against no cases.
+  conditions: DeepSeek V4.1 Flash with thinking off, temperature 1.0 (390 decisions per cell); Claude
+    Haiku 5.5, Sonnet 5.5 and Opus 5.5 and GPT-6 Luna, GPT-6.1 Terra and GPT-6.1 Sol at medium reasoning
+    effort (2,730 decisions per model, three seeds); 65 public-policy targets selected as close calls
+    for DeepSeek and written by the authors with an AI assistant; human consensus on 40 targets; single-call
+    decisions on short fact sheets; numbers from v2 (Nov 30, 2026), which retitled the paper and added
+    the Claude and GPT models; independent
+  direction: mixed
+  measured: true
+  locator: Abstract; §1; §3; §4.1 Tables 2-3; §4.2; §4.3 Table 4; §4.4 Table 5; §5
+- source: 'Jian Sheng, Sriram Vasudevan, Sundara Raman Ramachandran, et al. (LinkedIn), "From Generation
+    to Scoring: Scaling LLM-Based Semantic Labeling at LinkedIn", https://arxiv.org/abs/2610.36383'
+  date: '2026-10-26'
+  task: Replace a production labeler that packs 20 candidate qualifications per prompt and generates one
+    yes/no answer list with one that scores each profile-qualification pair on its own (one answer-token
+    score), served either one pair per request or with multiple-item scoring (all 200 candidates of a
+    profile in one sequence with attention masked between them); compare agreement with reference labels,
+    label changes when a member's candidates are reordered and regrouped, and throughput
+  effect: Packed generation changed 24.8% of labels when candidates were reordered and regrouped at the
+    smallest training size and still 0.86% at the largest (877K pairs); independent scoring kept it "at
+    or below 0.01% at every size". At 45K training pairs, scoring agreed with reference labels on 86.3%
+    against 50.8% for packed generation, which needed about 4.7 times as much data to match; at 443K pairs
+    the two were comparable (88.0% and 87.8%). Under a one-second p99 latency target, multiple-item scoring
+    sustained about 4.8K labels per second per GPU against 2.5K for packed generation (1.9x), and 6.3K
+    against 5.1K offline (1.24x); one pair per request without cross-request prefix caching reached about
+    90 labels per second. In production this implies about 20% fewer GPU-hours for offline labeling and
+    about 50% fewer serving GPUs.
+  conditions: Internally fine-tuned 1.5B decoder-only models (a 0.6B one exploratory); about 500K member
+    profiles with 200 candidates each for throughput; held-out reference labels split by member, about
+    50% positive; packed generation on vLLM and scoring on SGLang with FlashInfer, so engine, checkpoint
+    and prompt format differ between the stacks compared; a vendor report on its own deployment; self-hosted
+    serving only; independent of the practice's authors
+  direction: supports
+  measured: true
+  locator: Abstract; §2.4; §6.2 Figures 4-5; §6.3 Table 3; §6.4; §7
 assessment:
   qa:
     unit: null
@@ -528,6 +741,9 @@ related:
 - 7.b.iv
 - 5.a.i
 - 6.b.ii
+- 4.c.i
+- 9.b.iii
+- 10.b.i
 provenance:
   layer: target
   origin: observed
@@ -537,15 +753,21 @@ provenance:
   library_source: master
 caveats: 'No study tests Manus-style serialization noise on an agent end to end: the history changes tested
   on current agents moved success by about two points (outcome labels 46.39% to 48.25%, a caution reminder
-  48.60%, one run each), cutting repeats did not reliably raise success (self-written lesson notes, a
-  description of the failed call), and clearing old history helped 8B models and GPT-4o-mini on mostly
-  text games and puzzles, with settings tuned per method, while keeping only the last three steps cost
-  five current models 10.4 points. Stronger models are less affected but not immune: GPT-5.6-Sol repeated
-  a twice-repeated action 8.70% of the time (46 histories) against 51.36% for Qwen3-8B, thinking models
-  did not self-condition on errors in their history, larger models copied a failed call less, and seven
-  current search agents including Opus 5 still switched strategy 3.6-17.4 points less after a dead-end
-  history; the batch-grading study used open-weight models up to 32B, and on easy items batching changed
-  only 2.9-3.9% of decisions. Variation is not free: equivalent formats moved accuracy by up to 76 points,
-  mixing formats lost on some task-model pairs, Google advises identical formatting across examples, a
-  batch-judging study found contrast between neighbors rather than imitation, and varying entries already
-  in the history breaks the append-only, cache-stable context, so vary only new entries, deterministically.'
+  48.60%, one run each), cutting repeats did not reliably raise success, clearing old history helped 8B
+  models and GPT-4o-mini on mostly text games and puzzles while keeping only the last three steps cost
+  five current models 10.4 points, and an agent''s own history also helps: with incomplete documentation,
+  valid earlier tasks lifted success from 63% to 100%, which a fresh context per task gives up. Stronger
+  models are less affected but not immune: GPT-5.6-Sol repeated a twice-repeated action 8.70% of the time
+  against 51.36% for Qwen3-8B, Claude Opus 5.5 and GPT-6.1 Sol ignored near-copies'' recorded outcomes
+  but were still moved by their facts, seven current search agents including Opus 5 switched strategy
+  less after a dead-end history, and one of six current models in the tool-change study read back every
+  write and was unaffected; the batch-grading and carried-over-decision studies used open-weight models
+  up to 32B and 36B (the latter with thinking off, each model reported at its largest-effect decoding
+  setting), and on easy items batching changed only 2.9-3.9% of decisions. The fixes have limits: stating
+  each item''s status works by handing the model the answer, a clean-context re-check removed none of
+  the effect for one model and made guards ask the user more, a read-back check more than doubled model
+  calls, the production isolation result comes from a fine-tuned 1.5B labeler on a self-hosted stack,
+  equivalent formats moved accuracy by up to 76 points, mixing formats lost on some task-model pairs,
+  Google advises identical formatting across examples, a batch-judging study found contrast between neighbors
+  rather than imitation, and varying entries already in the history breaks the append-only, cache-stable
+  context, so vary only new entries, deterministically.'

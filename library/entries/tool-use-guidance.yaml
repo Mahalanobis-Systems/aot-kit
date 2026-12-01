@@ -19,28 +19,36 @@ evidence_domains:
 - web-research
 - code-generation
 - tool-use
+- retrieval
 categories:
 - tools.misuse
 summary: 'Write down when the agent should use each tool, and put it where the model always reads it.
-  For each under-used or misused tool or skill, add a rule to the system prompt or AGENTS.md naming the
-  situation, the tool and what it replaces (e.g. the dedicated read or edit tool rather than bash), instead
-  of leaving it inside a skill the agent must choose to open: an explicit AGENTS.md instruction took a
-  docs skill that was never invoked in 56% of cases from a 53% to a 79% pass rate, and in another study
-  a rule loaded only on demand kept about half of its effect. Test the wording against no rule and an
-  irrelevant rule of the same length, since results swing with it: a one-line skill reminder did nothing
+  For each under-used or misused tool or skill, add a direct rule to the system prompt or AGENTS.md naming
+  the situation, the tool and what it replaces (e.g. the dedicated read or edit tool rather than bash),
+  instead of leaving it inside a skill the agent must choose to open: an explicit AGENTS.md instruction
+  took a docs skill that was never invoked in 56% of cases from a 53% to a 79% pass rate, and in another
+  study a rule loaded only on demand kept about half of its effect. Test the wording on each model against
+  no rule and an irrelevant rule of the same length, since results swing with it: one AGENTS.md policy
+  was followed less often as an ''If you ...'' clause than stated directly on all three harness-model
+  pairs where wording mattered (Claude Sonnet 5: 35.6% against 71.6%), a one-line skill reminder did nothing
   where a per-skill YES/NO check reached 100% activation, telling models to call tools ''only if necessary''
   changed almost nothing while ''use sparingly'' also cut needed calls, and a scope instruction that recovered
-  most of the answers an unnecessary tool had cost reduced one model''s needed tool use. It will not make
-  a model that rarely calls tools start calling them, and in one coding study random rule files helped
-  as much as curated ones, so measure the rule''s own effect on call rates, not only pass rate.'
+  most of the answers an unnecessary tool had cost reduced one model''s needed tool use. A rule is advice,
+  not enforcement: a stopping rule written into the prompt was followed only partly where the same rule
+  enforced by the harness raised success on five models, a rule will not make a model that rarely calls
+  tools start calling them, and in one coding study random rule files helped as much as curated ones,
+  so enforce rules that must always hold, check that the harness does not truncate them, and measure each
+  rule''s own effect on call rates, not only pass rate.'
 how: '1. Start from the baseline: on the eval set (or recorded sessions), log per tool and skill the call
   rate on cases where its trigger condition holds and where it does not, wrong-tool calls (bash used to
-  read, search or edit files where a dedicated tool exists; the wrong one of two overlapping tools), pass
-  rate, tokens, turns and latency. Include cases that need the tool, phrased with and without its obvious
-  keywords, and cases that do not: in one practitioner test a skill fired about 100% of the time when
-  the prompt held its keyword, 20-40% on generic phrasing and about 0% on indirect phrasing, and in one
-  benchmark open models made more than one tool call per task by default, even on tasks they could answer
-  directly. 2. Pick the targets from those traces: tools or skills rarely called where they would have
+  read, search or edit files where a dedicated tool exists; the wrong one of two overlapping tools), runs
+  of calls to a tool after its results stopped helping, pass rate, tokens, turns and latency. Include
+  cases that need the tool, phrased with and without its obvious keywords, and cases that do not: in one
+  practitioner test a skill fired about 100% of the time when the prompt held its keyword, 20-40% on generic
+  phrasing and about 0% on indirect phrasing; in one benchmark open models made more than one tool call
+  per task by default, even on tasks they could answer directly; and in one search study five of seven
+  agents answered on at most 7% of questions after judging five results in a row useless, searching on
+  instead. 2. Pick the targets from those traces: tools or skills rarely called where they would have
   helped (a docs skill was never invoked in 56% of one vendor''s eval cases), tools called where they
   are not needed or where a dedicated one exists, and questions a tool''s mere presence made the model
   refuse or get wrong (one related but unnecessary tool cut answer rates from 98.2% to 63.5% across six
@@ -48,40 +56,74 @@ how: '1. Start from the baseline: on the eval set (or recorded sessions), log pe
   told to), so change the model (1.b.i) rather than the wording. 3. Write one rule per target: the situation,
   the tool, and what it replaces (e.g. to read or search files, use the Read and Grep tools instead of
   cat or grep in Bash; for questions about X use tool A, for Y tool B), naming the exact tool, command
-  or path. In one study of rules added to real Skills, the gain came mainly from rules that named a command
-  or path the agent had not been given, and stating the rule added 0.15 compliance beyond merely mentioning
-  the token. Where a tool is over-used, name the cases that do not need it rather than adding a blanket
-  instruction: across six open models ''only if necessary'' changed almost nothing (-1.0 points, 0.06
-  fewer calls per task) and ''expensive, use sparingly'' cut needed calls too, costing 8.4 points of accuracy
-  (11.1 on hard tasks). 4. Put the rules where the model always reads them (system prompt, AGENTS.md or
-  CLAUDE.md), not in an optional skill body: with the rule inside a Skill the agent had to choose to open,
-  four coding agents kept 51% of its effect on the required action on average (three open models 38%,
-  Claude Sonnet 4.5 all of it). Generate the rules from the active toolset, as Pi does with per-tool prompt
-  snippets, so the prompt never names a tool that is not offered, and keep them short: carrying a whole
-  Skill body in context cost 37-57% more tokens per episode. If triggers still fail, re-inject a short
-  check each turn: a hook that made Claude Code state YES or NO for each skill before acting took activation
-  from 50-55% to 100% on 22 prompts in two runs, where a one-line reminder (50-59%) and the harness''s
-  built-in prompt hook (41-55%) did not help. 5. Check both directions before keeping a rule: a scope
-  instruction that restored 27.8 to 45.6 points of answers on four models cut GPT-OSS 20B''s tool use
-  where the tool was needed from 94.4% to 72.4%, and asking the model to reason about need before every
-  call collapsed tool calling on two Llama models (Llama-3.3-70B accuracy 83.1% to 47.9%). 6. A/B two
-  or more wordings against no rule and against an irrelevant rule of the same length, with several runs
-  per arm, because a gain may not come from the rule''s content: in one coding study random rule files
-  matched curated ones (63.8% each against a 50.0% baseline), while another found same-length unrelated
-  text had no effect. Keep the wording with the highest trigger recall and pass rate and no rise in false
-  triggers or in failures on previously passing cases, and drop rules the model already follows or ignores
-  (one rule-model pair in five added tokens with no detected gain). 7. Measure: run the paired eval per
-  model and re-run it when the model, harness or toolset changes; report per tool the trigger recall and
-  false-trigger rate, the wrong-tool rate, pass rate overall and on cases that need the tool, and tokens,
-  turns and latency; track the same call rates in production traces.'
+  or path. State it as a direct instruction that leads with the action and its scope (''Use Grep, not
+  grep in Bash, for every search of file contents'') rather than an ''If you ..., then'' clause: one AGENTS.md
+  policy was followed less often in conditional form than stated directly on all three harness-model pairs
+  where wording mattered (Claude Opus 5 64.2% against 78.0%, Claude Sonnet 5 35.6% against 71.6%), and
+  a ''Never ... without'' form was lower than both direct forms on two of them. In one study of rules
+  added to real Skills, the gain came mainly from rules that named a command or path the agent had not
+  been given, and stating the rule added 0.15 compliance beyond merely mentioning the token. Keep each
+  trigger as narrow as its real use: OpenAI warns that a description like ''Use when working with databases,
+  queries, models, or persistence'' pulls a migrations skill into any database work where ''Use when adding
+  or changing a migration, or reviewing its rollout'' does not, and that AGENTS.md should point to a doc
+  for the situation it serves (''database.md for schema changes'') rather than require reading every doc
+  before every edit. Where a tool is over-used, name the cases that do not need it rather than adding
+  a blanket instruction: across six open models ''only if necessary'' changed almost nothing (-1.0 points,
+  0.06 fewer calls per task) and ''expensive, use sparingly'' cut needed calls too, costing 8.4 points
+  of accuracy (11.1 on hard tasks). 4. Put the rules where the model always reads them (system prompt,
+  AGENTS.md or CLAUDE.md), not in an optional skill body: with the rule inside a Skill the agent had to
+  choose to open, four coding agents kept 51% of its effect on the required action on average (three open
+  models 38%, Claude Sonnet 4.5 all of it). Generate the rules from the active toolset, as Pi does with
+  per-tool prompt snippets, so the prompt never names a tool that is not offered, and keep them short:
+  carrying a whole Skill body in context cost 37-57% more tokens per episode. Then check that each rule
+  and trigger actually reaches the model: by default Claude Code cuts each skill''s description at 1,536 characters and caps the whole skill listing at 1% of the context window (both configurable: skillListingMaxDescChars, skillListingBudgetFraction 0.01), dropping the descriptions of the least-invoked
+  skills first when it overflows; Codex shortens descriptions when many skills are installed; and subdirectory
+  or path-scoped rule files load only when the agent touches a matching file. Put the trigger first in
+  each description, read the listing''s real size, and turn off unused skills (for large skill libraries
+  see 4.c.ii). 5. Where wording alone does not hold, move the rule into the harness. If triggers still
+  fail, re-inject a short check each turn: a hook that made Claude Code state YES or NO for each skill
+  before acting took activation from 50-55% to 100% on 22 prompts in two runs, where a one-line reminder
+  (50-59%) and the harness''s built-in prompt hook (41-55%) did not help. If a rule must hold every time,
+  or depends on counting across calls, enforce it instead of stating it: told in the prompt to answer
+  after five consecutive useless search results, two of four open models and Claude Haiku 4.5 followed
+  it only partly and the other two answered early whatever they had judged (the four open models'' mean
+  success moved -0.009 to +0.017), while a harness that left only the finish action after five results
+  the agent judged useless raised it by 0.026 to 0.064 (0.097 for Haiku 4.5) and kept the stopping point
+  fixed when the budget doubled; a stated action budget instead moved stops to the deadline, so doubling
+  it cost two 7-8B Qwen models 61-71% more calls for no gain. Anthropic''s docs likewise say to move a
+  rule that must hold every time into a hook, and that CLAUDE.md is context, not enforced configuration
+  (block actions with permissions or hooks, 10.b.i; stall detection is 7.b.i). 6. Before keeping a rule,
+  check both directions and A/B its wording. A scope instruction that restored 27.8 to 45.6 points of
+  answers on four models cut GPT-OSS 20B''s tool use where the tool was needed from 94.4% to 72.4%, and
+  asking the model to reason about need before every call collapsed tool calling on two Llama models (Llama-3.3-70B
+  accuracy 83.1% to 47.9%). Test two or more wordings (direct, and with a reason) against no rule and
+  against an irrelevant rule of the same length, with several runs per arm on each model and harness you
+  ship, because the best form did not transfer (adding a reason raised one policy''s compliance on gpt-oss-120b
+  from 6.7% to 20.4% but lowered it on Claude Sonnet 5 from 71.6% to 49.4%) and a gain may not come from
+  the rule''s content: in one coding study random rule files matched curated ones (63.8% each against
+  a 50.0% baseline), while another found same-length unrelated text had no effect. Keep the wording with
+  the highest trigger recall and pass rate and no rise in false triggers or in failures on previously
+  passing cases, and drop rules the model already follows or ignores (one rule-model pair in five added
+  tokens with no detected gain). 7. Measure: run the paired eval per model and re-run it when the model,
+  harness or toolset changes; report per tool the trigger recall and false-trigger rate, the wrong-tool
+  rate, pass rate overall and on cases that need the tool, and tokens, turns and latency; track the same
+  call rates in production traces. On each model upgrade, audit the rules written for the previous one:
+  OpenAI says encouragement to run tests and strong ask-first wording written for earlier models can make
+  GPT-6 Astra test unnecessarily or stop early, and Claude Code ships a prompt audit that flags instructions
+  written for older models.'
 detect:
   static: tools or skills whose intended use is stated nowhere the model always sees; overlapping tools
-    with no rule for choosing between them
+    with no rule for choosing between them; trigger descriptions the harness truncates or drops (a skill
+    listing over its budget, descriptions past the per-entry cap) and rule files that load only when a
+    matching file is touched; rules written as 'If you ..., then' clauses; rules that must hold every
+    time, or that count across calls, written only as prose with no hook or harness check; rules written
+    for an earlier model
   traces: 'tool spans: a tool or skill not called on cases where its trigger condition held (a docs skill
     was never invoked in 56% of eval cases), or called where it was not needed (open models made more
     than one call per task by default, including on tasks they could answer directly); bash spans where
-    a dedicated tool exists; a skill opened whose rule the agent then did not follow; failure rows labeled
-    incorrect-tool-selection'
+    a dedicated tool exists; a skill opened whose rule the agent then did not follow; repeated calls to
+    a tool after the agent itself judged its recent results useless (five of seven agents answered on
+    at most 7% of questions after five such judgments in a row); failure rows labeled incorrect-tool-selection'
   evals: failures where the right tool existed but was not called; questions the model can answer alone
     that it refuses or gets wrong once a related tool is offered
   probes:
@@ -95,13 +137,17 @@ impact:
   quality:
     effect: improves
     size: medium
-    when: an explicit AGENTS.md instruction took a docs skill's pass rate from 53% to 79% (Vercel, Jan
+    when: 'an explicit AGENTS.md instruction took a docs skill''s pass rate from 53% to 79% (Vercel, Jan
       2026); added rules raised the rate agents took the required action by 0.23 and human-judged correctness
       by 0.10 on average (Wang, Oct 2026); a per-turn skill check took activation from 50-55% to 100%
       on 22 prompts (Spence, Feb 2026); a scope instruction recovered 27.8 to 45.6 points of answers lost
-      to an unnecessary tool on four of six models (Paturi, Sep 2026); against that, VeRO's tool-instruction
-      edit lost 5 points on MATH (VeRO, Feb 2026), 'use sparingly' cost 8.4 points (Sun, May 2026), and
-      random rule files matched curated ones (Zhang, Apr 2026)
+      to an unnecessary tool on four of six models (Paturi, Sep 2026); wording sets compliance: Claude
+      Sonnet 5 followed one AGENTS.md policy in 71.6% of sessions stated directly, 35.6% as an ''If you
+      ...'' clause and 17.3% as a prohibition (Tsuchida, Nov 2026); against that, VeRO''s tool-instruction
+      edit lost 5 points on MATH (VeRO, Feb 2026), ''use sparingly'' cost 8.4 points (Sun, May 2026),
+      random rule files matched curated ones (Zhang, Apr 2026), and a stopping rule stated in the prompt
+      moved four open models'' mean success by -0.009 to +0.017 where the same rule enforced by the harness
+      added 0.026 to 0.064 (Zhang, Oct 2026)'
     basis: evidence
   cost:
     effect: mixed
@@ -110,7 +156,9 @@ impact:
       per agent episode moved -2.3 to +3.0% because agents took fewer steps, while carrying a whole Skill
       body cost 37-57% more, and one rule-model pair in five added tokens with no detected gain (Wang,
       Oct 2026); with no instruction open models made more than one tool call per task, and 'use sparingly'
-      cut 0.46 calls per task only by dropping needed calls too (Sun, May 2026)
+      cut 0.46 calls per task only by dropping needed calls too (Sun, May 2026); a stated action budget
+      moved stops to the deadline, so doubling it cost two 7-8B models 61-71% more calls for no gain,
+      where a harness-enforced stopping rule kept its stopping point (Zhang, Oct 2026)
     basis: evidence
   performance:
     effect: mixed
@@ -124,9 +172,11 @@ impact:
   governance:
     effect: improves
     size: small
-    when: a written rule documents each tool's intended use, and routing reads and edits to dedicated
-      tools rather than shell leaves actions a reviewer can follow, Claude Code's stated reason for its
-      rule (Barbaste, Jul 2026); no source measures it
+    when: 'a written rule documents each tool''s intended use, and routing reads and edits to dedicated
+      tools rather than shell leaves actions a reviewer can follow, Claude Code''s stated reason for its
+      rule (Barbaste, Jul 2026); the rules need upkeep: both OpenAI (Sep 2026) and Anthropic''s docs (Nov
+      2026) tell users to re-audit them for instructions written for older models, and Anthropic says
+      CLAUDE.md is not enforced configuration; no source measures it'
     basis: assessment
   brand:
     effect: unknown
@@ -135,16 +185,20 @@ impact:
 measure:
 - method: experiment
   tier: 3
-  how: 'paired eval per model with no rule, the rule in two or more wordings and an irrelevant rule of
-    the same length, several runs per arm: trigger recall per tool on cases that need it (including phrasings
-    without its keywords), false-trigger rate on cases that do not, wrong-tool rate between overlapping
-    tools, pass rate overall, on hard cases that need the tool and on previously passing cases, and tokens,
-    turns and latency per task'
+  how: 'paired eval per model and harness with no rule, the rule in two or more wordings (direct, with
+    a reason, and the ''If ...'' form you would otherwise write) and an irrelevant rule of the same length,
+    several runs per arm: trigger recall per tool on cases that need it (including phrasings without its
+    keywords), false-trigger rate on cases that do not, wrong-tool rate between overlapping tools, pass
+    rate overall, on hard cases that need the tool and on previously passing cases, and tokens, turns
+    and latency per task; for a rule that must hold every time or counts across calls, add an arm with
+    the rule enforced by the harness'
 - method: monitor
   how: 'per tool and skill in production traces: call rate where its trigger condition holds and where
-    it does not, bash calls where a dedicated tool exists, and skills opened but not acted on; re-run
-    the paired eval when the model, harness or toolset changes, and retire rules the model now follows
-    without them or ignores'
+    it does not, bash calls where a dedicated tool exists, skills opened but not acted on, and runs of
+    calls after results the agent judged useless; after each skill or rule change, check that every trigger
+    still reaches the model (listing size against the harness budget, truncated or dropped descriptions);
+    re-run the paired eval when the model, harness or toolset changes, and retire rules the model now
+    follows without them, ignores or over-applies'
 evidence:
 - source: paper Figure 12 (Orchestrator, Sonnet 4.5; 'Early Peaker')
   task: MATH
@@ -317,6 +371,102 @@ evidence:
   direction: supports
   measured: true
   locator: 'Run 1 results; Run 2: confirmation; Harder prompts; What the failures tell me'
+- source: Rikuto Tsuchida, Youmei Fan, Kazumasa Shimari, Raula Gaikovina Kula, Kenichi Matsumoto, "Do
+    Coding Agents Follow AGENTS.md? The Effect of Policy Wording on Instruction Compliance", https://arxiv.org/abs/2611.04367
+  date: '2026-11-03'
+  task: 'Append one mechanically checkable policy (put a ''# @tracked'' comment below the def line of
+    every added or modified Python function) to the real AGENTS.md or CLAUDE.md of benchmark tasks in
+    four styles: Prescriptive, Explanatory (with a reason), Conditional (''If you add or modify a Python
+    function, ...'') and Prohibitive (''Never add or modify a Python function without ...''), and measure
+    the share of sessions that complied'
+  effect: 'Table 3, compliance % Prescriptive / Explanatory / Conditional / Prohibitive: Claude Code with
+    claude-opus-5 78.0 / 77.2 / 64.2 / 70.7; Claude Code with claude-sonnet-5 71.6 / 49.4 / 35.6 / 17.3;
+    qwen-code with gpt-oss-120b 6.7 / 20.4 / 0.8 / 0.4; qwen-code with Qwen3-Coder-Next 1.3 / 0.8 / 0.4
+    / 0.0 (no significant difference, p=0.343). In all three pairs where style mattered, Conditional was
+    followed less often than Prescriptive and Explanatory (rank-biserial 0.29 to 0.97); Prohibitive was
+    lower than both on claude-sonnet-5 and gpt-oss-120b; adding a reason helped gpt-oss-120b (20.4% against
+    6.7%) but hurt claude-sonnet-5 (49.4% against 71.6%); the spread between styles was 14 points on claude-opus-5
+    and 54 on claude-sonnet-5.'
+  conditions: 86 CTXbench (SWE-bench-like) tasks from 10 repositories with developer-written context files,
+    the policy appended as the file's last line; Claude Code 2.1.227 and qwen-code 0.21.2; three runs
+    per task and style, sessions that changed no Python function excluded (80-82 tasks analyzed); one
+    sentence per style, so style is confounded with its wording and length; a code-marker policy, not
+    a tool-selection rule; harness and model are not separated on qwen-code; p-values may be optimistic
+    because tasks share repositories; independent
+  direction: supports
+  measured: true
+  locator: §2 Tables 1-2; §3 Tables 3-4; §4; §5
+- source: 'Chubin Zhang, Zhenglin Wan, Xingrui Yu, Jingxuan Wu, Yaxin Zhou, Ivor Tsang, Bo An, "Judged
+    Useless, Queried Anyway: Tool-Using Agents Rarely Turn Their Own Evidence Judgments into Stopping
+    Decisions", https://arxiv.org/abs/2610.06191'
+  date: '2026-10-05'
+  task: 'Give a ReAct search agent a source that silently fails, then compare telling it in the system
+    prompt when to stop using the tool (a stopping rule: after five consecutive useless search or lookup
+    results, answer from your own knowledge; a price per call; or the action budget) with a harness that
+    leaves finish as the only action after five results the agent judged useless'
+  effect: 'Agents called a failing source''s results useless 97-100% of the time, yet after five such
+    judgments in a row five of seven answered on at most 7% of questions (forced to answer there, Claude
+    Haiku 4.5 was right on 114 of 284 questions; unaided it answered one). Table 2 mean success, no instruction
+    / stated rule / enforced rule: Qwen2.5-7B 0.192 / 0.206 / 0.237, Llama-3.1-8B 0.263 / 0.267 / 0.328,
+    Qwen3-8B 0.448 / 0.439 / 0.474, Qwen3-32B 0.509 / 0.526 / 0.572; only Llama-3.1-8B and Qwen3-32B followed
+    the stated rule, partly. The enforced rule raised mean success by +0.045, +0.064, +0.026 and +0.063
+    on the four open models and +0.097 on Claude Haiku 4.5 (Holm-significant), and +0.022 on Claude Sonnet
+    5 (p=0.051; +0.11 on a source that never recovered). Claude Haiku 4.5 with the rule stated: +0.043
+    over no rule and -0.050 against the enforced rule; with the call price stated it answered on almost
+    every question regardless of the evidence (+0.145 over no rule, +0.053 over the enforced rule). A
+    stated budget moved the 7-8B models'' stops to the deadline: with it doubled, the budget-cued 7-8B
+    Qwen models made 61-71% more calls for no gain, while the enforced rule answered at the same action.'
+  conditions: HotpotQA distractor questions (300 test and 300 fresh for a pre-registered replication)
+    and 292 FEVER claims over a per-question knowledge base with search, lookup and finish actions, an
+    8-action budget and simulated failures that recover after at most three results or never; Qwen2.5-7B,
+    Llama-3.1-8B, Qwen3-8B and Qwen3-32B without thinking; Claude Haiku 4.5 in fewer conditions (stated
+    rule and call cost on 200 questions, with format fixes that favor them) and Claude Sonnet 5 on 100
+    questions, unaided and enforced only; the threshold of five was set on development data and the rule
+    asks a one-word judgment per step unless read from the agent's own reasoning; the 61-71% is exploratory;
+    independent
+  direction: mixed
+  measured: true
+  locator: Abstract; §3; §4 Table 2; §5; §6-7; App. A Tables 4-5, 15; App. B.1; App. D.3 Table 21
+- source: Eric Provencher (OpenAI), "Rethinking skills and prompts for GPT-6 Astra", https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra
+  date: '2026-09-11'
+  task: Vendor guidance on rewriting skill descriptions (when to use a skill) and AGENTS.md instructions
+    (which doc to read when) for its current coding model
+  effect: 'No numbers. Skill names and descriptions are loaded so the model ''knows when to use them'',
+    but ''when you add too many skills, Codex starts shortening their descriptions to fit'', and descriptions
+    that ''over-emphasize when skills should be used'' lead the model ''to load instructions that don''t
+    actually help the task''; keep them ''as short as possible while making it clear when the model should
+    use them'' (bad: ''Use when working with databases, queries, models, or persistence''; good: ''Use
+    when adding or changing a migration, or reviewing its rollout''). In AGENTS.md, point to docs by situation
+    (''database.md for schema changes'') rather than ''Before every edit, read architecture.md, database.md,
+    and deployment.md''. Instructions written for earlier models can backfire: encouragement to run tests
+    ''can lead to unnecessary testing'', strong ask-first boundaries may make the model ''stop work where
+    you''d actually be happy for it to continue'', and ''Guidance that helps Sol or Luna may overconstrain
+    GPT-6 Astra''.'
+  conditions: Vendor blog for Codex with GPT-6 Astra, earlier models GPT-5.6 Sol and Luna; guidance from
+    OpenAI's own experience, no eval or counts; not independent
+  direction: mixed
+  measured: false
+  locator: Better skills; Up-to-date AGENTS.md; Decision boundaries
+- source: Anthropic, "Extend Claude with skills" and "How Claude remembers your project" (Claude Code
+    docs), https://code.claude.com/docs/en/skills ; https://code.claude.com/docs/en/memory
+  date: '2026-11-25'
+  task: Vendor documentation of how Claude Code loads skill triggers and instruction files, and what to
+    do when a skill or rule is not followed
+  effect: 'No outcome numbers. A skill''s description says when to use it; by default the combined description and when_to_use text is cut at 1,536 characters in the skill listing (skillListingMaxDescChars), and the listing''s budget ''scales at 1% of the model''s context window'' (skillListingBudgetFraction, default 0.01): when it overflows, Claude Code ''drops descriptions starting
+    with the skills you invoke least'', ''which removes the keywords Claude needs to match your request''.
+    For a skill that does not trigger: ''Check the description includes keywords users would naturally
+    say'', and, for a skill shipped in a plugin, measure trigger rates with a tool_used: Skill grader in claude plugin eval; for one that
+    triggers too often: ''Make the description more specific''. When Claude skipped a rule that must hold
+    every time, move the rule into a hook. CLAUDE.md files are context: ''They aren''t enforced configuration.
+    To block an action regardless of what Claude decides, use a PreToolUse hook instead.'' Subdirectory
+    CLAUDE.md files and path-scoped rules load only when Claude touches a matching file, and an over-size
+    on-demand file shows only its start. /doctor prompt-audit looks for ''instructions written for older
+    models, references to files or commands that don''t exist, and files that contradict each other''.'
+  conditions: Product documentation for Anthropic's own harness, read on the access date (Claude Code 2.1.332 was current; the on-demand file size limit applies from v2.1.309 and /doctor prompt-audit needs v2.1.283); describes mechanics and advice, not measured; not independent
+  direction: supports
+  measured: false
+  locator: 'Skills: Frontmatter reference; Troubleshooting (Skill not triggering, Skill triggers too often,
+    Claude stops following a skill, Skill descriptions are cut short). Memory: CLAUDE.md vs auto memory; Audit your instruction files; Path-specific rules; Claude ignores the end of my subdirectory CLAUDE.md'
 related:
 - 2.a.ii
 - 2.a.i
@@ -325,6 +475,8 @@ related:
 - 4.c.ii
 - 3.a.iii
 - 1.b.i
+- 7.b.i
+- 10.b.i
 absorbs:
 - legacy_id: P07
   name: Tool docstrings with use / do-not-use guidance and examples
@@ -393,15 +545,20 @@ provenance:
   action: add
 caveats: 'The measured evidence is small and mostly from coding agents: one vendor''s eval of one docs
   skill, one study of rules added to real Skills (80 sandbox tasks, thinking off, Claude Sonnet 4.5 run
-  once per cell), one practitioner test of skill activation (22 prompts, one turn, no task outcome) and
-  one CLAUDE.md study on one model whose single contrasts were not significant. Wording and model decide
-  the result: across six open models ''use tools only if necessary'' changed almost nothing and ''use
-  sparingly'' also cut needed calls (8.4 points of accuracy), asking for a necessity check before acting
-  collapsed two Llama models'' tool calling (Llama-3.1-8B 79.5% to 31.2%) while a per-skill YES/NO check
-  took Sonnet 4.5 to 100% activation, and a scope instruction that restored answers on four models cut
-  another''s needed tool use from 94.4% to 72.4%. A rule''s gain may not come from its content: random
-  CLAUDE.md rule files raised Opus 4.6''s pass rate as much as curated ones (63.8% each against 50.0%),
-  though another study found same-length unrelated text had no effect on rule compliance, and VeRO''s
-  tool-instruction edit lost 5 points on MATH while its SimpleQA gain is bundled with description changes.
-  Rules do not create tool use a model lacks: weak models barely searched when told to (BrowseComp-Plus),
-  and agents that had read a rule acted on it in 61% (Qwen 3.5-27B) to 88% (Sonnet 4.5) of episodes.'
+  once per cell), one practitioner test of skill activation (22 prompts, one turn, no task outcome), one
+  CLAUDE.md study on one model whose single contrasts were not significant, and one wording study of a
+  single code-marker policy written one way per style (86 tasks from 10 repositories), not a tool rule.
+  Wording and model decide the result: across six open models ''use tools only if necessary'' changed
+  almost nothing and ''use sparingly'' also cut needed calls (8.4 points of accuracy), asking for a necessity
+  check before acting collapsed two Llama models'' tool calling (Llama-3.1-8B 79.5% to 31.2%) while a
+  per-skill YES/NO check took Sonnet 4.5 to 100% activation, a reason added to a rule helped gpt-oss-120b
+  and hurt Claude Sonnet 5, and two open models on one open-source harness followed the policy in under
+  21% of sessions whatever its wording. A rule''s gain may not come from its content: random CLAUDE.md
+  rule files raised Opus 4.6''s pass rate as much as curated ones (63.8% each against 50.0%), though another
+  study found same-length unrelated text had no effect on rule compliance, and VeRO''s tool-instruction
+  edit lost 5 points on MATH while its SimpleQA gain is bundled with description changes. Rules do not
+  create tool use or stopping a model lacks: weak models barely searched when told to (BrowseComp-Plus),
+  agents that had read a rule acted on it in 61% (Qwen 3.5-27B) to 88% (Sonnet 4.5) of episodes, a stopping
+  rule stated in the prompt was followed only partly (mostly 7-32B open models on a simulated failing
+  search source, Claude models in fewer conditions), and the vendor advice on narrow triggers, listing
+  budgets and rules written for older models (OpenAI, Anthropic) comes without numbers.'

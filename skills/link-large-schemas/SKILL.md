@@ -72,6 +72,7 @@ No study yet compares exploration with the full schema on current frontier think
 - `aot-kit:bound-tool-output` (2.c.i, Bound tool output: cap it, or write it to a file the agent can read)
 - `aot-kit:model-and-effort-per-call-site` (1.b.i, Match the model and its effort to each call site and query class)
 - `aot-kit:semantic-layer-routing` (7.a.i, Route metric questions through a deterministic semantic layer; fall back to text-to-SQL)
+- `aot-kit:surface-unreadable-information` (8.a.ii, Surface information the source holds but the agent cannot read)
 
 <!-- End of the generated part. Everything below is written by hand. -->
 

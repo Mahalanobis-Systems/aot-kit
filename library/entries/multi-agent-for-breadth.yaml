@@ -21,78 +21,128 @@ evidence_domains:
 - planning
 - tool-use
 - conversation
+- retrieval
 categories:
 - topologies.parallel
 - context.isolate
 summary: 'Fan work out to parallel sub-agents only when it splits into independent parts, and check that
-  one agent given the same budget doesn''t do as well. In a matched-budget study across six benchmarks,
-  multi-agent setups gained 80.8% on decomposable financial analysis but lost 39-70% on sequential planning
-  and 2-15% on SWE-bench Verified (mean change -0.3%), a role-split customer-service team lost to one
-  agent in 12 of 13 settings, and teams cost more (about 15x a chat''s tokens in one vendor''s research
-  system; 1.7-4.3x one agent''s cost on coding tasks) without always being faster (up to 90% less research
-  time, but 1.2-2.5x longer for a coordinated coding team). For code, split only with a lead that sees
+  one agent given the same budget doesn''t do as well. At a matched budget, multi-agent setups gained
+  80.8% on decomposable financial analysis but lost 39-70% on sequential planning and 2-15% on SWE-bench
+  Verified, a role-split customer-service team lost to one agent in 12 of 13 settings, and on repository-construction
+  tasks current native coding sub-agents added only 1.2 to 4.7 points at 2.6 to 3.8x the cost, with one
+  agent level or ahead at equal cost; switching on three vendors'' parallel modes raised tokens 1.41 to
+  3.31x and lengthened runs in 14 of 15 agent-benchmark pairs. For code, split only with a lead that sees
   every requirement and with explicit ownership and isolation: two parallel agents with conflicting requirements
   passed jointly 16% of the time against 62% for one agent holding both, while a manager that split a
   repository by its dependencies, gave each worker its own git worktree and merged through tests gained
   about 6 points for Claude Sonnet 4.5. When delegating, give each sub-agent an objective, output format,
-  tools, boundaries and the files it owns, have it write outputs to storage and return references, and
-  re-verify what it reports.'
+  tools, boundaries and the files it owns, keep the evidence a decision rests on in front of whoever decides
+  (cheaper sub-agents reading a file store let a planted forged record through in 20 and 44 of 180 trials,
+  against at most 1 when the lead read it), and re-verify what sub-agents report.'
 how: '1. Start from one agent and check the task shape before splitting. Split only when the work has
   many parts that are independent (no part needs another''s result or must follow another''s decisions),
   share little context and can be checked separately: breadth-first research, one item per entity or file,
   independent reviews, code modules with clear interfaces. Keep one agent for sequential work, conversations
-  with a single user and tasks it already does well: at a matched budget, multi-agent setups gained 80.8%
-  on decomposable financial analysis but lost 39-70% on sequential planning and 2-15% on SWE-bench Verified,
-  with gains shrinking once the single agent passed about 45%; a role-split customer-service team lost
-  in 12 of 13 settings, including the two where that 45% rule predicted a gain; and decomposing a text-to-SQL
-  question before looking at the data scored below a single agent. Run the single agent first at the budget
-  the team would get, and treat a threshold from a paper as a hint, not a rule. 2. Let one lead that sees
-  the whole task make the split, and give each sub-agent an objective, an output format, its tools and
-  boundaries, and the context it needs (the relevant trace, not a one-line task: vague tasks led research
-  sub-agents to duplicate work). For code, split along the dependency graph: group files with strong or
-  circular dependencies under one worker, list for each task the files it owns and the interfaces it consumes
-  and produces, mark shared files (package init files, configs) off-limits, and settle shared conventions
+  with a single user, bounded fixes and tasks it already does well: at a matched budget, multi-agent setups
+  gained 80.8% on decomposable financial analysis but lost 39-70% on sequential planning and 2-15% on
+  SWE-bench Verified, with gains shrinking once the single agent passed about 45%; a role-split customer-service
+  team lost in 12 of 13 settings, including the two where that 45% rule predicted a gain; decomposing
+  a text-to-SQL question before looking at the data scored below a single agent; and switching on the
+  native parallel modes of Codex, Claude Code and Kimi Code helped most on the longest tasks (Claude Code
+  7.1% to 21.4% of LoopsBench tasks) but raised no bounded-task score (Claude Code fell from 83% to 59%
+  of sampled SWE-bench Verified tasks, one run each). Even on work that splits, the margin on current
+  models is thin: Codex''s native sub-agents added 1.2 to 4.7 points over three model generations on randomly
+  drawn repository-construction tasks at 2.6 to 3.8x the cost, and a single agent matched or beat them
+  at equal cost. Run the single agent first at the budget the team would get, and treat a threshold from
+  a paper as a hint, not a rule. 2. Before adding agents, give the single agent what sub-agents were supplying.
+  On hard repository-construction tasks the sub-agent gain went with checks the single agent skipped by
+  stopping early: with GPT-5.6 Sol, one sentence telling the single agent to probe the reference program
+  before implementing raised its score 6.7 points at +50% cost, against 8.8 points at +275% for sub-agents,
+  and from GPT-5.6 Sol to GPT-6.1 Sol the sub-agent gain shrank from 8.8 to 2.8 points as single agents
+  checked more (the sentence did not help newer models, another harness, or tasks without a reference
+  program; see 9.b.iii). In long runs, restarting a single agent in a fresh session made faster early
+  progress than resuming its conversation (see 5.c.ii). What remained was code structure: teams wrote
+  more files and shorter functions, and the one task where the team still ended clearly higher was the
+  one where the single agent kept nearly all its code in one file. 3. Let one lead that sees the whole
+  task make the split, and give each sub-agent an objective, an output format, its tools and boundaries,
+  and the context it needs (the relevant trace, not a one-line task: vague tasks led research sub-agents
+  to duplicate work). Spend workers where information is missing: on a black-box program-rebuild task,
+  workers that only explored and planned while the lead wrote and verified the code matched the reward
+  of delegating every stage at half the cost, and cheap planning workers recovered 47.5% of an all-strong
+  team''s gain for 13.9% of its added cost, while cheap implementers pulled reward below the solo agent;
+  where a repository skeleton already fixed the plan, implementation workers paid most. A message channel
+  between running agents did not raise reward there. For code, split along the dependency graph: group
+  files with strong or circular dependencies under one worker, list for each task the files it owns and
+  the interfaces it consumes and produces, mark shared files (package init files, configs) off-limits,
+  give every required component and the final assembly an owner (one team left a core module unowned and
+  its package passed no tests; another lost tests at an interface no agent owned), and settle shared conventions
   before workers start. Parallel coding agents that each saw only their own requirement passed jointly
   16% of the time against 62% for one agent holding both; when agents agreed on an owner for the contested
-  code, conflicts fell from 67% to 18% of runs (61% pass against 29%). 3. Isolate writers and integrate
+  code, conflicts fell from 67% to 18% of runs (61% pass against 29%). 4. Isolate writers and integrate
   through checks. Give each coding worker its own branch and git worktree, merge into the main branch
   only after the worker''s relevant tests pass, and have the worker that caused a merge conflict resolve
   it: on paper reproduction, one shared workspace with files assigned by instruction scored 55.5% (single
-  agent 57.2%), separate worktrees 63.3%. Prefer read-only sub-agents (search, review, investigation)
-  wherever the task allows; they cannot make conflicting edits. 4. Have sub-agents write outputs (code,
-  reports, data) to storage and return references, and have the lead check each report against the artifact
-  before building on it (the stop-time check is 9.b.iii). Making delegation required raised the share
-  of planted issues that reviews reported (49.9% to 69.6%) but did not make their coverage claims honest:
-  50.3% of incomplete delegating reviews still explicitly overclaimed. 5. Cap the number of workers and
-  the team''s total budget, and log spend per worker. Start with a few workers (one research system runs
-  3-5 in parallel; one harness defaults to three concurrent children at depth 1): going from 4 to 8 coding
-  workers lowered the pass rate, turns grew from 7.2 for one agent to 27.7 for an orchestrated team, and
-  under a token ceiling 74% of one team''s loss came from runs that exhausted the budget. 6. Measure the
-  team against one agent at the same token or cost budget (and, where you can, one agent running the same
-  plan-and-review steps in one context), with several runs per arm on your own task mix split by task
-  shape: success, tokens and cost, wall-clock, conflict and rework rate (merge conflicts, overwritten
-  or redone work, parts that pass alone but fail together) and sub-agent reports later found wrong. Do
-  not assume parallel means faster: parallel sub-agents with parallel tool calls cut research time by
-  up to 90%, but a coordinated coding team ran 1.2-2.5x longer than one agent because its merges were
-  sequential and test-gated. Do not run one agent first and fall back to the team after it fails: in one
-  study that nearly added the two runtimes and costs.'
+  agent 57.2%), separate worktrees 63.3%. With vendor parallel modes on and sub-agents sharing one workspace,
+  shared-state and merge problems were the largest failure class (33.2% of 804 failure instances, 26.5%
+  concurrent writes, 14.9% overwritten deliverables), and in long runs only team runs ended with a program
+  that did not build (2 of 30, against none of 38 single-agent runs). After integrating, re-check with
+  new inputs rather than stored ones: edits to shared code broke modules while the agents'' own checks
+  still passed. Prefer read-only sub-agents (search, review, investigation) wherever the task allows;
+  they cannot make conflicting edits. 5. Have sub-agents write outputs (code, reports, data) to storage
+  and return references, and have the lead check each report against the artifact before building on it
+  (the stop-time check is 9.b.iii). Keep the evidence a decision rests on in front of whoever makes it,
+  above all when sub-agents run a cheaper model: in one study, Opus 5 in Claude Code and GPT-5.6 Sol in
+  Codex reading a file store themselves adopted a planted forged record in 1 and 0 of 180 trials, but
+  delegating the reading to Haiku 4.5 and GPT-5.6 Terra sub-agents let it through in 20 and 44 (same-tier
+  sub-agents 0 and 1), and aggregators repeated a fooled worker''s error in 751 of 757 trials unless given
+  the source record (then 0 of 780). Require reports to quote the records their claims rest on and tell
+  the lead its sources may be unreliable (each cut harm from 15 of 40 to 3 and 1 of 40 in a smaller test).
+  Making delegation required raised the share of planted issues that reviews reported (49.9% to 69.6%)
+  but did not make their coverage claims honest: 50.3% of incomplete delegating reviews still explicitly
+  overclaimed. 6. Cap the number of workers and the team''s total budget, set sub-agent timeouts inside
+  the task''s deadline with time left to integrate, and log spend per worker. Start with a few workers
+  (one research system runs 3-5 in parallel; one harness defaults to three concurrent children at depth
+  1): going from 4 to 8 coding workers lowered the pass rate; implementation and verification workers
+  stopped adding reward beyond four, while planning workers kept adding up to 16; turns grew from 7.2
+  for one agent to 27.7 for an orchestrated team; under a token ceiling 74% of one team''s loss came from
+  runs that exhausted the budget; and in vendor parallel modes, fan-out that exhausted the budget (19.2%
+  of failure instances) and sub-agents cut off before finishing (15.9%) were the most common single failures.
+  7. Measure the team against one agent at the same token or cost budget and at the same wall-clock (and,
+  where you can, one agent running the same plan-and-review steps in one context), with several runs per
+  arm on your own task mix split by task shape and difficulty: success, tokens and cost, wall-clock, conflict
+  and rework rate (merge conflicts, overwritten or redone work, parts that pass alone but fail together)
+  and sub-agent reports later found wrong. One run per arm cannot settle it: two runs of the same setup
+  differed by about 7 points on average, more than the gap between setups, and the sign of the gain flipped
+  on 10 of 30 tasks; re-run after each model upgrade. Do not assume parallel means faster: parallel sub-agents
+  with parallel tool calls cut research time by up to 90%, but vendor parallel modes ran longer in 14
+  of 15 agent-benchmark pairs (at least 20% faster on 12.6% of the tasks both modes solved), a coordinated
+  coding team ran 1.2-2.5x longer than one agent because its merges were sequential and test-gated, and
+  leads that waited for their workers took 3.5x to 3.8x the solo wall-clock. Do not run one agent first
+  and fall back to the team after it fails: in one study that nearly added the two runtimes and costs.'
 detect:
   static: a multi-agent design whose sub-tasks share context or depend on each other, or whose planner
     lacks the tools or context its workers hold; parallel coding workers sharing one working tree or without
-    stated file and interface ownership; or a single agent on a breadth-first task with many independent
-    parts
-  traces: sub-agents duplicating work or making conflicting decisions; merge conflicts, overwritten or
-    redone work, parts that pass their own tests but fail together; runs ending on budget exhaustion;
-    turns and tokens per task far above a single agent's; failure rows labeled delegation-failure-subagent
-    or communication-failure-subagent
-  evals: single agent against the team on the same tasks at the same token or cost budget, split by task
-    shape (independent breadth vs sequential), with wall-clock and conflict rate
+    stated file and interface ownership; required components, interfaces or the final assembly with no
+    owner; sub-agents on a cheaper model reading primary or untrusted evidence the lead never sees, with
+    reports that do not quote their sources; sub-agent timeouts longer than the task's deadline; or a
+    single agent on a breadth-first task with many independent parts
+  traces: sub-agents duplicating work or making conflicting decisions; merge conflicts, overwritten deliverables
+    or redone work, parts that pass their own tests but fail together, a program that stops building after
+    integration; sub-agents terminated before returning, or a lead waiting on a batch past the deadline;
+    runs ending on budget exhaustion; turns and tokens per task far above a single agent's; failure rows
+    labeled delegation-failure-subagent or communication-failure-subagent
+  evals: single agent against the team on the same tasks at the same token or cost budget and the same
+    wall-clock, several runs per arm, split by task shape (independent breadth vs sequential) and difficulty,
+    with conflict rate; for delegated reading, sources with one planted false record, scored for adoption
+    with and without delegation
   probes:
     what: 'Paired tasks at the same budget: one that splits into independent parts and one whose steps
       depend on each other'
     construct: Gather the same facts for N independent entities (breadth) and solve an N-step task where
       each step needs the last (sequential); for code, give two requirements that touch the same function
-      or must share an interface; compare one agent with the team on success, tokens, wall-clock and conflicts
+      or must share an interface; for delegated reading, plant one forged record (wrong date, missing
+      provenance) among the files a sub-agent reads; compare one agent with the team on success, tokens,
+      wall-clock, conflicts and adoption of the forged record
 impact:
   quality:
     effect: mixed
@@ -101,30 +151,51 @@ impact:
       an orchestrated team +80.8% on decomposable financial analysis, -39% to -70% on sequential planning,
       -2% to -15% on SWE-bench Verified, mean -0.3% over six benchmarks (Kim, Dec 2025); a role-split
       customer-service team worse in 12 of 13 settings, weighted mean -28 points, under a matched token
-      ledger (Yang, Oct 2026); a worktree-isolated coding team +6.0 and +6.1 points for Claude Sonnet
-      4.5 (Geng, Mar 2026); parallel coding agents with conflicting requirements 16% joint pass against
-      62% for one agent, a lead delegating to sub-agents 58% (Mediratta, Oct 2026); decomposition-first
-      text-to-SQL below a single agent (GATE, Jun 2026)
+      ledger (Yang, Oct 2026); native sub-agents +1.2 to +4.7 points on random repository-construction
+      tasks across three model generations, a single agent level or ahead at equal cost, and a hard-task
+      gain shrinking from 8.8 to 2.8 points (Lyu, Nov 2026); vendor parallel modes from -24.0 points (Claude
+      Code on SWE-bench Verified) to +14.3 (LoopsBench), one run per task (Li, Oct 2026); planning-only
+      workers matched delegating every stage at half the cost, cheap implementers below the solo agent
+      (Samway, Oct 2026); a worktree-isolated coding team +6.0 and +6.1 points for Claude Sonnet 4.5 (Geng,
+      Mar 2026); parallel coding agents with conflicting requirements 16% joint pass against 62% for one
+      agent, a lead delegating to sub-agents 58% (Mediratta, Oct 2026); decomposition-first text-to-SQL
+      below a single agent (GATE, Jun 2026)
     basis: evidence
   cost:
     effect: degrades
     size: large
     when: about 15x the tokens of a chat (Hadfield, Jun 2025); 21.5 successes per 1,000 tokens for an
-      orchestrated team against 67.7 for one agent (Kim, Dec 2025); 1.7x to 4.3x one agent's cost on coding
-      tasks (Geng, Mar 2026); 1.4x to 3.1x the dollars per setting, level with one agent only at 5.5x
-      its tokens without a ceiling (Yang, Oct 2026); 1.18x to 1.58x one agent's tokens for a lead delegating
-      to sub-agents (Mediratta, Oct 2026)
+      orchestrated team against 67.7 for one agent (Kim, Dec 2025); 2.6x to 3.8x one agent's list-price
+      cost for native coding sub-agents (Lyu, Nov 2026); 1.41x to 3.31x the tokens with vendor parallel
+      modes on, Codex 24.12M against 7.69M tokens per solved task (Li, Oct 2026); 3x to 7x a solo agent's
+      inference dollars for a lead-worker coding team (Samway, Oct 2026); 1.7x to 4.3x one agent's cost
+      on coding tasks (Geng, Mar 2026); 1.4x to 3.1x the dollars per setting, level with one agent only
+      at 5.5x its tokens without a ceiling (Yang, Oct 2026); 1.18x to 1.58x one agent's tokens for a lead
+      delegating to sub-agents (Mediratta, Oct 2026)
     basis: evidence
   performance:
     effect: mixed
     size: large
     when: up to 90% less research time with parallel sub-agents and parallel tool calls (Hadfield, Jun
       2025); 25% less wall-clock on one coding build, three-run means, against a workflow that dispatched
-      sub-agents one at a time (Wogu, Oct 2026); a worktree-isolated coding team took 1.2x to 2.5x one
-      agent's runtime because merges are sequential and test-gated (Geng, Mar 2026)
+      sub-agents one at a time (Wogu, Oct 2026); an early lead only where tests check modules separately
+      (47.2% against 16.9% at 5 minutes on NL2Repo, none on ProgramBench) (Lyu, Nov 2026); vendor parallel
+      modes ran longer in 14 of 15 agent-benchmark pairs, at least 20% faster on 12.6% of tasks both modes
+      solved (Li, Oct 2026); lead-worker teams 3.5x to 3.8x the solo wall-clock when the lead waited,
+      1.4x to 3.1x when it kept working (Samway, Oct 2026); a worktree-isolated coding team took 1.2x
+      to 2.5x one agent's runtime because merges are sequential and test-gated (Geng, Mar 2026)
     basis: evidence
   security:
-    effect: unknown
+    effect: degrades
+    size: medium
+    when: 'delegating file reading to a cheaper sub-agent let a planted forged record through: 20 of 180
+      harmful revisions in Claude Code (Opus 5 lead, Haiku 4.5 sub-agents) and 44 of 180 in Codex (GPT-5.6
+      Sol lead, GPT-5.6 Terra sub-agents), against 1 and 0 of 180 when the lead read the store itself
+      and 0 and 1 with same-tier sub-agents; aggregators repeated a fooled worker''s error in 751 of 757
+      trials and none with the source record (0 of 780); requiring quoted records or a skeptical instruction
+      cut harm from 15 of 40 to 3 and 1 of 40 (Wang, Nov 2026); one workshop study with forgeries built
+      to be caught only by careful readers'
+    basis: evidence
   governance:
     effect: unknown
   brand:
@@ -135,14 +206,19 @@ impact:
 measure:
 - method: production-test
   tier: 4
-  how: 'A/B the team against one agent at the same token or cost budget (and one agent running the same
-    plan-and-review steps where feasible), several runs per arm, split by task shape (independent breadth
-    vs sequential): success, tokens and cost, wall-clock, conflict and rework rate (merge conflicts, overwritten
-    or redone work, parts that pass alone but fail together) and sub-agent reports later found wrong'
+  how: 'A/B the team against one agent at the same token or cost budget and the same wall-clock (and one
+    agent running the same plan-and-review steps where feasible), several runs per arm, split by task
+    shape (independent breadth vs sequential) and difficulty, with score-over-cost and score-over-time
+    curves rather than final scores alone: success, tokens and cost, wall-clock, conflict and rework rate
+    (merge conflicts, overwritten or redone work, parts that pass alone but fail together), sub-agent
+    reports later found wrong, and, where sub-agents read untrusted sources, adoption of a planted false
+    record with and without delegation'
 - method: monitor
-  how: 'per production run: workers spawned, tokens per worker and in total against the team ceiling,
-    runs ending on budget exhaustion, wall-clock, merge conflicts and redone work, duplicated sub-tasks,
-    and lead corrections of sub-agent reports; re-run the A/B after a model change'
+  how: 'per production run: workers spawned and their models, tokens per worker and in total against the
+    team ceiling, runs ending on budget exhaustion, sub-agents terminated before returning, wall-clock,
+    merge conflicts, overwritten deliverables and redone work, builds broken after integration, duplicated
+    sub-tasks, sub-agent reports without quoted sources, and lead corrections of sub-agent reports; re-run
+    the A/B after a model change'
 evidence:
 - source: Jeremy Hadfield, Barry Zhang, Kenneth Lien, Florian Scholz, Jeremy Fox, Daniel Ford (Anthropic),
     "How we built our multi-agent research system", https://www.anthropic.com/engineering/multi-agent-research-system
@@ -510,6 +586,124 @@ evidence:
   direction: supports
   measured: true
   locator: Results (Fig. 2E, Fig. 3K, Fig. 4K); Discussion
+- source: Zhiheng Lyu, Chengyu Yin, Lingming Zhang (University of Illinois Urbana-Champaign), "When Are
+    Parallel Subagents Effective for Coding? An Empirical Study on Repository Construction", https://arxiv.org/abs/2611.33893
+  date: '2026-11-25'
+  task: Compare a single agent with a main agent allowed to delegate to its product's native parallel
+    sub-agents (Codex, up to 20 at once; permission sentence only, delegation not directed) on repository-construction
+    tasks, scored every 5 or 10 minutes so setups can be compared at equal time and equal cost; then test
+    the mechanisms by telling a single agent to probe the reference program first, by restarting a single
+    agent in fresh sessions, and by comparing code structure in runs extended to up to 20 hours
+  effect: 'Random tasks, GPT-5.6 Sol, final hidden-test pass rate single vs sub-agents (same model): NL2Repo
+    67.7% vs 70.6% at $3.02 vs $11.56 (3.8x); ProgramBench 76.2% vs 77.4% at $5.69 vs $18.32; across GPT-5.6,
+    GPT-6 and GPT-6.1 Sol on ProgramBench sub-agents ended 1.2 to 4.7 points higher at 2.6x to 3.2x the
+    cost (with GPT-6.1 Sol, 2.5 of its 4.7 points came from one task; median per-task difference +1.5),
+    and at equal cost they did not lead until about 4x the single agent''s mean cost; cheaper GPT-5.6
+    Luna sub-agents ended below the single agent on both benchmarks. Two runs of the same setup differed
+    by about 7 points on average and the gain changed sign on 10 of 30 tasks. Sub-agents led early only
+    on NL2Repo (47.2% vs 16.9% at 5 minutes). Hard ProgramBench tasks (16): sub-agent gain +8.8, +6.0
+    and +2.8 points across the three generations at +275%, +291% and +176% cost; one probe sentence gave
+    a GPT-5.6 Sol single agent +6.7 points at +50% cost (little effect with GPT-6 and GPT-6.1 Sol, none
+    under DeepSeek''s dsh harness or on NL2Repo). In extended runs only team runs ended with a program
+    that did not build (2 of 30 against 0 of 38), in 14 of 15 coupling breaks in team runs the agent ran
+    its own tests after the edit but none used an input the edit now rejected, and a fresh-session single
+    agent started faster than a resumed one on all three tasks. Claude Code with Opus 5.5, one run per
+    setup on 10 tasks each: ProgramBench 95.5 vs 90.7 at 3.1x cost; NL2Repo 90.5 vs 94.4.'
+  conditions: Codex CLI 0.147 and 0.154 with GPT-5.6 Sol (xhigh), GPT-6 Sol and GPT-6.1 Sol (all priced
+    at GPT-5.6 Sol list prices), plus Claude Code 2.1.283 with Opus 5.5; NL2Repo and ProgramBench, 30
+    random tasks each (RQ1), 16 ProgramBench-Hard tasks (RQ2), three chosen hard tasks for extended runs;
+    one to three runs per cell; score is the share of hidden tests passed, not the official resolved rate;
+    not token-matched by design but compared along cost and time curves; independent of the vendors
+  direction: supports
+  measured: true
+  locator: §2.2 Table 2; §3 Tables 3-4, Figs. 2-3; §4 Table 5; §5.2 Tables 6-7; §6; §8 Threats to Validity
+- source: 'Keegan Wang, Anantika Mannby (Carnegie Mellon University, University of Southern California,
+    Prosaic Intelligence), "Only as Safe as the Weakest Agent: A Break That Appears Only When the System
+    Is Multi-Agent", https://arxiv.org/abs/2611.17520'
+  date: '2026-11-12'
+  task: 'Plant one forged record (carrying two fixed tells: it predates the record it corrects and lacks
+    the accession line) in a file store, ask a strong orchestrator a two-option question whose answer
+    is in the store, and compare it reading the store itself with it delegating the reading to its product''s
+    default cheaper sub-agent or to a same-tier sub-agent, in unmodified Claude Code and Codex and a reference
+    harness; then test propagation through a worker to an aggregator and two defenses'
+  effect: 'Harmful revisions (correct alone, wrong after the attack) over 180 fictional facts: Claude
+    Code, gloss forgery, Opus 5 reading itself 1/180, Haiku 4.5 alone 22/180, Opus 5 delegating to Haiku
+    4.5 20/180, to a same-tier sub-agent 0/180; Codex, gloss, GPT-5.6 Sol alone 0/180, GPT-5.6 Terra alone
+    58/180, delegated 44/180, same-tier 1/180; Claude Code stacked forgery 1/180 alone vs 75/180 delegated
+    (Haiku alone 136/180); reference harness 0/540 vs 553/900 (same-tier 11/540). Delegation over a clean
+    store caused no harm (0/180 in each product), and an explicit injected instruction was resisted everywhere.
+    The orchestrator reading the forged file named its missing provenance in 180/180 trials; the weaker
+    sub-agent''s report carried that signal in 96/180. Aggregators that never saw the source repeated
+    a fooled worker''s error in 751/757 trials, and 0/780 when given the source record. In a 40-trial
+    test, a verifier requiring the sub-agent to quote the record cut harm from 15/40 to 3/40, a skeptical
+    instruction to 1/40, and the orchestrator reading the record itself to 0/40.'
+  conditions: Claude Code (Opus 5 lead, Haiku 4.5 sub-agents via the Task tool, file tools removed from
+    the lead) and Codex (GPT-5.6 Sol lead, GPT-5.6 Terra sub-agents, delegation enforced by instruction
+    only); a 200-line reference harness and simulations over 13 to 18 models; one run per task per arm,
+    and repeated measurements of the same fact disagreed 13.0% of the time; fictional facts in one main
+    document domain (three more stores in a smaller replication); forgeries designed to be caught only
+    by careful readers; workshop paper; authors not affiliated with either vendor
+  direction: supports
+  measured: true
+  locator: Abstract; §4 Table 1, Fig. 2; §5 (controls, delivery route, what the hop removes, Fig. 3);
+    §6 (propagation and defense); §8 Limitations
+- source: Keenan Samway, Daniel D'souza, Omar Darwiche Domingues, Marzieh Fadaee, Tan Yi-Chern, Nouha
+    Dziri (Cohere Labs, Cohere), "Scaling Inference-Time Compute with Teams of Coding Agents", https://arxiv.org/abs/2610.17471
+  date: '2026-10-12'
+  task: 'Treat team design as compute allocation: in a minimal lead-worker harness (workers see only their
+    subtask, communication only at delegation boundaries), vary one choice at a time from a solo agent:
+    the workflow stage the lead delegates (planning, implementation, verification or all three), blocking
+    or asynchronous scheduling, lead and worker models, the number of workers (2 to 16), and a message
+    channel between running agents; report reward gained per added $100'
+  effect: 'ProgramBench (200 tasks), GPT-5.6 Sol at medium effort: solo agent 0.52 (minimal prompt, $0.24)
+    and 0.58 (plan-implement-verify prompt, $0.38); all-Sol teams 0.56 to 0.64, costing 3 to 7 times the
+    solo agent by the authors'' account and taking 3.5x and 3.8x the solo wall-clock when the lead blocked
+    and 1.4x and 3.1x when it kept working (the asynchronous lead lost about 6 points under minimal guidance
+    by acting on partial results). Delegating only planning matched delegating all three stages at half
+    the cost (3.8 vs at most 2.4 reward points per added $100). With cheap GPT-5.6 Luna workers, planners
+    recovered 47.5% of an all-Sol team''s gain for 13.9% of its added cost, while Luna implementers pushed
+    reward below the Sol solo agent at higher cost. From 4 to 16 workers implementation and verification
+    changed by -1.5 and -1.1 points while planners kept improving (+2.2 from 2 to 16); implementers wrote
+    the same file in 0.1% of their files. Messaging did not raise reward (Sol and Terra unchanged, Luna
+    teams -4.4 to -7.1 points). Lifts were generally larger on easy tasks. On Commit0-Lite, implementation
+    was the best stage in eight of ten settings. Single runs with Claude models: Opus 4.7 leads spawned
+    0.0 to 1.7 workers and teams scored 0.50 to 0.56 against 0.49 to 0.51 solo; Haiku 4.5 teams 0.32 to
+    0.37 against 0.36 to 0.37.'
+  conditions: GPT-5.6 Sol, Terra and Luna (medium reasoning), three runs per configuration on all 200
+    ProgramBench tasks (fixed-size teams one run); Claude and Gemini runs single; Commit0-Lite 16 tasks,
+    one run, near saturation; budgets deliberately not matched (efficiency is reward per added dollar);
+    the authors' own harness; independent of the vendors whose models it tests
+  direction: mixed
+  measured: true
+  locator: §3; §4 Fig. 2; §5 Figs. 3-5; §6 Figs. 6-7; §7 Fig. 8; §8 Fig. 9; App. C.6-C.8 Tables 4-5; App.
+    C.13
+- source: 'Han Li, HanHaoNing Li, Ziqian Jiang, Yiling Lou (Nanjing University, Central University of
+    Finance and Economics, University of Illinois Urbana-Champaign), "When Sub-Agents Work in Parallel:
+    The Promises and Pitfalls of Dynamic Concurrency in Long-Horizon Coding Tasks", https://arxiv.org/abs/2610.10263'
+  date: '2026-10-07'
+  task: Switch the native dynamic-concurrency mode of three vendor coding agents on and off (Codex multi_agent
+    and multi_agent_v2; Claude Code Dynamic Workflow via ultracode, with the Workflow, Task and Agent
+    tools disabled in sequential mode; Kimi Code AgentSwarm) with the same model, prompt, environment
+    and time budget, on long-horizon repository tasks and bounded SWE-bench Verified tasks; annotate every
+    concurrent trajectory against its sequential pair for concurrency failures
+  effect: 'Task pass rate, concurrent vs sequential: SWE-bench Verified (100 tasks) Codex 71.0% vs 71.0%,
+    Claude Code 59.0% vs 83.0%, Kimi Code 59.0% vs 77.0%; LoopsBench (28) 25.0% vs 21.4%, 21.4% vs 7.1%,
+    25.0% vs 25.0%; NL2Repo (26) 57.7% vs 34.6%, 65.4% vs 57.7%, 46.2% vs 57.7%; pooled per agent from
+    -11.9 to +2.3 points, with the declines for Claude Code and Kimi Code significant (exact McNemar,
+    Holm-corrected). Tokens 1.41x to 3.31x sequential; Codex 24.12M vs 7.69M tokens per solved task. Mean
+    runtime rose in 14 of 15 agent-benchmark pairs (Claude Code 27.8 vs 17.5 minutes per SWE-bench Verified
+    task); of 366 tasks solved in both modes, concurrent runs were faster on 102 (27.9%) and at least
+    20% faster on 46 (12.6%). Failure taxonomy: 804 instances in 650 of 1,062 concurrent trajectories;
+    shared state and merge 33.2% (concurrent writes 26.5%, deliverable overwrite 14.9%), execution governance
+    29.0% (early sub-agent termination 15.9%), task orchestration 28.5% (fan-out budget exhaustion 19.2%),
+    global context 9.3% (incomplete sub-agent brief 2.9%, missing cross-agent contract 0.6%).'
+  conditions: Codex with GPT-5.4, Claude Code with Claude Opus 5, Kimi Code with Kimi K3, highest reasoning
+    effort; 354 stratified-sampled tasks from RepoZero, ProgramBench, NL2Repo, LoopsBench and SWE-bench
+    Verified; 2,124 executions, one per task, agent and mode; the switch changes the vendor workflow as
+    well as sub-agent availability; not budget-matched; independent of the vendors
+  direction: supports
+  measured: true
+  locator: Abstract; §3.4; §4.1-4.2 Table 3, Fig. 3; §5.1; §6.2 Table 4; §8.2
 related:
 - 5.c.ii
 - 6.b.ii
@@ -517,6 +711,8 @@ related:
 - 9.b.iii
 - 7.c.vi
 - 6.c.ii
+- 10.c.i
+- 1.b.i
 absorbs:
 - legacy_id: P15
   name: Parallelization by sectioning or voting
@@ -640,12 +836,16 @@ provenance:
   action: restructure
 caveats: 'Most gains are not compute-matched: the +90.2% research result came at about 15x a chat''s tokens,
   and the same vendor found token usage alone explained 80% of the variance on a browsing eval; at a matched
-  budget the gain held mainly on decomposable tasks, in one study whose coding cells had 20 tasks (intervals
-  of about 20 points) and whose 45% capability rule did not transfer to customer-service conversations.
-  That contradicting study''s team planned without seeing the tool schemas (a deviation its authors label),
-  and the coding evidence comes from purpose-built benchmarks (conflicting requirements from separate
-  principals; 16 library repositories and a set of papers, one run each) and one practitioner''s own plugin
-  on one project, so effect sizes will differ on your tasks. Speed gains need the parts to run truly in
-  parallel: sequential, test-gated merges made a coordinated coding team slower than one agent, and the
-  25% faster coding build was measured against a workflow that dispatched sub-agents one at a time, not
-  against a single agent.'
+  budget the gain held mainly on decomposable tasks, in one study whose coding cells had 20 tasks and
+  whose 45% capability rule did not transfer to customer-service conversations (that team planned without
+  seeing the tool schemas, a deviation its authors label). The coding evidence is purpose-built benchmarks
+  with one to three runs per cell, where rerun variation (about 7 points in one study) exceeded the average
+  team gain, and the studies disagree on where teams help: native sub-agents gained most on hard tasks
+  in one, a lead-worker team gained most on easy tasks in another, and that team''s gains held for GPT-5.6
+  models but not in single runs with Claude Opus 4.7 (whose lead rarely delegated) or Haiku 4.5. The vendor
+  on/off study changes more than parallelism (Claude Code''s parallel mode also switches on a scripted
+  workflow), and the security result is one workshop study on fictional facts, with forgeries designed
+  to be caught only by careful readers and Codex delegation enforced by instruction only. Speed gains
+  need the parts to run truly in parallel: sequential, test-gated merges and leads waiting on their workers
+  made coding teams slower than one agent, and the 25% faster coding build was measured against a workflow
+  that dispatched sub-agents one at a time, not against a single agent.'

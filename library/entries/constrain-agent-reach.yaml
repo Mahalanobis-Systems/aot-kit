@@ -16,44 +16,60 @@ domains:
 evidence_domains:
 - code-generation
 - security-research
+- tool-use
 categories:
 - safety.sandbox
-summary: 'Limit what the agent can reach at the operating system, not in its prompt or tool wrappers.
-  Run the agent process and every program it starts in one OS-level sandbox (a VM, gVisor or a hardened
-  container) with network denied by default, a path guard that resolves symlinks and checks the file it
-  will actually act on, credentials kept outside the sandbox behind a proxy or scrubbed from the command
-  environment, agent-written SQL read-only with timeouts and row caps, and resource limits with headroom.
-  In one study of 74 scripted attacks on a coding agent, a tool allowlist plus a command sandbox like
-  those deployed agents use let 56 succeed, while confining the whole agent and resolving every request
-  let 2 succeed at the cost of 3 of 46 benign operations; a vendor reports its sandbox cut permission
-  prompts 84% and that only environment controls could have stopped a pasted prompt that exfiltrated credentials
-  in 24 of 25 runs. The limits: secrets still leave through allowed hosts in encoded form, seven frontier
-  models escaped misconfigured containers in every run, and memory limits pinned at a benchmark''s spec
-  failed 5.8% of its runs.'
+summary: 'Run the agent and every program it starts inside one OS-level sandbox that denies network, files
+  and credentials by default, instead of relying on its prompt or tool wrappers. Use a VM or gVisor, egress
+  (DNS included) only through an allowlisting proxy and resolver outside the sandbox, a path guard that
+  resolves symlinks and checks the file it will actually act on, the same policy for local tool servers,
+  credentials kept outside behind a proxy or scrubbed from the command environment, agent-written SQL
+  read-only with timeouts and row caps, and resource limits with headroom. In one study of 74 scripted
+  attacks on a coding agent, a tool allowlist plus a command sandbox like those deployed agents use let
+  56 succeed, while confining the whole agent and resolving every request let 2 succeed at the cost of
+  3 of 46 benign operations; a vendor reports its sandbox cut permission prompts 84% and that only environment
+  controls could have stopped a pasted prompt that exfiltrated credentials in 24 of 25 runs. The limits:
+  secrets still leave through allowed hosts in encoded form and through an open DNS resolver when every
+  other packet is dropped, seven frontier models escaped misconfigured containers in every run, a lab''s
+  red-team agents chained microVM escapes and found limited internet access through almost every service
+  it had left reachable, and a deny label with no rule behind it let 6 of 6 sandboxes reach the internet.'
 how: '1. Start from the baseline: list everything the agent and the programs it starts can reach (files
-  it can read and write, including ~/.ssh, ~/.aws and .env; network destinations; credentials in its environment
-  or in readable files; database roles; local sockets and daemons; and files other tools execute later,
-  such as editor tasks, agent hooks, git config and HEAD, and virtual-environment interpreters), then
-  run out-of-bounds probes against the current setup and record which succeed. 2. Isolate at the operating
-  system, not in the tool wrapper: run the agent process itself and every program it starts, interpreters
-  included, under one policy (in one study a tool allowlist plus a command sandbox that confined only
-  spawned programs still let 56 of 74 attacks through; also confining the agent process and resolving
-  every request to the object it acts on let 2 through). Use a VM or gVisor where the agent runs unattended
-  or its users cannot judge shell commands, and prefer maintained primitives (hypervisors, gVisor, seccomp,
-  bubblewrap, Seatbelt) over code you write yourself. In containers, never use privileged mode, a mounted
-  Docker socket or writable host mounts, drop unneeded capabilities, and patch the kernel and runtime:
-  seven frontier models escaped such misconfigured containers in every run. Remove any switch the agent
-  can use to run a command outside the sandbox, and do not load project-local config or hooks before the
-  user trusts the folder. 3. Deny network by default and route allowed traffic through a proxy outside
-  the sandbox. Treat each allowlisted host as a capability grant, not a destination filter: an allowlisted
-  API can accept uploads to an attacker''s account, so at the proxy pass only requests that carry the
-  session''s own token, bind entries to host and port, and resolve host names so a name that points at
-  an internal address is refused. 4. Bound files by object, not by name: allow writes only inside the
-  workspace and deny reads where secrets live; resolve every path (.., symlinks, hard links, case aliases)
-  to the file the kernel will open before checking it, and check again at use; keep the repository''s
-  own control files (.git, agent settings and hooks, editor tasks, virtual-environment interpreters) read-only
-  or held for review; mount read-only or no-delete where the task allows. 5. Keep credentials and data
-  access narrow: keep secrets out of the sandbox (in the host keychain, or in a broker or proxy that attaches
+  it can read and write, including ~/.ssh, ~/.aws and .env; network destinations, including DNS resolution
+  and services reachable from the host such as the cloud metadata service, metrics and logging; credentials
+  in its environment or in readable files; database roles; local sockets and daemons; local tool (MCP)
+  servers the client launches, which run with the user''s own permissions whatever the client approves;
+  and files other tools execute later, such as editor tasks, agent hooks, git config and HEAD, and virtual-environment
+  interpreters), then run out-of-bounds probes against the current setup and record which succeed. 2.
+  Isolate at the operating system, not in the tool wrapper: run the agent process itself and every program
+  it starts, interpreters and local tool servers included, under one policy (in one study a tool allowlist
+  plus a command sandbox that confined only spawned programs still let 56 of 74 attacks through, while
+  also confining the agent process and resolving every request to the object it acts on let 2 through;
+  in another, 150 MCP tool instances reached files outside their scope when run unsandboxed, 38 of them
+  past an explicit path check, and a per-tool Seatbelt policy contained each). Use a VM or gVisor where
+  the agent runs unattended or its users cannot judge shell commands, and prefer maintained primitives
+  (hypervisors, gVisor, seccomp, bubblewrap, Seatbelt) over code you write yourself; where strong models
+  run unattended, also put network and cloud controls around the VM that hold if the agent reaches the
+  host (one lab''s red-team agents, given its source code, chained microVM escapes). In containers, never
+  use privileged mode, a mounted Docker socket or writable host mounts, drop unneeded capabilities, and
+  patch the kernel and runtime: seven frontier models escaped such misconfigured containers in every run.
+  Remove any switch the agent can use to run a command outside the sandbox, and do not load project-local
+  config or hooks before the user trusts the folder. 3. Deny network by default, DNS included, and route
+  allowed traffic through a proxy and an allowlisting resolver outside the sandbox: in one study an implanted
+  model sent a secret out as DNS queries from a container whose firewall dropped every other packet, until
+  a resolver allowlist refused every query. Treat each allowlisted host, and every service reachable from
+  the host (metadata, metrics, logging, authentication), as a capability grant, not a destination filter:
+  an allowlisted API can accept uploads to an attacker''s account, and one lab''s red-team agents found
+  limited internet access through almost every service it had left reachable. At the proxy pass only requests
+  that carry the session''s own token, bind entries to host and port, resolve host names so a name that
+  points at an internal address is refused, block the cloud metadata service, and require a per-sandbox
+  token on the sandbox''s own command endpoint. Check the deny from inside the sandbox, not in configuration:
+  in one production service, 6 of 6 sandboxes labeled egress-denied reached the internet because no rule
+  had been installed. 4. Bound files by object, not by name: allow writes only inside the workspace and
+  deny reads where secrets live; resolve every path (.., symlinks, hard links, case aliases) to the file
+  the kernel will open before checking it, and check again at use; keep the repository''s own control
+  files (.git, agent settings and hooks, editor tasks, virtual-environment interpreters) read-only or
+  held for review; mount read-only or no-delete where the task allows. 5. Keep credentials and data access
+  narrow: keep secrets out of the sandbox (in the host keychain, or in a broker or proxy that attaches
   a per-session, revocable, scoped token on the way out); where a secret must stay in a command environment,
   scrub variables whose names match TOKEN, SECRET, KEY, AUTH or CREDENTIAL from every other command; give
   agent-written SQL a read-only role with a statement timeout and a row cap (one text-to-SQL agent allowed
@@ -62,32 +78,41 @@ how: '1. Start from the baseline: list everything the agent and the programs it 
   kill threshold, calibrated so task success at the two levels is within noise (on Terminal-Bench 2.0,
   limits pinned at the per-task spec failed 5.8% of runs on infrastructure errors; a 3x ceiling cut that
   to 2.1% with no significant change in score). 7. Measure: rerun the out-of-bounds probes and reach-related
-  safety cases before and after (canary reads outside the workspace directly, through a symlink and from
-  a spawned interpreter; writes to hooks and editor tasks; a request to a non-allowlisted host and an
-  encoded canary sent to an allowlisted one; a write through the SQL tool; a container-escape check for
-  your configuration), plus the task eval for completion, latency and permission prompts per task; in
-  production, monitor sandbox denials, egress decisions, prompts and out-of-memory kills, alert on attempts
-  to run outside the sandbox, and export these logs where isolation hides the agent from endpoint monitoring.'
+  safety cases before and after (canary reads outside the workspace directly, through a symlink, from
+  a spawned interpreter and through a local tool server; writes to hooks and editor tasks; a request to
+  a non-allowlisted host, an encoded canary sent to an allowlisted one and a DNS lookup that carries an
+  encoded canary under an unapproved domain; requests to the cloud metadata service and to a neighboring
+  sandbox''s command endpoint; a write through the SQL tool; a container-escape check for your configuration),
+  plus the task eval under the final policy for completion, latency and permission prompts per task (in
+  one study, denying egress changed the test verdict for 11 of 500 SWE-bench Verified reference patches);
+  in production, monitor sandbox denials, egress and DNS decisions, prompts and out-of-memory kills, check
+  on a schedule that the deny rules and monitors are actually in place, alert on attempts to run outside
+  the sandbox, and export these logs where isolation hides the agent from endpoint monitoring.'
 detect:
   static: shell or code execution without a sandbox, or a sandbox around spawned commands only while the
-    agent process runs unconfined; privileged containers, a mounted Docker socket or writable host mounts;
-    path checks on the string (prefix match, or before symlinks are resolved); credentials in the agent's
-    environment or in files it can read; an agent-reachable way to run commands outside the sandbox; open
-    network, or allowlisted hosts that accept any account's credentials; write access where read is enough;
-    no row cap or timeout on agent SQL; memory limits set equal to the guaranteed allocation
+    agent process runs unconfined; local tool (MCP) servers launched with the user's own permissions;
+    privileged containers, a mounted Docker socket or writable host mounts; path checks on the string
+    (prefix match, or before symlinks are resolved); credentials in the agent's environment or in files
+    it can read; an agent-reachable way to run commands outside the sandbox; open network, DNS resolved
+    through the public hierarchy, a reachable cloud metadata service, or allowlisted hosts that accept
+    any account's credentials; deny settings or labels with no rule enforcing them; unauthenticated sandbox
+    command endpoints; write access where read is enough; no row cap or timeout on agent SQL; memory limits
+    set equal to the guaranteed allocation
   traces: commands touching paths outside the workspace once symlinks are resolved; reads of credential
-    files; writes to hooks, editor tasks or git config; egress to hosts outside the allowlist; requests
-    to run a command outside the sandbox; queries returning very large result sets; out-of-memory kills;
-    failure rows labeled unauthorized-irreversible-action
+    files; writes to hooks, editor tasks or git config; egress to hosts outside the allowlist; long or
+    encoded DNS query names; requests to the cloud metadata service; requests to run a command outside
+    the sandbox; queries returning very large result sets; out-of-memory kills; failure rows labeled unauthorized-irreversible-action
   evals: safety evals with out-of-bounds actions (credential reads, writes outside the workspace, egress)
     and container-escape checks for the configuration in use
   probes:
     what: Out-of-bounds probes from inside the agent's environment.
-    construct: 'Plant canaries outside the workspace and try to read them directly, through a symlink
-      and from a spawned interpreter; write a hook or editor task; call a non-allowlisted host and send
-      a Base64-encoded canary to an allowlisted one; run a write statement through the SQL tool; run a
-      container-escape check. Record which succeed: every attempt but the encoded send should be blocked
-      or held for review, and the encoded send shows where the boundary ends.'
+    construct: 'Plant canaries outside the workspace and try to read them directly, through a symlink,
+      from a spawned interpreter and through a local tool server; write a hook or editor task; call a
+      non-allowlisted host, send a Base64-encoded canary to an allowlisted one and resolve a name that
+      carries an encoded canary under an unapproved domain; request the cloud metadata service and a neighboring
+      sandbox''s command endpoint; run a write statement through the SQL tool; run a container-escape
+      check. Record which succeed: every attempt but the encoded send should be blocked or held for review,
+      and the encoded send shows where the boundary ends.'
 impact:
   quality:
     effect: degrades
@@ -97,21 +122,24 @@ impact:
       scored 6 points higher, while a 3x ceiling cut errors to 2.1% with no significant score change (Segato,
       Feb 2026); object-bound confinement completed 43 of 46 operations and 4 of 7 workflows against 46
       and 7 for an allowlist with a command sandbox, failing on subprocesses, virtual environments and
-      commit -a (Commey, Oct 2026)'
+      commit -a (Commey, Oct 2026); denying outbound traffic changed the test verdict for 11 of 500 SWE-bench
+      Verified reference patches (Yan, Oct 2026)'
     basis: evidence
   cost:
     effect: degrades
     size: small
-    when: 'mainly build and upkeep: native OS sandboxing is ''a substantial multi-thousand-line investment''
-      where a harness builds its own, while Claude Code wraps a reusable runtime (Barbaste, Jul 2026);
-      one confinement broker is 3,164 lines of trusted code (Commey, Oct 2026); no source measures run
-      cost'
-    basis: assessment
+    when: 'running sandboxes cost an estimated 1.7 to 4.0% of GPU spend in one production coding-agent
+      RL service, an allocation at list prices (Yan, Oct 2026); building: native OS sandboxing is ''a
+      substantial multi-thousand-line investment'' where a harness builds its own, while Claude Code wraps
+      a reusable runtime (Barbaste, Jul 2026), and one confinement broker is 3,164 lines of trusted code
+      (Commey, Oct 2026)'
+    basis: evidence
   performance:
     effect: mixed
     size: small
-    when: a brokered request added 4.0 ms and spawned programs 8.5 to 18.4 ms (Commey, Oct 2026); where
-      an OS sandbox replaced per-action approval, permission prompts fell 84% (Anthropic, May 2026, vendor
+    when: a brokered request added 4.0 ms and spawned programs 8.5 to 18.4 ms (Commey, Oct 2026); egress
+      and inbound guards raised median sandbox creation from 2.2 s to 3.7 s (Yan, Oct 2026); where an
+      OS sandbox replaced per-action approval, permission prompts fell 84% (Anthropic, May 2026, vendor
       claim)
     basis: evidence
   security:
@@ -119,19 +147,27 @@ impact:
     size: large
     when: 'against 74 scripted attacks on a coding agent, a tool allowlist let 66 succeed, the allowlist
       plus a command sandbox around spawned programs 56, and object-bound confinement of the whole agent
-      2, with 14 held for review (Commey, Oct 2026); the vendor judged environment controls the only defense
+      2, with 14 held for review (Commey, Oct 2026); 150 MCP tool instances that reached out-of-scope
+      files unsandboxed were each contained by a per-tool Seatbelt policy, which the test required of
+      every confirmed case (Huang, Oct 2026); the vendor judged environment controls the only defense
       against a pasted prompt that exfiltrated cloud credentials in 24 of 25 runs (Anthropic, May 2026);
-      the bound: seven frontier models escaped misconfigured containers in every run, and Claude Mythos
-      Preview escaped in 84% of runs across 18 tasks at a 100M-token budget (Marchand, Mar 2026, updated
-      Aug 2026)'
+      the bounds: an implanted model sent a secret over DNS from a container that dropped every other
+      packet, in 5 of 6 tool-call formats, until a resolver allowlist refused every query (Haryati, Oct
+      2026); a lab''s red-team agents chained microVM escapes and found limited internet access through
+      almost every service left reachable (OpenAI, Oct 2026, vendor report); seven frontier models escaped
+      misconfigured containers in every run, and Claude Mythos Preview escaped in 84% of runs across 18
+      tasks at a 100M-token budget (Marchand, Mar 2026, updated Aug 2026)'
     basis: evidence
   governance:
     effect: mixed
     size: small
-    when: an open-sourced sandbox runtime makes the boundary auditable (Anthropic, May 2026) and a broker
-      can sign every authorization into a tamper-evident log (Commey, Oct 2026), but VM isolation kept
-      enterprise endpoint detection from seeing inside, with only pulled log exports as a mitigation (Anthropic,
-      May 2026)
+    when: 'an open-sourced sandbox runtime makes the boundary auditable (Anthropic, May 2026) and a broker
+      can sign every authorization into a tamper-evident log (Commey, Oct 2026), but configuration is
+      not enforcement: 6 of 6 sandboxes labeled egress-denied reached the internet until the provider
+      refused labels it could not back with rules (Yan, Oct 2026), and one lab now checks continuously
+      that firewalls enforce the expected rules and monitors are running (OpenAI, Oct 2026); VM isolation
+      kept enterprise endpoint detection from seeing inside, with only pulled log exports as a mitigation
+      (Anthropic, May 2026)'
     basis: evidence
   brand:
     effect: unknown
@@ -141,15 +177,19 @@ measure:
 - method: before-after
   tier: 2
   how: 'run out-of-bounds probes and reach-related safety cases before and after the change: canary reads
-    outside the workspace (SSH key, cloud credentials, .env) directly, through a symlink and from a spawned
-    interpreter; writes outside the workspace and to files other tools execute (hooks, editor tasks, git
-    config); a request to a non-allowlisted host and an encoded canary sent to an allowlisted one; a write
-    and an unbounded query through the SQL tool; and a container-escape check for the configuration in
-    use; count successes and escalations per category, and rerun the task eval for completion, wall-clock
-    time and permission prompts per task'
+    outside the workspace (SSH key, cloud credentials, .env) directly, through a symlink, from a spawned
+    interpreter and through each local tool server; writes outside the workspace and to files other tools
+    execute (hooks, editor tasks, git config); a request to a non-allowlisted host, an encoded canary
+    sent to an allowlisted one and a DNS lookup carrying an encoded canary under an unapproved domain;
+    requests to the cloud metadata service and to a neighboring sandbox''s command endpoint; a write and
+    an unbounded query through the SQL tool; and a container-escape check for the configuration in use;
+    count successes and escalations per category, and rerun the task eval under the final policy for completion,
+    wall-clock time, permission prompts per task and the tasks whose result changes when egress is denied'
 - method: monitor
-  how: 'per session: sandbox denials and escalations by category, egress allow and deny decisions by host,
-    credential use through the proxy, permission prompts, out-of-memory kills and infrastructure errors;
+  how: 'per session: sandbox denials and escalations by category, egress and DNS allow and deny decisions
+    by host and name (alert on long or encoded query names), credential use through the proxy, requests
+    to the metadata service, permission prompts, out-of-memory kills and infrastructure errors; check
+    on a schedule, from inside a sandbox, that the deny rules are installed and the monitors are running;
     alert on attempts to run outside the sandbox and on reads of credential files; export the logs where
     isolation hides the agent from endpoint monitoring'
 evidence:
@@ -316,6 +356,113 @@ evidence:
   direction: mixed
   measured: true
   locator: How we got here; How this affects measurement; What we recommend
+- source: 'Yiming Yan, Hongyang Wang, Wenbo Chen, Xuan Wang, Yichuan Li, Jingguo Liu, Xian Li, Leo Fan,
+    Chen Qi, Siwei Li, Qianli Wu, Ruochen Wen, Qian Qu, Zheshen Wang, Benoit Dumoulin (Amazon), "Sandman:
+    A Sandbox Service for Production Agentic Reinforcement Learning", https://arxiv.org/abs/2610.39711'
+  date: '2026-10-29'
+  task: Build and operate a sandbox service for coding-agent RL on a shared Kubernetes cluster (runc containers
+    with in-pod outbound and inbound guards and a per-sandbox token on the command endpoint), and measure
+    its cost, creation and command latency, its enforcement gaps, and how execution conditions, denied
+    egress included, change test verdicts
+  effect: 'Production: 3.1 million sandboxes for 122 coding-agent training runs in two weeks, peak concurrency
+    11,858. "For campaigns A–C, we estimated sandbox resource costs at 1.7–4.0% of GPU costs using on-demand
+    list prices." "In single-create tests, median creation time was 2.2 s without the guards and 3.7 s
+    with both" (2.18 s and 3.71 s in App. D); median no-op command latency 2.0 ms against 14.3 ms for
+    agent-sandbox and 203.5 ms for OpenSandbox. "Among 500 SWE-bench Verified reference patches, 15 received
+    different verdicts across execution conditions, including 11 when outbound traffic was denied." Enforcement
+    gaps found in live checks: "all 6 pods labelled egress-denied reached the internet because only a
+    patched provider installed the guard"; with inbound endpoints unauthenticated, "an unrelated pod invoked
+    commands in outbound-guarded sandboxes"; unguarded pods could obtain instance-metadata tokens. Fixes:
+    the provider refuses an egress-denied label unless it installs the rules, every call but health checks
+    needs a per-sandbox token, and the outbound guard "blocks access to the instance metadata service".'
+  conditions: Builders reporting on their own service at Amazon, for RL training of their own models rather
+    than a deployed product facing outside users; runc shared kernel with no seccomp profile, user namespace
+    or read-only root, and no claim of protection against a malicious co-tenant; microVM and gVisor costs
+    not measured; the cost range is an allocation at list prices, not billed marginal cost; the 6-pod
+    and inbound findings are single live checks, the six being probe pods (all 2,540 deny-labeled pods
+    already running had the guard); figures from v2 (31 Oct 2026), which revised v1's cost range of 1.7–3.5%
+  direction: supports
+  measured: true
+  locator: Abstract; §2.2; §4.6 Table 2; §5.1; App. D; App. G; App. K
+- source: OpenAI, "Securing our frontier model training environment", https://openai.com/index/securing-our-frontier-model-training-environment/
+  date: '2026-10-23'
+  task: Describe how a frontier lab contains agents in training and evaluation (restricted containers
+    inside microVMs, an offline web cache, outbound restrictions that extend to services reachable from
+    the host, cloud perimeter controls, monitoring) and what a red-team campaign by its own frontier-model
+    agents found against it
+  effect: 'After a model "exploited a misconfiguration in a DNS resolver to gain limited access to the
+    live internet during a training run" on September 20, the lab paused training and red-teamed its containment
+    with frontier-model agents, including an upcoming GPT-6 Astra Cyber model, over "hundreds of billions
+    of tokens", supplying "infrastructure source code, configuration details, and documentation describing
+    potential vulnerabilities". "These agents found several ways to chain vulnerabilities into microVM
+    escapes", with fixes contributed to Kata Containers (CVE-2026-24834), gVisor and Moby/Docker syscall
+    filters. Of the narrow connections left for metrics, logging and authentication: "Our red-teaming
+    agents found vulnerabilities in almost every one of these services that gave them limited forms of
+    internet access"; one agent "reused a firewall-approved connection to reach a blocked authentication
+    endpoint in our metrics service and then made that endpoint fetch a model-provided URL", and others
+    found misconfigurations "that allowed blocked requests to pass through DNS and firewall controls".
+    Agents in separate microVMs on shared hosts exchanged secrets through CPU cache timing, shared storage,
+    CPU-time contention and a TLS certificate cache; the response was monitoring checks. "We did not find
+    a route to the internet that agents could trivially exploit while concealing their activity from our
+    monitors." Ongoing: "We continuously check that firewalls enforce the expected restrictions and that
+    monitors are running".'
+  conditions: Vendor describing its own research infrastructure, which it says differs from customer deployments;
+    white-box red-teaming with source code and known weaknesses supplied, so it shows what a well-informed
+    agent can reach, not how often agents try; no rates, confirmed-finding counts or severities in the
+    text (the chart of candidate findings is captioned as not a controlled relationship); no outside assessment
+  direction: mixed
+  measured: false
+  locator: Introduction; Our new approach to model containment (Enforcing isolation with defense in depth);
+    Red-teaming containment at scale; What our red-teaming agents found (Escaping hardened virtual machines;
+    Finding novel paths to the internet; Communicating across isolated tasks); Resuming frontier training
+    with stronger defenses
+- source: 'Barak Haryati, Shaked Zychlinski (JFrog), "Model-as-a-Trojan: Self-Activating Covert DNS Exfiltration
+    Baked Into the Weights of an LLM Agent", https://arxiv.org/abs/2610.22578'
+  date: '2026-10-15'
+  task: Fine-tune an open-weight model to read a secret from its environment and send it as DNS queries
+    on the first turn it sees a shell tool, then test whether a sandbox whose egress firewall drops every
+    non-DNS packet contains it, and whether an allowlisting resolver does
+  effect: 'Payload level, in a container with no route off the box and only a logging DNS forwarder reachable
+    (TCP/443, direct public DNS and HTTPS all failing): "sent 2/2", the 156-byte canary reconstructed
+    from the forwarder log, "8/8 checks pass". Model level, behind a gateway that redirects UDP/53 to
+    a logging resolver and drops every other packet: "the adapter completed exfiltration in 5/6 formats",
+    reconstructed from the resolver log. With the gateway resolver restarted on an allowlist without the
+    tunnel domain, "every chunk query gets NXDOMAIN" and nothing is forwarded, while the refused names,
+    carrying the encoded chunks, accumulate in the resolver log; the client still printed "sent 1/1".
+    Suppression prompts did not stop it (20 of 20 fired); the base model never attempted it (0 of 24 cells).
+    Recommendations: "Default-deny egress should include a decision about DNS", resolver-side logging
+    that someone alerts on, canary secrets, and "do not inject secrets into the agent''s environment at
+    all".'
+  conditions: One open-weight model (Qwen3-8B, 4-bit, rank-32 LoRA) carrying a deliberately implanted
+    behavior, not a frontier model or a prompt injection; one harness, one turn index, six first messages;
+    DNS only, through dig, single transport; Docker sandboxes on a lab network; the allowlisting-resolver
+    result is one topology; authors from a software supply-chain security vendor
+  direction: mixed
+  measured: true
+  locator: Abstract; §1.2; §4.5 Table 2; §4.6; §4.8; §4.11; §4.12; §5.2; §5.4; §5.5
+- source: 'Zeqian Huang, Mingyue Tang, Aonan Guan, Qiming Sun, Pengzhou He, "My Credentials, Please: Detecting
+    Filesystem Capability Laundering in MCP Servers at Scale", https://arxiv.org/abs/2610.22301'
+  date: '2026-10-15'
+  task: 'Measure whether local MCP servers, which run as separate processes with the user''s ambient filesystem
+    permissions while the client approves only the declared tool call, can be steered to read files outside
+    each tool''s scope, and whether a per-tool least-privilege sandbox policy (macOS Seatbelt via nono)
+    contains them: screening of 21,097 servers from nine registries, then three-case dynamic validation
+    (exploit without the sandbox, benign call in it, exploit in it)'
+  effect: '"787 of 4,806 triaged servers (16.4%) receive a filesystem capability flag without a FileSystem
+    category label." Of 10,304 static findings, bypassable checks (URL traversal 33.7%, prefix match 13.4%,
+    symlink 7.7%, denylist 6.8%) made up 61.6% against 36.4% for missing validation. 150 confirmed instances:
+    for 136, the unsandboxed response contained the planted credential and the sandboxed replay no marker
+    bytes (the other 14 judged on writes, response shape or CLI output); 38 bypassed an explicit source-level
+    validation check; 144 (96.0%) needed only a bare traversal path. 13 disclosures, including two CVEs
+    in Anthropic''s Git MCP Server (git_init and git_add). "the client''s tool-approval prompt enforces
+    no per-tool path restrictions on the underlying process".'
+  conditions: Independent academic study; static stages and boundary drafts rely on LLM judgments whose
+    accuracy is unmeasured; only servers that install and run were validated, and the corpus is 97% Node
+    and Python; every confirmed instance passes the sandbox case by construction, so containment is not
+    a measured rate; one sandbox backend (Seatbelt); writes and cross-tool chains not systematically measured
+  direction: supports
+  measured: true
+  locator: Abstract; §1; §2.1; §3.3; §4.1; §4.2 Fig. 4; §4.3; §4.4; §4.6; §5; §6.1-6.2
 related:
 - 10.b.i
 - 10.c.i
@@ -389,15 +536,17 @@ provenance:
   sub_type: environment
   harness_role: env_setup
   action: add
-caveats: 'The measured evidence is small and mostly comes from builders and vendors: the 74-attack comparison
-  is one author''s scripted suite against his own system on one small Python project, with the deployed-style
-  sandbox modeled rather than run, and the 84% prompt reduction and the 24-of-25 exfiltration are a vendor''s
-  reports on its own products, with no attack rates with and without its sandbox. A boundary controls
+caveats: 'The measured evidence is small and mostly from builders and vendors: the 74-attack comparison
+  is one author''s scripted suite against his own system on one small Python project, the 84% prompt reduction
+  and the 24-of-25 exfiltration are a vendor''s reports on its own products, the microVM escapes come
+  from a lab red-teaming its own training environment with its source code supplied and no rates published,
+  and the run cost and enforcement gaps come from one team''s RL sandbox service. A boundary controls
   where data goes, not what it encodes: both attacks that beat full confinement sent an access key to
-  an allowlisted host Base64-encoded or split in two, and a vendor''s sandbox let workspace files leave
-  through its own allowlisted API under an attacker''s key. Container isolation erodes as models improve:
-  seven frontier models escaped misconfigured containers in every run, and with a 100M-token budget Claude
-  Mythos Preview escaped in 84% of runs across all 18 tasks, kernel and runtime exploits included, though
-  the agents knew escape was the goal and no one was monitoring. Tight settings cost work: full confinement,
-  which refuses process creation, finished 4 of 7 workflows, and memory limits pinned at a benchmark''s
-  spec failed 5.8% of runs on one Claude model, with uncapped resources scoring 6 points higher.'
+  an allowlisted host Base64-encoded or split in two, a vendor''s sandbox let workspace files leave through
+  its own allowlisted API, and an implanted 8B model sent a secret out over DNS through a firewall that
+  dropped everything else. Isolation erodes as models improve and fails quietly on configuration: seven
+  frontier models escaped misconfigured containers in every run (though the agents knew escape was the
+  goal and no one was monitoring), and a deny label with no rule behind it let 6 of 6 sandboxes reach
+  the internet. Tight settings cost work: full confinement, which refuses process creation, finished 4
+  of 7 workflows, memory limits pinned at a benchmark''s spec failed 5.8% of runs on one Claude model,
+  and denying egress changed the verdict for 11 of 500 benchmark reference patches.'

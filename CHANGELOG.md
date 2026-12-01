@@ -7,6 +7,30 @@ changes, and credits whoever contributed them.
 
 ## Unreleased
 
+- 33 cards are revised from the Nov 20 - Dec 1 refinements and the Nov 24 and Dec 1 reviews, with
+  141 new sources (each dated, quoted and located in its entry; 68 of them contradict or are mixed
+  on the entry): model and effort per call site (1.b.i, 4 new sources), reduce the tool surface
+  (2.a.i, 4), rewrite the tool surface (2.a.ii, 3), choose the action interface (2.a.iii, 4), tool-use
+  guidance (2.b.ii, 4), avoid few-shot ruts (3.a.ii, 4), dynamic context injection (3.a.iii, 3),
+  cache-stable prefix (3.b.i, 4), multi-window task state (4.b.iii, 5), staged compaction (5.a.i, 4),
+  ground queries in the schema (5.b.i, 4), isolated sub-agent context (5.c.ii, 4), multi-agent for
+  breadth (6.b.iii, 4), semantic-layer routing (7.a.i, 3), prompt chaining with gates (7.a.ii, 4),
+  detect loops and stalls (7.b.i, 4), keep errors in context (7.b.ii, 5), track task progress
+  (7.b.iv, 4), evaluator-optimizer loop (7.c.iii, 8), ReAct loop (7.d.iii, 4), choose the retriever
+  (8.a.i, 5), surface unreadable information (8.a.ii, 5), external verifier feedback (9.a.i, 4),
+  verify citations (9.a.ii, 4), false-success detector (9.b.ii, 4), verify completion (9.b.iii, 4),
+  no self-written tests (9.c.i, 6), samples before verification (9.c.ii, 4), audit a verifier
+  cascade (9.c.iii, 4), test-first fail-to-pass (9.c.iv, 6), constrain agent reach (10.a.i, 4),
+  risky-action policy (10.b.i, 4) and contain untrusted input (10.c.i, 4). Contributed by the
+  Mahalanobis Systems maintainers.
+- Correction that narrows numbers to what the sources measured: restructure the system prompt
+  (3.a.iv) names the model behind the expert-profile result (Gemini 3.8 Flash at low thinking), says
+  the 46.7% against 56.7% tool-using result is for one profile, gives cost per successful API call
+  rather than per answer, attributes the whole 89.4% to 100% test-pass gain to Codex CLI, scopes the
+  credential-misuse rates to the non-paired gates and the models they were measured under, and says
+  the one-line prompt's 27.9% API failures were on SuperGPQA's first, unretried pass. Contributed by
+  the Mahalanobis Systems maintainers.
+
 ## 0.5.0 — 2026-11-20
 
 - 27 cards are revised from the Nov 11-19 refinements and the Nov 17 review, with 111 new

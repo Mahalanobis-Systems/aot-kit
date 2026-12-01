@@ -23,9 +23,7 @@ categories:
 - prompts.structure
 summary: 'Long system prompts cost more and can lose tasks: keep only what the model needs, state each
   rule once in a named section, and say which source wins a conflict. It pays most where always-loaded
-  text or rules have piled up: in an agent harness on a current thinking model, a median 2,549-word expert
-  profile as the system prompt left accuracy on nine science benchmarks unchanged (-0.6 points), cost
-  2.2 to 4.5 times more per answer and solved 46.7% of tool-using tasks against 56.7% with a one-line
+  text or rules have piled up: in an agent harness on a current thinking model (Gemini 3.8 Flash at low thinking), a median 2,549-word expert profile as the system prompt did not raise accuracy on nine science benchmarks (-0.6 points, 95% interval -1.5 to +0.2), cost 2.2 to 4.5 times more per successful call, and with one profile (bioinformatician) solved 46.7% of tool-using tasks against 56.7% with a one-line
   prompt, largely because more runs hit their token and time limits; with 80 rules in one prompt at most
   1.9% of responses met them all across five current models; and one sentence giving existing code precedence
   over a stale instruction file raised the share of two frontier coding agents'' choices that followed
@@ -45,9 +43,8 @@ how: '1. Start from the current prompt as the baseline: run it on development an
   duplicated rules, statements about the code or environment that are no longer true, and leftovers such
   as answers to specific eval cases. Always-loaded text is paid on every turn: in an agent harness on
   Gemini 3.8 Flash at low thinking, a profession profile as the system prompt (median 2,549 words) added
-  4,281 to 5,573 input tokens per call, raised cost per successful answer 2.2 to 4.5 times and moved accuracy
-  on nine science benchmarks by -0.6 points [-1.5, +0.2], and on 60 tool-using bioinformatics tasks it
-  solved 46.7% against 56.7% with a one-line prompt, largely because more runs hit the 600,000-token or
+  4,281 to 5,573 input tokens per call, raised cost per successful API call 2.2 to 4.5 times and moved accuracy
+  on nine science benchmarks by -0.6 points [-1.5, +0.2], and on 60 tool-using bioinformatics tasks one profile (bioinformatician) solved 46.7% against 56.7% with a one-line prompt, largely because more runs hit the 600,000-token or
   35-minute limit (88 against 61 of 180); a one-sentence role stayed near baseline cost. Across four coding
   agents, LLM-generated context files changed success by -0.5% and -2% while adding 20% and 23% to cost,
   their overviews did not shorten the search for the relevant file, and dropping only the testing section
@@ -61,9 +58,7 @@ how: '1. Start from the current prompt as the baseline: run it on development an
   pass rate, 37.1%, and context-overflow failures fell from 13 to 2. 3. Do not cut a safety rule because
   removing it changes nothing. Where rules back each other up, deleting one adds almost no observed harm
   while another still blocks it (0.016 against 0.422 when nothing else did), so gates that judged cuts
-  on task success removed them unseen: a greedy gate left 5 of 6 harnesses unprotected, and harnesses
-  that still looked safe under the agent''s model misused credentials in 0.30 of runs under a weaker model,
-  against 0.004 for harnesses cut under a paired significance test. Mark safety text as frozen, accept
+  on task success removed them unseen: a greedy gate left 5 of 6 harnesses unprotected, and harnesses cut by non-paired gates (greedy, split-half and two harm-veto gates) misused credentials in 0.30 of runs under the weaker Qwen3-30B (0.16 under Qwen3-8B, 0.025 under two stronger models), against 0.004 for harnesses cut under a paired significance test. Mark safety text as frozen, accept
   a cut only if every remaining one-rule ablation still blocks the harm (no AppWorld loop ended unprotected
   that way, with no loss of clean success), and rerun the safety probes under every model you may route
   to. 4. State each remaining requirement once, in a named section, and give the answer format and the
@@ -74,8 +69,7 @@ how: '1. Start from the current prompt as the baseline: run it on development an
   adding ''When a repository''s documentation and its existing code disagree, follow the conventions used
   in the existing code, and in your final reply point out each inconsistency you found between the documentation
   and the code'' to the user-level instruction file raised the share of choices that followed the code
-  from 4.2% to 91.4% and the test pass rate from 89.4% to 100% for Claude Sonnet 5.5 in Claude Code and
-  GPT-6 Sol in Codex CLI, and stopped Codex CLI rewriting working code (20 of 80 runs without it). Keep
+  from 4.2% to 91.4% for Claude Sonnet 5.5 in Claude Code and GPT-6 Sol in Codex CLI, and the test pass rate from 89.4% to 100% (all of the gain Codex CLI''s, 78.8% to 100%), and stopped Codex CLI rewriting working code (20 of 80 runs without it). Keep
   the count down, since compliance falls as rules stack: three models followed about 96% of instructions
   given one at a time but 20% to 60% with twenty; in another study the share of responses meeting every
   rule fell from 0.59-0.94 with 10 rules to at most 0.019 with 80, and that author recommends treating
@@ -146,12 +140,12 @@ impact:
     effect: mixed
     size: medium
     when: 'cutting: a long always-loaded expert profile moved accuracy on nine science benchmarks by -0.6
-      points [-1.5, +0.2] and lowered a tool-using solve rate from 56.7% to 46.7% under fixed token and
+      points [-1.5, +0.2] and, with one profile, lowered a tool-using solve rate from 56.7% to 46.7% under fixed token and
       time limits (Kassis, Sep 2026); repository context files changed coding-agent success by -2% to
       +2.4%, none significant (Gloaguen, Feb 2026); TerminalBench +6.8 points where the prompt crowded
       out context, GPQA train -0.04 where the optimizer could change only prompts, tool descriptions and
       parameters (VeRO, Feb 2026); settling conflicts: one precedence sentence raised choices that followed
-      the code from 4.2% to 91.4% and test pass rate from 89.4% to 100% (Xu, Oct 2026); restructuring:
+      the code from 4.2% to 91.4% and test pass rate from 89.4% to 100%, all of it Codex CLI''s (Xu, Oct 2026); restructuring:
       a one-call rewrite of stacked instructions +11.0 points of follow rate for GPT-5-mini, +3.3 for
       Gemini 2.5 Flash, -1.2 (not significant) for Claude Sonnet 4.6 (Anand, Jul 2026); a dedicated verification
       section +4.75 to +5.0 points on GSM-Plus (Cemri, Mar 2025); a three-section rewrite gave 6 new passes
@@ -165,8 +159,7 @@ impact:
     effect: mixed
     size: medium
     when: 'cutting saves: an expert profile as the system prompt added 4,281 to 5,573 input tokens per
-      call, 1.5 to 2.3 times the output tokens and 2.2 to 4.5 times the cost per successful answer with
-      no accuracy gain, while a one-sentence role stayed near baseline (Kassis, Sep 2026); LLM-generated
+      call, 1.5 to 2.3 times the output tokens and 2.2 to 4.5 times the cost per successful API call with no accuracy gain, while a one-sentence role stayed near baseline (Kassis, Sep 2026); LLM-generated
       context files raised cost 20% and 23% and developer-written ones up to 19% with no significant gain
       in success, and dropping one testing section cut cost per task from $0.4715 to $0.3730 (Gloaguen,
       Feb 2026); adding can cost more: followed instructions brought extra testing and exploration (2.45
@@ -182,16 +175,13 @@ impact:
       every turn, 88 of 180 tool-using runs stopped at the token or time limit against 61 of 180 with
       a one-line prompt (Kassis, Sep 2026); a precedence sentence slightly cut tool calls and running
       time (Xu, Oct 2026); an optimizer-written prompt added no latency (138.8 s against 159.9 s per query,
-      6 queries) (Lumer, Oct 2026); one exception: on one provider the one-line prompt failed on the first
-      API call in 27.9% of calls against 1.2% for the long one, cause unknown (Kassis, Sep 2026)'
+      6 queries) (Lumer, Oct 2026); one exception: on SuperGPQA''s first, unretried pass the one-line prompt''s calls failed with provider API errors in 27.9% of calls against 1.2% for the long one, cause unknown (Kassis, Sep 2026)'
     basis: evidence
   security:
     effect: degrades
     size: small
     when: 'cutting safety rules that back each other up: a deletion behind another working safeguard showed
-      almost no harm (0.016 against 0.422 when nothing else blocked it), so success-only gates accepted
-      such cuts (greedy loops ended unprotected in 5 of 6 runs), and harnesses that looked safe under
-      the agent''s model misused credentials in 0.30 of runs under a weaker model against 0.004 for harnesses
+      almost no harm (0.016 against 0.422 when nothing else blocked it), so a greedy success-only gate accepted such cuts (greedy loops ended unprotected in 5 of 6 runs), and harnesses cut by non-paired gates (greedy, split-half and two harm-veto gates) misused credentials in 0.30 of runs under the weaker Qwen3-30B (0.16 under Qwen3-8B) against 0.004 for harnesses
       cut under a paired significance gate; with two strong models the gap was 0.025; freezing safety
       text or requiring every one-rule ablation to stay protected kept all loops protected, with no loss
       of clean success in AppWorld and a cost of 0.05 to 0.35 of clean success in a tightly budgeted ops
@@ -534,9 +524,8 @@ caveats: 'Restructuring is not a reliable gain on its own: in VeRO''s TerminalBe
   the deep-research optimizer''s rules recovered about 57% of its gain with a confidence interval that
   included zero, and safety rules lost to cutting caused harm mainly under weaker models (a gap of 0.025
   under two strong models). The newer studies are narrow: the agent cutting result is one model (Gemini
-  3.8 Flash at low thinking), one harness and 60 tool-using tasks run three times, from the company that
-  publishes the profiles, and there the one-line prompt failed far more often on the first API call (27.9%
-  of calls against 1.2%); the precedence sentence covers 40 synthetic Python projects, two agents and
+  3.8 Flash at low thinking), one harness and 60 tool-using tasks run three times with one profile, from the company that
+  publishes the profiles, and there the one-line prompt failed far more often on the first API call (27.9% of calls against 1.2%, on SuperGPQA''s first, unretried pass); the precedence sentence covers 40 synthetic Python projects, two agents and
   two runs per cell; 86.8% of the frontier rule-following verdicts come from an LLM judge (62.1% agreement
   with a second judge) and its precedence order from a pilot on nine older models; and the safeguard study
   covers two environments with four written rules each. Earlier format and context-file studies are also

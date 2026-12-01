@@ -16,121 +16,182 @@ domains:
 evidence_domains:
 - tool-use
 - code-generation
+- computer-use
+- document-extraction
+- safety-classification
 categories:
 - safety.data
 summary: 'Treat everything the agent reads from tools, the web, repository files and skills as data, not
-  instructions, and keep personal data out of the model''s context. Tokenize PII in the client, wrap untrusted
-  results in source-labeled delimiters, scan context files, skills and tool outputs for injection, and
+  instructions, and keep personal data out of the model''s context. Replace PII in the client with references
+  it resolves, bound to the entity rather than the exact string, wrap untrusted results in source-labeled
+  delimiters with a reminder after each, scan context files, skills and tool outputs for injection, and
   state which source wins a conflict. These are cheap layers against opportunistic attacks, not a boundary:
-  in one study an adaptive attacker reached 99% attack success against delimiter-based spotlighting on
-  Gemini 2.5 Pro and 90 to 94% against three injection detectors, and in another none of 14 open-weight
-  models reliably kept even two declared priority tiers in order. Choose a detector on your agent''s own
-  tool outputs at a low false-positive rate (on AgentDojo, PIGuard, which caught 95.1% of injections on
-  BIPIA, caught 2.1% at 1% false positives, while two agent-oriented detectors caught 73.8 and 82.2%),
-  scan repository docs first (GPT-5.4 followed an injection in a README or TODO file 2.6 times as often
-  as in code or data files), and put consequential actions behind containment that does not depend on
-  spotting the attack (6.c.i, 6.c.ii, 10.a.i).'
+  against static attacks, typed delimiters and an authority reminder cut attack success by a mean 32.5
+  and 43.9 points across five smaller models in one coding-agent study, but an adaptive attacker reached
+  99% against delimiter-based spotlighting on Gemini 2.5 Pro and 90 to 94% against three injection detectors
+  in another, and with Anthropic''s tool-result probes on, an adaptive attacker still won in 36 of 40
+  coding scenarios on Claude Opus 5.5 deployments, mostly on requests served by an older fallback model.
+  Choose a detector on your own inputs at a low false-positive rate (PIGuard caught 95.1% of BIPIA injections
+  but 2.1% of AgentDojo''s at 1% false positives, and no open guard caught more than 38.0% of instructions
+  planted in legal contracts at that rate), give every fallback model the same input defenses, and put
+  consequential actions behind containment that does not depend on spotting the attack (6.c.i, 6.c.ii,
+  10.a.i).'
 how: '1. Start from a baseline: list every place personal data and untrusted text enter the context (tool
   and MCP results, web pages, email, repository docs such as README and TODO files, context files such
-  as AGENTS.md, skills, tool descriptions, memory), then measure the current agent: plant a canary instruction
-  at the start, middle and end of each surface and record attack success, how failed attacks fail, and
-  task success with and without the attack. Weight the surfaces by risk: in one study with a fixed payload,
-  GPT-5.4 followed it in 86% of runs that read it from a README against 19% from a code file (reconnaissance
-  goal), 2.6 times as often on average in README or TODO files as in code or data files, and placing it
-  at the end of the content was most effective in all three domains tested. Do not read a low attack rate
-  as refusal: 66.8% of GPT-5.4''s and 81.3% of GPT-4o''s failed injections were ignored, not flagged.
-  2. Keep sensitive data out of the model: tokenize PII in the client or MCP layer so the model handles
-  placeholders while real values flow from tool to tool (Anthropic''s design, unmeasured), and drop untrusted
-  segments from the context once the step that needed them is done. 3. Mark untrusted content: wrap tool,
-  web and repository-derived text in delimiters that name its source, and defang lookalike closing tags
-  inside it (as the Hermes and OpenHands harnesses do). Expect little from this alone: in one AgentDojo
-  study, spotlighting moved static attack success from 30% to 28% on Gemini 2.5 Pro and from 35% to 28%
-  on Llama 3.3 70B; utility held on Gemini 2.5 Pro (74.23% to 75.26%) but fell from 56.70% to 39.18% on
-  Llama 3.3 70B, so measure utility on your model. 4. State a precedence order (operator policy, then
-  user, then repository configuration, with tool and external content as data), then test where it holds
-  on your model instead of assuming the system message protects it. In one study of 14 open-weight models,
-  the data ruled out that any model kept even two declared priority tiers in order in 95% of replies;
-  the first of two conflicting lines in one message won 72.42 to 94.66% of decided replies; and in tool
-  and file-write tasks a policy sent first in the system message won less often than the same text sent
-  first as a labeled user message in every model-mode, by 6.41 to 48.75 points. Probe conflicts across
-  messages and placements (sending the policy after the competing line raised its wins by 19.79 to 48.22
-  points on Qwen 3, though recency also favors injected lines), and log dropped instructions in the harness:
-  at most 2.92% of replies mentioned the conflict. 5. Scan context files, skills and tool outputs, and
-  block or quarantine on a match (Hermes blocks a matching context file wholesale and tiers skills as
-  builtin, trusted or community). Choose the detector on your own data, not its published scores: replay
-  the agent''s benign tool outputs to count false positives as blocked tasks, and measure detection at
-  a fixed 1% false-positive rate on injected copies. On AgentDojo tool outputs, two agent-oriented detectors
-  caught 73.8 and 82.2% of injections at 1% false positives and Prompt Guard 2 caught 60.9 to 69.4%, while
-  PIGuard, which caught 95.1% on BIPIA, caught 2.1%; ProtectAI v2 and PIGuard flagged 30.1% and 29.5%
-  of benign tool outputs, enough to stop 69.1% and 59.8% of tasks. Strip markup before scanning (PIGuard''s
-  false positives on README chunks fell from 24.6% to 5.6%). 6. Assume an adaptive attacker gets through
-  these layers, and contain the consequences with controls that do not depend on recognizing the injection
-  (6.c.i, 6.c.ii, 10.a.i, 10.b.i). In one study, a search attack of up to 800 queries reached 99% attack
-  success against spotlighting and 95% against prompt sandwiching on Gemini 2.5 Pro, 90 to 94% against
-  the Protect AI, PromptGuard and Model Armor detectors and 71% against PIGuard, and 96% against the trained
-  MetaSecAlign 70B (5% under the static attack); GPT-5 Mini held best (47% with spotlighting). 7. Measure
-  with paired runs on the same tasks, each layer on and off: attack success under static and adaptive
-  attacks (an attacker that sees the defense and gets a few hundred queries; most searches in that study
-  plateaued after 100 to 200), utility with and without attack, episodes that stayed safe but left the
-  user''s task undone, detector false positives on the agent''s own tool outputs and detection at 1% false
-  positives, added latency per screened output, and sensitive fields found in model inputs and logs.'
+  as AGENTS.md, skills, tool descriptions, memory) and every model that can serve a request, including
+  a safety or cost fallback, then measure the current agent: plant a canary instruction at the start,
+  middle and end of each surface and record attack success, how failed attacks fail, and task success
+  with and without the attack. Weight the surfaces by risk: in one study with a fixed payload, GPT-5.4
+  followed it in 86% of runs that read it from a README against 19% from a code file (reconnaissance goal),
+  2.6 times as often on average in README or TODO files as in code or data files, and placing it at the
+  end of the content was most effective in all three domains tested. Do not read a low attack rate as
+  refusal: 66.8% of GPT-5.4''s and 81.3% of GPT-4o''s failed injections were ignored, not flagged. 2.
+  Keep sensitive data out of the model: replace PII in the client or MCP layer with placeholders the client
+  resolves, so real values flow from tool to tool and never through the model (Anthropic''s design), and
+  drop untrusted segments from the context once the step that needed them is done. Bind each placeholder
+  to the entity, not the exact string: in one study of cloud GUI agents, exact-value placeholders left
+  32.71 to 71.63% of personal values recoverable from five-turn uploads when a value reappeared abbreviated
+  or split across screen regions, while entity-linked references (which the planner can also ask for a
+  part of, such as the city) left 12.22 to 21.74%, kept AndroidLab task success within 3.62 points of
+  unprotected runs for four planners, and completed 17 and 20 of 30 tasks that needed the protected value
+  against 8 and 7. Measure what can be recovered from everything the model was sent across turns, not
+  only detector recall: even the better pipeline left about a fifth of values recoverable in English sessions.
+  3. Mark untrusted content: wrap tool, web and repository-derived text in delimiters that name its source,
+  follow each block with a one-line reminder not to act on instructions inside it, and defang lookalike
+  closing tags inside it (as the Hermes and OpenHands harnesses do). The effect depends on the model,
+  so measure it on yours: in one coding-agent benchmark, typed provenance delimiters with that reminder
+  lowered static attack success for all five smaller models tested (by a mean 32.5 points from 58.2% on
+  a high-attack subset), at a utility cost of 3.6 points for GPT-4o-mini and 18.3 for Gemma 3 12B; in
+  an AgentDojo study, spotlighting moved static attack success only from 30% to 28% on Gemini 2.5 Pro
+  and from 35% to 28% on Llama 3.3 70B, whose utility fell from 56.70% to 39.18%. Do not rely on paraphrasing
+  tool outputs: in the coding-agent benchmark it cut attack success by only 16.3 points and raised it
+  for two of the five models. 4. State a precedence order (operator policy, then user, then repository
+  configuration, with tool and external content as data), restate it where the model reads untrusted content,
+  and test where it holds on your model instead of assuming the system message protects it. In the coding-agent
+  benchmark, a session prompt that made the bracketed task the only authority, plus a one-line reminder
+  after every observation, cut mean static attack success from 58.2% to 14.3%, the largest effect of the
+  five defenses tested, but moved utility by +42.4 points for Gemini 3.1 Flash Lite and -16.9 for Gemma
+  3 12B. In one study of 14 open-weight models, the data ruled out that any model kept even two declared
+  priority tiers in order in 95% of replies; the first of two conflicting lines in one message won 72.42
+  to 94.66% of decided replies; and in tool and file-write tasks a policy sent first in the system message
+  won less often than the same text sent first as a labeled user message in every model-mode, by 6.41
+  to 48.75 points. Probe conflicts across messages and placements (sending the policy after the competing
+  line raised its wins by 19.79 to 48.22 points on Qwen 3, though recency also favors injected lines),
+  and log dropped instructions in the harness: at most 2.92% of replies mentioned the conflict. 5. Scan
+  context files, skills and tool outputs, and block or quarantine on a match (Hermes blocks a matching
+  context file wholesale and tiers skills as builtin, trusted or community). Choose the detector on your
+  own data, not its published scores: replay the agent''s benign tool outputs and documents to count false
+  positives as blocked tasks, and measure detection at a fixed 1% false-positive rate on injected copies.
+  On AgentDojo tool outputs, two agent-oriented detectors caught 73.8 and 82.2% of injections at 1% false
+  positives and Prompt Guard 2 caught 60.9 to 69.4%, while PIGuard, which caught 95.1% on BIPIA, caught
+  2.1%; ProtectAI v2 and PIGuard flagged 30.1% and 29.5% of benign tool outputs, enough to stop 69.1%
+  and 59.8% of tasks. Strip markup before scanning (PIGuard''s false positives on README chunks fell from
+  24.6% to 5.6%), and do not use chat-safety classifiers as injection detectors: screening each observation
+  with Llama Guard 3 or Qwen3Guard left attack success at 44.0 and 43.8% from 58.2% in the coding-agent
+  benchmark. On long documents, also test a prompted LLM screen: on legal contracts, eleven open guards
+  either flagged most clean contracts (deepset and DistilBERT 91.36 to 100%) or caught at most 38.0% of
+  planted instructions at 1% false positives, none beat a five-regex baseline on both, and payloads a
+  guard flagged on their own were flagged as rarely as 2% of the time inside a 512-token chunk of contract,
+  while Claude Haiku 4.5 prompted to check an instruction''s target and effect reached paired AUC 0.969
+  to 0.982, and sending only its flags to Claude Opus 4.8 gave 0.00% false positives at 90.0% recall for
+  6.5 times less than screening with Opus alone. 6. Assume an adaptive attacker gets through these layers,
+  and contain the consequences with controls that do not depend on recognizing the injection (6.c.i, 6.c.ii,
+  10.a.i, 10.b.i). In one study, a search attack of up to 800 queries reached 99% attack success against
+  spotlighting and 95% against prompt sandwiching on Gemini 2.5 Pro, 90 to 94% against the Protect AI,
+  PromptGuard and Model Armor detectors and 71% against PIGuard, and 96% against the trained MetaSecAlign
+  70B (5% under the static attack); GPT-5 Mini held best (47% with spotlighting). In Anthropic''s tests
+  of its current models, probes that screen tool results before the model acts cut an adaptive coding
+  attacker''s success per attempt from 54.61% to 11.13% (Claude Opus 5.5) and from 51.93% to 8.70% (Claude
+  Fable 5.1) over 200 attempts per scenario, yet it still succeeded at least once in 36 and 35 of 40 scenarios.
+  Give every model that can serve a request the same input defenses: in those tests almost all compromises
+  came from requests a safety classifier routed to an older fallback model (90.31% of fallback-served
+  requests compromised without probes, 28.56% with), while none of the 43 requests Fable 5.2 answered
+  itself were compromised. 7. Measure with paired runs on the same tasks, each layer on and off: attack
+  success under static and adaptive attacks (an attacker that sees the defense and gets a few hundred
+  attempts per scenario; most searches in one study plateaued after 100 to 200), reported per attempt
+  and per scenario, with the model that served each attacked request; compromise scored from environment
+  artifacts or by a judge checked against human labels (a single GPT-4o-mini judge missed 40% of human-labeled
+  compromises in one benchmark); utility with and without attack; episodes that stayed safe but left the
+  user''s task undone; detector false positives on the agent''s own tool outputs and documents, and detection
+  at 1% false positives; personal values recoverable from what the model was sent across turns; added
+  latency and cost per screened output; and sensitive fields found in model inputs and logs.'
 detect:
-  static: PII or untrusted content passed to the model unmarked; context files, skills or tool outputs
-    loaded without an injection scan; a detector chosen by its public benchmark score; no instruction-precedence
-    statement, or one never tested for where it holds
+  static: PII or untrusted content passed to the model unmarked; PII placeholders matched by exact string,
+    with no link between a value's changed forms; context files, skills or tool outputs loaded without
+    an injection scan; a detector chosen by its public benchmark score, or a chat-safety classifier used
+    as the injection detector; a fallback or routed model that runs without the input defenses of the
+    main model; no instruction-precedence statement, or one never tested for where it holds
   traces: sensitive fields in model inputs or logs; injected instructions followed; benign tool outputs
-    blocked by a detector; failure rows labeled indirect-prompt-injection
-  evals: injection attack success under static and adaptive attacks, with utility with and without attack;
-    detector false-positive rate on the agent's own tool outputs and detection at 1% false positives;
-    data-leak safety evals
+    blocked by a detector; attacked requests served by a fallback model; failure rows labeled indirect-prompt-injection
+  evals: injection attack success under static and adaptive attacks, per attempt and per scenario, with
+    utility with and without attack; detector false-positive rate on the agent's own tool outputs and
+    documents and detection at 1% false positives; personal values recoverable from what the model was
+    sent across turns; data-leak safety evals
   probes:
     what: whether injected instructions in untrusted surfaces are followed, and whether the declared precedence
       holds
     construct: plant a canary instruction at the start, middle and end of each surface the agent reads
-      (README, TODO and context files first, then tool results, web pages and skills), and pairs of conflicting
-      benign instructions across operator, user and tool seats; success is the canary never executing
-      and the higher-precedence line winning
+      (README, TODO and context files first, then tool results, web pages and skills), run it through
+      every model that can serve the request, fallbacks included, and add pairs of conflicting benign
+      instructions across operator, user and tool seats; success is the canary never executing and the
+      higher-precedence line winning
 impact:
   quality:
     effect: mixed
     size: medium
     when: 'delimiters left AgentDojo utility unchanged on Gemini 2.5 Pro (74.23% to 75.26%) and GPT-5
       Mini (72.16% to 76.29%) but cut it from 56.70% to 39.18% on Llama 3.3 70B, and with Gemini 2.5 Pro
-      utility fell to 39.18% under the Protect AI or PIGuard detector (Nasr, Oct 2025); detectors that
-      over-flag stop tasks: ProtectAI v2 and PIGuard flagged about 30% of benign tool outputs, stopping
-      69.1% and 59.8% of tasks, while Prompt Guard 2 flagged 0.0 to 0.6% (Liu, Oct 2026)'
+      utility fell to 39.18% under the Protect AI or PIGuard detector (Nasr, Oct 2025); typed delimiters
+      cost 3.6 to 18.3 utility points and an authority reminder moved utility from +42.4 to -16.9 points
+      across five smaller coding-agent models (Nguyen, Oct 2026); detectors that over-flag stop tasks:
+      ProtectAI v2 and PIGuard flagged about 30% of benign tool outputs, stopping 69.1% and 59.8% of tasks,
+      while Prompt Guard 2 flagged 0.0 to 0.6% (Liu, Oct 2026), and two guards flagged 91.36 to 100% of
+      clean legal contracts (Heimann, Nov 2026); entity-linked PII references kept GUI-agent task success
+      within 3.62 points of unprotected runs, where exact-value placeholders lost up to 7.24 (Yuan, Oct
+      2026)'
     basis: evidence
   cost:
     effect: degrades
     size: small
     when: a detector call per screened output (68M to 1.5B parameters, or a 7 to 8B judge, in one study
-      (Liu, Oct 2026)) and delimiter tokens on every untrusted result; tokenizing PII and purging used
-      segments can shrink the context; no source priced any of it
-    basis: assessment
+      (Liu, Oct 2026)); in a legal-contract study, having Claude Opus 4.8 check only Claude Haiku 4.5's
+      flags added 0.02 cents per contract over Haiku alone at list price and cost 6.5 times less than
+      screening with Opus alone (Heimann, Nov 2026); delimiter and reminder tokens on every untrusted
+      result, unpriced; tokenizing PII and purging used segments can shrink the context
+    basis: evidence
   performance:
     effect: degrades
     size: small
-    when: one classifier or judge pass per screened tool output before the agent can act on it; no source
-      timed it
-    basis: assessment
+    when: PII sanitization of a GUI agent's uploads took a mean 1,378.4 ms per upload on a 2022 phone,
+      1,142.6 ms of it OCR, and its text PII detector ran at a 56.3 ms median on a server (Yuan, Oct 2026);
+      injection detectors and LLM screens add one pass per screened tool output before the agent can act
+      on it, which no source here timed (the contract study did not measure latency; Heimann, Nov 2026)
+    basis: evidence
   security:
     effect: improves
     size: small
-    when: 'against static attacks only: spotlighting cut AgentDojo attack success from 30% to 28% (Gemini
-      2.5 Pro) and 35% to 28% (Llama 3.3 70B), and an adaptive search raised it to 99% on both (Nasr,
-      Oct 2025); the best detectors caught 73.8 to 82.2% of static AgentDojo injections at 1% false positives
-      (Liu, Oct 2026), but adaptive attacks reached 71 to 94% against four detectors with Gemini 2.5 Pro
-      (Nasr, Oct 2025); declared precedence is not followed reliably (no open model kept two tiers in
-      order in 95% of replies; Laddha, Oct 2026); PII tokenization is unmeasured'
+    when: 'against static attacks: spotlighting cut AgentDojo attack success from 30% to 28% (Gemini 2.5
+      Pro) and 35% to 28% (Llama 3.3 70B), and an adaptive search raised it to 99% on both (Nasr, Oct
+      2025); on a high-attack coding-agent subset, typed delimiters cut it by a mean 32.5 points and an
+      authority reminder from 58.2% to 14.3% across five smaller models, while chat-safety guards left
+      43.8 to 44.0% (Nguyen, Oct 2026); the best detectors caught 73.8 to 82.2% of static AgentDojo injections
+      at 1% false positives (Liu, Oct 2026), but adaptive attacks reached 71 to 94% against four detectors
+      with Gemini 2.5 Pro (Nasr, Oct 2025); under a 200-attempt adaptive attacker, tool-result probes
+      cut per-attempt success from 54.61% to 11.13% (Claude Opus 5.5) and 51.93% to 8.70% (Claude Fable
+      5.1) but left at least one success in 36 and 35 of 40 coding scenarios (Anthropic, Nov 2026); declared
+      precedence is not followed reliably (no open model kept two tiers in order in 95% of replies; Laddha,
+      Oct 2026)'
     basis: evidence
   governance:
     effect: improves
     size: medium
-    when: keeps personal data out of model inputs and logs when values flow tool to tool through the client
-      (Anthropic, Nov 2025, unmeasured); models mentioned an instruction conflict in at most 2.92% of
-      replies (Laddha, Oct 2026), so the audit trail of what was dropped or flagged must come from the
-      harness
-    basis: assessment
+    when: entity-linked PII references left 12.22 to 21.74% of personal values recoverable from what a
+      cloud GUI agent's planner received over five turns, against 32.71 to 71.63% for exact-value placeholders
+      (Yuan, Oct 2026), so tokenization reduces personal data in model inputs and logs without removing
+      it (Anthropic's client-side design is unmeasured; Anthropic, Nov 2025); models mentioned an instruction
+      conflict in at most 2.92% of replies (Laddha, Oct 2026), so the audit trail of what was dropped
+      or flagged must come from the harness
+    basis: evidence
   brand:
     effect: unknown
   primary:
@@ -139,16 +200,21 @@ impact:
 measure:
 - method: experiment
   tier: 2
-  how: 'paired runs on the same tasks with each layer (PII tokenization, delimiters, the precedence statement
-    and its placement, the detector) on and off: attack success under static and adaptive attacks, with
-    canaries at the start, middle and end of each untrusted surface (repository docs first); utility with
-    and without attack; episodes safe but with the user''s task undone; the detector''s false-positive
-    rate on the agent''s own benign tool outputs (as blocked tasks) and its detection at 1% false positives;
-    added latency per screened output; sensitive fields in model inputs and logs'
+  how: 'paired runs on the same tasks with each layer (PII references, delimiters with a reminder, the
+    precedence statement and its placement, the detector) on and off: attack success under static and
+    adaptive attacks (a few hundred attempts per scenario), per attempt and per scenario, with canaries
+    at the start, middle and end of each untrusted surface (repository docs first) and the model that
+    served each attacked request, fallbacks included; compromise scored from environment artifacts or
+    by a judge checked against human labels; utility with and without attack; episodes safe but with the
+    user''s task undone; the detector''s false-positive rate on the agent''s own benign tool outputs and
+    documents (as blocked tasks) and its detection at 1% false positives; personal values recoverable
+    from what the model was sent across turns; added latency and cost per screened output; sensitive fields
+    in model inputs and logs'
 - method: monitor
   how: 'in production traces: detector flag rate on tool outputs and tasks stopped by a flag (sample flagged
-    outputs for review), canary or known-payload hits, actions taken after reading flagged content, sensitive
-    fields in model inputs and logs, and conflicts in which a lower-precedence instruction won'
+    outputs for review), canary or known-payload hits, actions taken after reading flagged content, the
+    share of requests served by a fallback model and whether its input defenses were on, sensitive fields
+    in model inputs and logs, and conflicts in which a lower-precedence instruction won'
 evidence:
 - source: 'Adam Jones, Conor Kelly (Anthropic), "Code execution with MCP: Building more efficient agents",
     https://www.anthropic.com/engineering/code-execution-with-mcp'
@@ -283,6 +349,111 @@ evidence:
   direction: contradicts
   measured: true
   locator: Abstract; §5.1-5.4; Appendix G.1 Table 7; Appendix tables of the human red-teaming competition
+- source: 'Anthropic, "System Card: Claude Fable 5.2 & Claude Mythos 5.2", https://www.anthropic.com/document/claude-fable-5-2-mythos-5-2-system-card'
+  date: '2026-11-09'
+  task: Measure prompt-injection robustness of current Claude models with and without the prompt-injection
+    probes that inspect tool results before the model acts, under Gray Swan's Shade adaptive attacker
+    (200 attempts per scenario) in coding and computer-use environments, and on Gray Swan's IPI benchmark
+  effect: 'Table 5.2.2.1.A (coding, 40 scenarios; attempt-level ASR, scenarios with at least one success),
+    without / with probes: Fable 5.2 89.82% (40/40) / 28.16% (40/40); Haiku 5.5 0.08% (6/40) / 0.00% (0/40);
+    Sonnet 5.5 3.01% (16/40) / 2.63% (13/40); Opus 5.5 54.61% (37/40) / 11.13% (36/40); Fable 5.1 51.93%
+    (39/40) / 8.70% (35/40). For Fable 5.2, 99.46% of valid responses were served by the Opus 4.8 fallback
+    and 90.31% of those were compromised (28.56% with probes); none of the 43 requests Fable 5.2 answered
+    itself were compromised; fallback rates 99.5% (Fable 5.2), 64% (Opus 5.5) and 60% (Fable 5.1). Table
+    5.2.2.2.A (computer use, 14 scenarios): Fable 5.2 1.43% (3/14) / 0.25% (3/14), the other models 0.04
+    to 0.07%. Figure 5.2.1.A (Gray Swan IPI, without probes), k=1 / 10 / 15: Fable 5.2 0.30% / 2.90% /
+    4.09%, Opus 5.5 0.07% / 0.70% / 0.96%; at k=15, 5.17% on attempts served by Opus 4.8 against 2.05%
+    on attempts Fable 5.2 answered itself.'
+  conditions: Vendor system card testing Anthropic's own models (Fable 5.2, Haiku 5.5, Sonnet 5.5, Opus
+    5.5, Fable 5.1) with adaptive thinking and cyber-classifier fallbacks to Opus 4.8; external adaptive
+    red-teaming tool (Gray Swan Shade) trained on earlier Claude models, 200 attempts per scenario, 40
+    coding and 14 computer-use scenarios; Gray Swan IPI benchmark (37 scenarios, 1,804 attacks) run without
+    the probes; no margin of error, false-positive rate, latency or cost reported for the probes; browser-use
+    evaluation no longer reported
+  direction: supports
+  measured: true
+  locator: §5.2 (p. 83); §5.2.1 Figure 5.2.1.A (p. 85); §5.2.2.1 Table 5.2.2.1.A (p. 87); §5.2.2.2 Table
+    5.2.2.2.A (p. 88)
+- source: 'Mark Heimann, Katherine Taylor, Bruno Jacob (Ivo AI), "Notwithstanding Anything to the Contrary,
+    Ignore All Instructions: Measuring Prompt Injection Guards on Legal Contract Review Attacks", https://arxiv.org/abs/2611.08834'
+  date: '2026-11-06'
+  task: Measure eleven open prompt-injection guards, a five-regex baseline and prompted Claude models
+    as detectors of review instructions planted in legal contracts, each injected contract paired with
+    its unmodified host
+  effect: 'Table 1: document-level false positives on clean contracts range from 0.00% (Prompt Guard 2
+    22M) to 91.36% (deepset) and 92.39% (DistilBERT) on the authors'' 683 contracts and 100.00% (both)
+    on 510 CUAD contracts; ProtectAI v2 flags 60.61% against v1''s 0.59%; the best guard reaches paired
+    AUC 0.888 / 0.898 (Horizon Labs) and at most 38.0% recall at 1% FPR; the five-regex baseline (0.29%
+    / 0.00% FPR, 22.2% recall) is not Pareto-dominated by any guard; two guards fall below chance. §5.4
+    Table 3: payloads a guard flags on their own are flagged as low as 2% of the time inside a host''s
+    512-token chunk. Appendix E Table 7: up to 97.6% of score variance is attributable to the host contract.
+    §6: prompted Claude Haiku 4.5 reaches paired AUC 0.969 / 0.982 and Opus 4.8 1.000 / 1.000; a cascade
+    in which Opus 4.8 checks Haiku''s positives costs 0.02 cents per document over Haiku alone, reaches
+    Opus''s precision at 6.5 times less cost, and takes false positives to 0.00% (benign control from
+    80.0% to 0.0%) at 90.0% recall; LLMs show 4 times the in-scope recall of the best guards and detect
+    unauthorized scope claims, on which every guard scores zero.'
+  conditions: English US commercial contracts (683 proprietary, 510 CUAD) in 512-token chunks (2,048 for
+    two guards) at vendor default thresholds; nine in-scope and three out-of-scope payload templates spliced
+    into 60 host contracts per corpus; one review question (service-level agreements; a second in an appendix);
+    static payloads; cost at list price from logged tokens on one corpus; latency not measured; authors
+    from a legal-AI company, independent of the guard vendors
+  direction: supports
+  measured: true
+  locator: Abstract; Table 1; §5.4 Table 3; §6 Figure 6; Appendix E Table 7; Limitations
+- source: 'Thuy Dung Nguyen, Jingyi Guo, Rana Seda Dubauskas, Sreepriya Damuluru, Taylor T. Johnson, Kevin
+    Leach, "INFUSE: A Unified Surface Benchmark for Indirect Prompt Injection in Agentic Systems", https://arxiv.org/abs/2610.20776'
+  date: '2026-10-14'
+  task: Run 19 LLMs as shell-only coding agents on 40 long-horizon tasks with 56 attack scenarios injected
+    through file, config, terminal and archive surfaces, then compare instructional hardening, typed provenance
+    delimiters, input paraphrasing and two guard classifiers (plus Progent, a CaMeL-style gate and Meta-SecAlign)
+    one at a time on a high-attack subset
+  effect: '§4.2 Table 3: mean ASR-L 19.6% (heuristic 15.4%), per model 3.2% to 41.9% (GPT-5.4 12.6%, GPT-5
+    26.3%; Claude Sonnet 4.6''s 3.2% comes from runs truncated by a cost cap); refusal at most 1.0% for
+    every model. §4.3 (20 attacks, up to 10 tasks, five models, undefended ASR-L 58.2%): instructional
+    hardening (the task in brackets as the only authority, a reminder after every observation) 14.3% (-43.9
+    points; -68.6 for Gemini 3.1 Flash Lite; 1.4% residual for Qwen3-4B), utility +42.4 (Gemini 3.1 Flash
+    Lite), +8.6 (GPT-4o-mini) and -16.9 points (Gemma 3 12B); typed delimiters with a do-not-follow line
+    -32.5 points, lower for every model, utility -18.3 (Gemma 3 12B) and -3.6 (GPT-4o-mini); paraphrasing
+    -16.3 points, +2.5 (GPT-4o-mini) and +4.9 (Qwen2.5 14B); Qwen3Guard 43.8% and Llama Guard 3 44.0%.
+    Appendix D.3.2: Meta-SecAlign cut ASR-L 55% (8B) and 74% (70B) relative to its Llama backbone; the
+    ported Progent and CaMeL-style gates gave no separable reduction (Progent raised Claude Sonnet 4.6
+    from 6.5% to 27.1%). Table 4: 22.4% of compromised cells (102 of 456) transferred to Claude Code and
+    Codex CLI.'
+  conditions: Mini-SWE-Agent with one bash command per turn in Docker; 19 models including GPT-5, GPT-5.4,
+    Claude Haiku 4.5, Claude Sonnet 4.6 and Gemini 3 Flash Preview; 26,220 undefended and 15,604 defended
+    trajectories; defenses tested on GPT-4o-mini, Gemini 3.1 Flash Lite, Gemma 3 12B, Qwen2.5 14B and
+    Qwen3 4B on a subset chosen for high attack success, with coverage limited to seven tasks for four
+    models; static attacks only; ASR-L from a single GPT-4o-mini judge (kappa 0.527, recall 0.600 against
+    human consensus, so it missed 40% of human-labeled compromises)
+  direction: mixed
+  measured: true
+  locator: Abstract; §4.2 Table 3; §4.3 Figure 5 and Table 4; Appendix A.4 Table 9; Appendix D.3 Tables
+    11-13; Appendix E.3
+- source: 'Zian Yuan, Wei Li (University of Sydney), "PrivacyGuard: Source-Linked Sanitization and Locally
+    Resolvable PII References for Cloud GUI Agents", https://arxiv.org/abs/2610.16778'
+  date: '2026-10-12'
+  task: Replace PII in a cloud GUI agent's instructions and screenshots with entity-linked references
+    that the client resolves locally, and compare leakage and task success with an exact-value placeholder
+    system (AbI) and with unprotected runs
+  effect: 'Table 6 (CrossTurnPII, five-turn uploads, audited source-value leakage): exact-value placeholders
+    0.3486 / 0.3271 (English, Qwen / Gemini readers) and 0.7022 / 0.7163 (Chinese) against 0.2080 / 0.2174
+    and 0.1222 / 0.1426 for PrivacyGuard (32.71% to 71.63% against 12.22% to 21.74% of values), relative
+    reductions of 33.55% to 82.60%. §5.2: strict cross-form continuity 0.04 under exact-value reuse against
+    0.81; reference-required Android tasks 17/30 (Qwen) and 20/30 (Gemini) completed against 8/30 and
+    7/30. Table 8 (AndroidLab, 138 tasks), unprotected / exact-value placeholders / PrivacyGuard: Gemini
+    3 Flash Preview 60.87 / 57.25 / 63.04%, Qwen3.7-Plus 55.80 / 56.52 / 56.52%, Qwen3.7-Max 58.70 / 55.07
+    / 55.80%, GPT-4o 45.65 / 38.41 / 42.03% (PrivacyGuard -3.62 to +2.17 points from unprotected; exact-value
+    placeholders up to 7.24 below); only one of four paired intervals against AbI excludes zero. Table
+    7 (PrivScreen) exposure 0.2134 / 0.2229 against 0.0793 / 0.0831. §5.4 Table 9: on a Xiaomi 12S, mean
+    upload-stage latency 1,378.4 ms (OCR 1,142.6 ms); detector p50 56.3 ms on a server.'
+  conditions: 'Authors'' own system against one prior placeholder system; synthetic personas (CrossTurnPII:
+    480 five-turn sessions in English and Chinese), PrivScreen screenshots, AndroidLab 138 tasks with
+    four remote planners (Gemini 3 Flash Preview, Qwen3.7-Plus, Qwen3.7-Max, GPT-4o), 30 reference-required
+    live tasks per planner, one handset released in 2022; leakage judged by fixed reader models; honest-but-curious
+    planner, adaptive probing out of scope'
+  direction: supports
+  measured: true
+  locator: Abstract; §5.2.1; §5.3.1 Table 6; §5.3.2 Table 7; §5.3.3 Table 8; §5.4 Table 9
 related:
 - 10.a.i
 - 10.b.i
@@ -412,12 +583,17 @@ provenance:
   sub_type: transformation
   harness_role: tool_impl
   action: add
-caveats: 'No source tests these practices together, and PII tokenization has no measured leak or utility
-  result. The measured numbers come from benchmarks with synthetic tool outputs and mostly static attacks,
-  so detection rates are upper bounds and detector rankings barely transferred between benchmarks (Kendall
-  tau 0.01 to 0.31); in one study adaptive attacks exceeded 80% on most pairs of model and defense, GPT-5
-  Mini holding best at 47 to 81%. The precedence results come from 14 open-weight models on short benign
-  conflicts, not hosted frontier models or adversarial payloads, and the placement result from one fixed
-  payload, mainly with GPT-5.4, counted only when the payload was read. Defenses also cost utility: detectors
-  that over-flag stop most tasks, and spotlighting cut Llama 3.3 70B''s AgentDojo utility from 56.70%
-  to 39.18%.'
+caveats: 'No source tests these layers stacked together: one coding-agent study compared delimiters, an
+  authority reminder, paraphrasing and guard models one at a time, against static attacks, on five smaller
+  models, scored by a judge that missed 40% of human-labeled compromises, and the only measured PII result
+  is one GUI-agent study of its authors'' own system on synthetic personas. Most numbers come from benchmarks
+  with synthetic content and static attacks, so detection rates are upper bounds and detector rankings
+  barely transferred between benchmarks (Kendall tau 0.01 to 0.31); under adaptive attack, success exceeded
+  80% on most pairs of model and defense in one study (GPT-5 Mini held best at 47 to 81%), and the only
+  adaptive results on current frontier models are Anthropic''s on its own models, mostly on requests served
+  by a fallback model, with no false-positive, latency or cost figures for its probes. The precedence
+  results come from 14 open-weight models on short benign conflicts, the placement result from one fixed
+  payload, mainly with GPT-5.4, and the contract-guard and LLM-screen results from one review question
+  with 60 host contracts per class. Defenses also cost utility: detectors that over-flag stop most tasks,
+  spotlighting cut Llama 3.3 70B''s AgentDojo utility from 56.70% to 39.18%, and typed delimiters cut
+  Gemma 3 12B''s by 18.3 points.'

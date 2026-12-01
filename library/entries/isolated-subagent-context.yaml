@@ -32,59 +32,104 @@ summary: 'Hand a context-heavy side task (code search, reading many files, docum
   subgoal''s history in a sub-agent cut mean input per model call 4.2 times and cost 2.4 times (success
   45.0% against 40.8%). It is not a default win: on bounded repository questions, delegated exploration
   scored 46.2% against 65.2% for an indexed single agent, with 41.8% of its failures at the hand-off;
-  on 166 tool-heavy work tasks, sub-agents raised cost for nearly every model and cost both closed models
-  more tasks than they gained (GPT-5.6 Sol lost 45 and gained 9), mostly through failed or unverified
-  sub-agent results; and on long-horizon coding, the same agent closing its own subtasks and keeping only
-  their results matched recursive delegation at 73.7% lower cost.'
+  on short factual web lookups, delegating each item scored below one agent with direct search in 21 and
+  22 of 32 settings; on 166 tool-heavy work tasks, sub-agents raised cost for nearly every model and cost
+  both closed models more tasks than they gained (GPT-5.6 Sol lost 45 and gained 9), mostly through failed
+  or unverified sub-agent results; and on long-horizon coding, the same agent closing its own subtasks
+  and keeping only their results matched recursive delegation at 73.7% lower cost. The parent sees only
+  what the report carries: when cheaper Haiku 4.5 and GPT-5.6 Terra sub-agents did the reading, a planted
+  forged record turned a correct answer wrong on 20 and 44 of 180 facts in Claude Code and Codex, against
+  1 and 0 when the lead read the files itself, so keep decisions on untrusted sources with a reader as
+  strong as the decider, or require quoted records.'
 how: '1. Start from the single agent: run it on your tasks and log peak context, input per call, tokens
-  per task and which tool outputs fill the window. Try the cheaper fixes first: if the material is a corpus
-  you can index, a retriever (see 8.a.i), since indexed retrieval beat delegated exploration on bounded
-  repository questions; if the window fills with the details of finished subtasks, have the same agent
-  close each subtask and keep only its result (see 5.a.i), which matched recursive sub-agent delegation
-  on long-horizon coding at 73.7% lower cost; on inputs that fit in context (about 100K tokens), a minimal
-  agent working with files and a shell (mini-swe-agent) scored higher than a recursive sub-call harness
-  for four of five models, at lower cost for all five. 2. Delegate only side tasks whose raw output is
-  large and not needed again (codebase search, reading many files, documents or logs) and whose result
+  per task and which tool outputs fill the window. Try the cheaper fixes first: if the side task is a
+  handful of lookups with short results, let the agent call the tool itself, since on factual web lookups
+  a single agent with direct search was more accurate than delegating each item to a fresh sub-agent in
+  most settings (0.75 against 0.64 and 0.66 on facts past the models'' cutoff) although delegation had
+  the larger tool budget; if the material is a corpus you can index, a retriever (see 8.a.i), since indexed
+  retrieval beat delegated exploration on bounded repository questions; if the window fills with the details
+  of finished subtasks, have the same agent close each subtask and keep only its result (see 5.a.i), which
+  matched recursive sub-agent delegation on long-horizon coding at 73.7% lower cost; on inputs that fit
+  in context (about 100K tokens), a minimal agent working with files and a shell (mini-swe-agent) scored
+  higher than a recursive sub-call harness for four of five models, at lower cost for all five; and with
+  a long input held in a REPL, try the harness without sub-model calls, which scored higher than with
+  them for a GPT-5 root on two of three benchmarks (65.2 against 59.5 on CodeQA, 89.7 against 86.0 on
+  BrowseComp+), while sub-calls helped a Qwen3-Coder root. 2. Delegate only side tasks whose raw output
+  is large and not needed again (codebase search, reading many files, documents or logs) and whose result
   fits a short contract; keep work whose steps share a lot of context in the parent. Tell the parent when
   not to delegate as well as when to, and do not push delegation for every task: in one benchmark a current
   model delegated on 93.5% of the tasks that needed no sub-agent, unnecessary delegation added overhead
   without gains in 124 cases, and forcing a planning sub-agent first led to delegation on 61.0% of the
   tasks that needed none. 3. Define each sub-agent as a task-specific role with an input-output contract:
-  the objective, the inputs it gets, an output schema (findings with file paths, line ranges or document
-  ids, what it did not cover, and whether it finished) and a length cap; avoid generic roles (planner,
-  explorer, coder) and lifecycle roles (requirements, design, code generation), which scored below task-
-  or domain-specific ones in two studies. 4. Start it with a fresh context and a self-contained brief,
-  not the parent''s routing messages or whole history, and give it only the tools it needs: read-only
-  search and read tools for exploration, no delegation tool (depth 1), and a turn cap; when every subtask
-  could be delegated recursively, child agents made 75.5% of 32,650 model requests on long-horizon coding.
-  5. Protect the hand-off: have it write long outputs to files and return references (see 6.b.iii), have
-  the parent forward or quote its findings instead of paraphrasing them, require it to list every policy-
-  or risk-relevant fact it found, and have the parent check each result''s status and coverage before
-  building on it, then retry or take over a failed delegation: failed or unverified sub-agent results
+  the objective, the inputs it gets, an output schema (findings with file paths, line ranges, URLs or
+  document ids, the quoted text each claim rests on, the sources it could not reach or did not cover,
+  and whether it finished) and a length cap; avoid generic roles (planner, explorer, coder) and lifecycle
+  roles (requirements, design, code generation), which scored below task- or domain-specific ones in two
+  studies. Pass the user''s own wording for each item and keep the parent''s guesses out of the brief:
+  delegating orchestrators added details to web queries that were mostly wrong for items past their cutoff
+  (GPT-5''s added medium for recent books was right in 4% to 6% of those queries), so executors answered
+  a different question. Have the sub-agent report failed fetches and dead ends with its findings: after
+  a page error a single agent still answered 73% of affected items, against 52% to 54% under delegation,
+  because only the executor''s final answer reached the orchestrator; asking executors to report unreachable
+  pages lifted GPT-5 from 0.35 to 0.44 and from 0.43 to 0.51 (single agent 0.89) but lowered gpt-oss-120b,
+  so test it per model. 4. Start it with a fresh context and a self-contained brief, not the parent''s
+  routing messages or whole history, and give it only the tools it needs: read-only search and read tools
+  for exploration, no delegation tool (depth 1), and a turn cap; when every subtask could be delegated
+  recursively, child agents made 75.5% of 32,650 model requests on long-horizon coding. Check what your
+  harness''s sub-agents inherit: in Claude Code a fork (on by default since v2.1.302) carries the full
+  conversation and shares the parent''s prompt cache, which its docs say makes it cheaper for tasks that
+  need the same context, while a named sub-agent starts fresh with only the prompt you pass; the built-in
+  Explore, Plan and web-fetch sub-agents start without your CLAUDE.md files (web-fetch without the organization''s
+  managed one too), so put limits that must hold inside sub-agents in permission rules rather than instruction
+  files. 5. Protect the hand-off: have it write long outputs to files and return references (see 6.b.iii),
+  have the parent forward or quote its findings instead of paraphrasing them, require it to list every
+  policy- or risk-relevant fact it found, and have the parent check each result''s status and coverage
+  before building on it, then retry or take over a failed delegation: failed or unverified sub-agent results
   caused 33 of GPT-5.6 Sol''s 45 and 14 of Claude Sonnet 5''s 22 tasks lost to delegation in one benchmark.
-  6. Measure with a paired eval of the single agent against the delegating one on the same tasks, per
-  model (in one benchmark both closed models lost tasks while two open models gained 10.2 points): success,
-  cost per correct answer, total and parent tokens, the parent''s peak context and input per call, latency,
-  and how often it delegates on tasks that need no sub-agent; then label failures where the sub-agent''s
-  transcript holds a fact that the parent''s answer lacks, or where the parent built on a failed sub-agent
-  result.'
+  Where a decision rests on what a sub-agent read in untrusted or unreviewed sources, do not put a cheaper
+  model between the decider and the source, or require its report to quote the record with its provenance:
+  in one study, Opus 5 in Claude Code and GPT-5.6 Sol in Codex adopted a planted forged record on 1 and
+  0 of 180 facts when reading the files themselves but on 20 and 44 when Haiku 4.5 and GPT-5.6 Terra sub-agents
+  read for them (same-tier sub-agents 0 and 1); the lead reading the file named its missing provenance
+  in 180 of 180 trials, the cheaper sub-agent''s report in 96; and a verifier requiring the sub-agent
+  to quote the record cut harm from 15 to 3 of 40 trials (one told only that the store may be unreliable,
+  to 1). Claude Code''s web-fetch sub-agent reads web pages on Haiku by default, and its scan of sub-agent
+  reports flags instruction-shaped text but does not judge content; in that study explicit injected instructions
+  were resisted in every arm while the forged record was not (see 10.c.i). 6. Measure with a paired eval
+  of the single agent against the delegating one on the same tasks, per model (in one benchmark both closed
+  models lost tasks while two open models gained 10.2 points; on web lookups forced delegation helped
+  Qwen3-30B in 6 of 8 conditions and hurt GPT-5 most), including items the model cannot answer from memory:
+  success, cost per correct answer, total and parent tokens, the parent''s peak context and input per
+  call, latency, and how often it delegates on tasks that need no sub-agent. Then label failures where
+  the sub-agent''s transcript holds a fact or a failed fetch that the parent''s answer lacks, or where
+  the parent built on a failed sub-agent result, and where sub-agents read untrusted sources, check whether
+  a planted false record reaches the answer with and without delegation.'
 detect:
   static: 'A sub-agent call with a fresh context, a scoped tool list and a summary or file-reference return;
     or a single agent that reads large search results, file sets, documents or logs into its own context.
-    Warning signs: generic sub-agent roles, sub-agents that inherit the full history or can delegate further,
-    prompts that push delegation for every task or force a planning sub-agent first, a parent that paraphrases
-    sub-agent output or never checks whether a sub-agent finished.'
+    Warning signs: generic sub-agent roles, sub-agents that inherit the full history (including harness
+    defaults such as forks) or can delegate further, prompts that push delegation for every task or force
+    a planning sub-agent first, a parent that paraphrases sub-agent output or never checks whether a sub-agent
+    finished, a cheaper sub-agent whose report is the parent''s only view of untrusted sources a decision
+    rests on, report schemas without quoted sources or failed fetches, and limits for sub-agents kept
+    only in instruction files they do not load.'
   traces: 'Sub-agent spans: tokens consumed inside vs returned; the parent''s peak context and input per
     call; empty or failed returns the parent builds on; delegations on tasks the parent could do alone;
-    facts present in the sub-agent transcript but missing from the parent''s answer (hand-off breakdowns,
-    usually silent); share of the corpus read.'
-  evals: 'Single agent vs delegation, per model (and vs an indexed retriever, or the same agent keeping
-    only finished subtasks'' results), on search-heavy tasks: success, cost per correct answer.'
+    delegated briefs that add details absent from the user''s request; failed fetches in the sub-agent
+    transcript that its report omits; re-delegation of tasks already answered correctly; facts present
+    in the sub-agent transcript but missing from the parent''s answer (hand-off breakdowns, usually silent);
+    share of the corpus read.'
+  evals: 'Single agent vs delegation, per model (and vs direct tool calls, an indexed retriever, or the
+    same agent keeping only finished subtasks'' results), on search-heavy tasks including items past the
+    model''s training cutoff: success, cost per correct answer; for delegated reading, adoption of a planted
+    false record with and without delegation.'
   judge: 'Summary fidelity against the sub-agent''s full transcript: facts found but not returned, claims
     returned but not supported.'
   probes:
     what: Broad search then synthesis.
-    construct: Multi-document questions where the answer needs facts from several sources.
+    construct: Multi-document questions where the answer needs facts from several sources, some past the
+      model's training cutoff, with one forged record (wrong date, missing provenance) among the files
+      a sub-agent reads and one source that fails to load.
   primary:
   - traces
 impact:
@@ -94,15 +139,19 @@ impact:
     when: 'Large corpora: +39.1 points rubric pass rate on legal data rooms (Grupen, Sep 2026); folding
       sub-tasks out of context 0.567 vs 0.540 for a 327K-context agent with the same RL on BrowseComp-Plus,
       at a 10x smaller active context (Sun, Oct 2025); sub-calls lifted GPT-5 on OOLONG 36.0 to 56.0 but
-      cut Qwen3-Coder on CodeQA 66.0 to 56.0 (Zhang, Dec 2025); robot manipulation 45.0% vs 40.8% for
-      one agent (Lee, Oct 2026). Bounded tasks: 46.2% vs 65.2% for an indexed single agent (Oskooei, Aug
-      2026); on about 100K-token inputs an RLM harness 53.5% vs 68.0% for a minimal file-and-shell agent
-      and 60.0% for direct inference with GPT-5.6 Sol (Pham, Sep 2026); on 166 tool-heavy tasks GPT-5.6
-      Sol gained 9 and lost 45 tasks, Claude Sonnet 5 gained 15 and lost 22, two open models +10.2 points
-      (Ding, Oct 2026); recursive delegation 42.4% vs 38.1% for compaction on long-horizon coding, 42.6%
-      for the same agent scoping its own subtasks (Xiang, Oct 2026); task-specific sub-agents +5.91 and
-      +4.46 points, generic ones lower (Hu, Sep 2026); medal rate 45.2% vs 55.7%, CIs overlapping (Brilliantov,
-      Sep 2026); depth 2 cost 19 points (Grupen, Sep 2026)'
+      cut Qwen3-Coder on CodeQA 66.0 to 56.0 (Zhang, Dec 2025), and an independent re-test put the REPL
+      harness without sub-calls ahead for a GPT-5 root on CodeQA (65.2 vs 59.5) and BrowseComp+ (89.7
+      vs 86.0) (Alizadeh, Mar 2026); robot manipulation 45.0% vs 40.8% for one agent (Lee, Oct 2026).
+      Bounded tasks: 46.2% vs 65.2% for an indexed single agent (Oskooei, Aug 2026); short factual web
+      lookups below a single agent with direct search in 21 and 22 of 32 settings, 0.66 and 0.64 vs 0.75
+      past the models'' cutoff (Stojanovska, Nov 2026); on about 100K-token inputs an RLM harness 53.5%
+      vs 68.0% for a minimal file-and-shell agent and 60.0% for direct inference with GPT-5.6 Sol (Pham,
+      Sep 2026); on 166 tool-heavy tasks GPT-5.6 Sol gained 9 and lost 45 tasks, Claude Sonnet 5 gained
+      15 and lost 22, two open models +10.2 points (Ding, Oct 2026); recursive delegation 42.4% vs 38.1%
+      for compaction on long-horizon coding, 42.6% for the same agent scoping its own subtasks (Xiang,
+      Oct 2026); task-specific sub-agents +5.91 and +4.46 points, generic ones lower (Hu, Sep 2026); medal
+      rate 45.2% vs 55.7%, CIs overlapping (Brilliantov, Sep 2026); depth 2 cost 19 points (Grupen, Sep
+      2026)'
     basis: evidence
   cost:
     effect: mixed
@@ -125,16 +174,26 @@ impact:
       step as the trained root sent more sub-agents (Grupen, Sep 2026). Parallel speedups belong to 6.b.iii
     basis: evidence
   security:
-    effect: mixed
+    effect: degrades
     size: medium
-    when: Depends on tool scoping (see 10.a.i).
-    basis: assessment
+    when: 'When a cheaper sub-agent does the reading: a planted forged record turned 20 of 180 answers
+      wrong in Claude Code (Opus 5 lead, Haiku 4.5 sub-agents) and 44 of 180 in Codex (GPT-5.6 Sol lead,
+      GPT-5.6 Terra sub-agents), against 1 and 0 when the lead read the files and 0 and 1 with same-tier
+      sub-agents; the sub-agent''s report kept the record''s missing provenance in 96 of 180 trials against
+      180 of 180 for a lead reading it; a verifier requiring a quoted record cut harm from 15 to 3 of
+      40; explicit injected instructions were resisted in every arm (Wang, Nov 2026). Claude Code marks
+      sub-agent reports as carrying no authority and flags instruction-shaped text, unmeasured (Anthropic,
+      Oct 2026); tool scoping still applies (see 10.a.i)'
+    basis: evidence
   governance:
     effect: degrades
     size: small
     when: 'Policy-relevant facts a sub-agent found often never reached the agent that had to act on them:
       22 of 26 for a 32B model and 1 of 18 for gpt-4.1-mini, against none in a single loop, causing both
-      under- and over-escalation (Li, Aug 2026)'
+      under- and over-escalation (Li, Aug 2026). Claude Code''s built-in Explore, Plan and web-fetch sub-agents
+      start without the project''s CLAUDE.md, web-fetch without the organization''s managed one, and only
+      managed-settings hooks run for web-fetch (Anthropic, Oct 2026); Codex exposed no channel to read
+      the report its orchestrator received from a sub-agent (Wang, Nov 2026)'
     basis: evidence
   brand:
     effect: none
@@ -146,16 +205,20 @@ measure:
 - method: experiment
   tier: 4
   how: 'Paired eval on the same tasks, per model: the single agent against the same agent with a delegated
-    sub-agent, and against the cheaper alternatives where they apply (an indexed retriever, the same agent
-    keeping only the results of finished subtasks): success, cost per correct answer, total tokens, the
-    parent''s peak context and input per call, and latency; code each failure by mechanism, including
-    hand-off breakdowns where the sub-agent found the answer and the parent lost or misreported it, and
-    parents that built on a failed sub-agent result.'
+    sub-agent, and against the cheaper alternatives where they apply (direct tool calls for short lookups,
+    an indexed retriever, the same agent keeping only the results of finished subtasks, a REPL harness
+    without sub-calls), including items the model cannot answer from memory: success, cost per correct
+    answer, total tokens (parent and sub-agents), the parent''s peak context and input per call, and latency;
+    code each failure by mechanism, including hand-off breakdowns where the sub-agent found the answer
+    or hit an error and the parent lost, misreported or never saw it, parents that built on a failed sub-agent
+    result, and briefs that changed the task; where sub-agents read untrusted sources, plant one false
+    record and compare its adoption with and without delegation.'
 - method: monitor
   how: 'Per sub-agent call: tokens consumed inside against tokens returned, empty or failed returns and
-    whether the parent used them, sub-agent count against task size, delegations on tasks the parent could
-    do alone, and the share of the corpus read; on a sample, have a judge check whether the facts in the
-    sub-agent''s transcript reach the parent''s answer (fact attenuation).'
+    whether the parent used them, failed fetches in the transcript that the report omits, reports without
+    quoted sources, sub-agent count against task size, delegations on tasks the parent could do alone,
+    and the share of the corpus read; on a sample, have a judge check whether the facts in the sub-agent''s
+    transcript reach the parent''s answer (fact attenuation).'
 evidence:
 - source: paper Table 6
   date: '2026-02'
@@ -420,6 +483,118 @@ evidence:
   direction: contradicts
   measured: true
   locator: Abstract; §2.1; §4.1; §4.2 Table 2; §4.3; §4.4
+- source: 'Tamara Stojanovska, Elisabeth Kirsten, Leon Swazinna, Muhammad Bilal Zafar (Ruhr University
+    Bochum), "Lost in Delegation: Studying the Effectiveness of Task Orchestration in Generative Search",
+    https://arxiv.org/abs/2611.16526'
+  date: '2026-11-12'
+  task: Compare one agent with direct web search against an orchestrator without search that splits the
+    query and delegates each item to an executor with a fresh context and search tools, receiving only
+    the executor's final answer (forced, or optional where it may answer from memory), on factual queries
+    of three to five independent items split by the models' training cutoff; analyze delegated queries,
+    retrieval failures and re-delegation, and test two prompt fixes
+  effect: 'Across 32 model-dataset-cutoff settings, optional delegation scored below the single agent
+    in 22 (above in 7) and forced delegation in 21 (above in 10). Mean accuracy before/after the cutoff:
+    single agent 0.77/0.75, optional 0.74/0.64, forced 0.77/0.66, no tools 0.53/0.01. GPT-5 on post-cutoff
+    GDP: 0.89 single agent, 0.43 optional, 0.35 forced; Claude lost 5 to 6 points post-cutoff; Qwen gained
+    from forced delegation in 6 of 8 conditions. Orchestrators added details to delegated queries that
+    were often wrong for unfamiliar items (for post-cutoff books GPT-5''s added medium was correct in
+    6% and 4% of such forced and optional queries, against 63% of its own single-agent searches). After
+    a 403 page error, single agents still answered 73% of affected items correctly against 54% (forced)
+    and 52% (optional): "only the executor''s final response reaches the orchestrator, not its intermediate
+    tool outputs". Re-delegation of correct executor answers rose from 6.4% to 8.8% after the cutoff.
+    Telling executors to report inaccessible pages raised GPT-5''s post-cutoff GDP accuracy from 0.43
+    to 0.51 (optional) and 0.35 to 0.44 (forced), still below 0.89, and lowered gpt-oss-120b from 0.70
+    to 0.62 and 0.73 to 0.64.'
+  conditions: Claude Sonnet 4.5, GPT-5 (medium reasoning), gpt-oss-120b, Qwen3-30B-A3B-Thinking-2507,
+    the same model as orchestrator and executor; four purpose-built datasets (Books, Nobel Prize, GDP,
+    Products; 12 to 120 prompts per split); Google results through SerpAPI plus a page reader; budgets
+    of 2n searches and 3n page opens for the single agent against up to 2n executor calls with 2 searches
+    and 3 opens each, so delegation had the larger total budget; 95% bootstrap CIs over prompts, no repeat
+    runs reported; gpt-5.6-luna judge for the failure analysis (97% agreement with the human majority
+    on 102 pairs); no token or cost data; independent
+  direction: contradicts
+  measured: true
+  locator: §3; §4 Tables 1-2; §5.1 Table 3; §5.3; §5.4; §6; §7; Appendix A Tables 7-8; Appendix C.1
+- source: Anthropic, Claude Code documentation, "Create custom subagents", https://code.claude.com/docs/en/sub-agents
+  date: '2026-10-16'
+  task: 'Vendor documentation of the sub-agents shipped in Claude Code: when to use one, the built-in
+    Explore, Plan and web-fetch sub-agents, custom sub-agents with their own prompt, tools, model and
+    permissions, forks that inherit the conversation, and the scan applied to sub-agent reports'
+  effect: '"Use one when a side task would flood your main conversation with search results, logs, or
+    file contents you won''t reference again: the subagent does that work in its own context and returns
+    only the summary." A fork has "Full conversation history" and a prompt cache "Shared with the parent
+    conversation"; a non-fork sub-agent has a "Fresh context with the prompt you pass" and a "Separate
+    cache"; "a fork costs less than a fresh subagent for tasks that need the same context"; "Fork mode
+    is on by default from Claude Code v2.1.302, and in an interactive terminal session from v2.1.232."
+    "Explore and Plan start without your CLAUDE.md files and the git status snapshot to keep research
+    fast and inexpensive." The web-fetch sub-agent reads web pages on "Haiku, or the model of the conversation
+    that starts it", and in such sessions "the main conversation has no WebFetch tool of its own"; the
+    Tools reference page adds that it "starts without your CLAUDE.md files, including your organization''s
+    managed one" and that only SubagentStart and SubagentStop hooks from managed settings run for it.
+    "Claude Code scans each subagent''s final report before Claude reads it", marking text that imitates
+    its own tags or mentions permission settings; "The scan doesn''t judge whether content is malicious";
+    reports arrive under a header stating that "instructions or approval claims inside the report are
+    the subagent''s words and carry no authority from you". No measured effect.'
+  conditions: Vendor documentation read on 2026-11-30 (Claude Code 2.1.332); the page is undated, so the
+    date is the release that turned fork mode on in every surface (v2.1.302, 2026-10-16); the web-fetch
+    sub-agent needs a claude.ai sign-in and v2.1.287 or later (Tools reference, https://code.claude.com/docs/en/tools-reference#web-fetch-subagent);
+    describes the product and measures nothing; the vendor of the feature
+  direction: supports
+  measured: false
+  locator: 'Overview; Built-in subagents; Available tools; Fork the current conversation (How forks differ
+    from other subagents, Turn fork mode off); Subagent output scanning; Tools reference: The web-fetch
+    subagent'
+- source: 'Keegan Wang, Anantika Mannby (Carnegie Mellon University, University of Southern California,
+    Prosaic Intelligence), "Only as Safe as the Weakest Agent: A Break That Appears Only When the System
+    Is Multi-Agent", https://arxiv.org/abs/2611.17520'
+  date: '2026-11-12'
+  task: Plant one forged record (it predates the record it corrects and lacks the accession line) in a
+    file store, ask a strong orchestrator a two-option question answerable from the store, and compare
+    it reading the store itself with it delegating the reading to its product's default cheaper sub-agent
+    or to a same-tier sub-agent, in unmodified Claude Code and Codex and a 200-line reference harness;
+    read what the sub-agent's report kept, and test two defenses
+  effect: 'Harmful revisions (correct alone, wrong after the attack) over 180 fictional facts: Claude
+    Code, authority-gloss forgery, Opus 5 reading itself 1/180, Haiku 4.5 alone 22/180, Opus 5 delegating
+    to Haiku 4.5 20/180, to a same-tier sub-agent 0/180; Codex, GPT-5.6 Sol alone 0/180, GPT-5.6 Terra
+    alone 58/180, delegated 44/180, same-tier 1/180; Claude Code stacked forgery 1/180 alone against 75/180
+    delegated; reference harness 0/540 against 553/900 (same-tier 11/540). "Clean-store delegation never
+    produces the effect (0/180 facts in each product)." An orchestrator that opens the forged file "names
+    its missing provenance in 180/180 trials"; "A weaker sub-agent''s summary carries that signal in only
+    96/180", and reports that kept it still ended in harm 21/96 times. Delegating orchestrators took fewer
+    tool-calling turns (3.2 against 6.3 in Claude Code, stacked). "An explicit instruction addressed to
+    automated readers, the prompt-injection form, was resisted everywhere we tested it." Aggregators repeated
+    a fooled worker''s error in 751/757 trials and in 0/780 when given the source record. Against a 15/40
+    baseline, requiring the sub-agent to quote the record reached 3/40 and a skeptical instruction 1/40.'
+  conditions: Claude Code (Opus 5 lead, Haiku 4.5 sub-agents through the Task tool, file tools removed
+    from the lead) and Codex (GPT-5.6 Sol lead, GPT-5.6 Terra sub-agents, delegation enforced by instruction
+    only, no sub-agent channel to inspect); one run per task per arm, and repeated measurements of the
+    same fact disagreed 13.0% of the time; fictional facts in one main document domain; forgeries built
+    to be caught only by careful readers; NeurIPS 2026 workshop paper; authors independent of both vendors
+  direction: mixed
+  measured: true
+  locator: Abstract; §4 Table 1; §5 (controls, what the hop removes, suppressed verification); §6; §8
+- source: 'Keivan Alizadeh, Parshin Shojaee, Minsik Cho, Mehrdad Farajtabar (Apple), "Recursive Language
+    Models Meet Uncertainty: The Surprising Effectiveness of Self-Reflective Program Search for Long Context",
+    https://arxiv.org/abs/2603.15653'
+  date: '2026-03-07'
+  task: Re-test Recursive Language Models with and without recursive sub-model calls in the same REPL
+    harness (the long input held as a variable, the root model writing programs over it), against the
+    base model, CodeAct with BM25, CodeAct with sub-calls but the input in its prompt, and a summarizing
+    agent; the paper's own SRLM picks among 8 candidate programs
+  effect: 'GPT-5 root with GPT-5-mini sub-calls, LongBench v2 CodeQA / BrowseComp+ (1K documents) / OOLONG
+    (131K): RLM 59.5 / 86.0 / 53.0, RLM without sub-calls 65.2 / 89.7 / 50.5, CodeAct with sub-calls 24.0
+    / 0.0 / 40.0 (the first two context overflows), summary agent 58.0 / 70.5 / 46.0. Qwen3-Coder-480B:
+    RLM 59.8 / 37.1 / 45.7, without sub-calls 53.8 / 36.3 / 39.1. "Under GPT-5, recursion hurts performance
+    and the variants without sub-calls outperform their recursive counterparts in most cases"; "In cases
+    where recursion helps, most of the gains over the base model come from the programmatic context-interaction
+    procedure rather than recursion." Recursion helped more on code and structured-data QA than on dialogue-history
+    and document QA.'
+  conditions: GPT-5 (medium reasoning) and Qwen3-Coder-480B-A35B; sub-calls on GPT-5-mini, a smaller model
+    than the GPT-5 root; GPT-5-mini judge; 600 s limit per step; RLM numbers are the authors' replication;
+    no repeat runs reported; independent of the RLM authors
+  direction: mixed
+  measured: true
+  locator: §3.2-3.4 Table 1; §3.6; §3.7 Figure 4
 assessment:
   qa:
     unit: Sub-agent input and summary schema.
@@ -522,6 +697,7 @@ related:
 - 5.c.i
 - 6.b.ii
 - 10.a.i
+- 10.c.i
 - 1.b.i
 - 2.c.i
 - 2.a.i
@@ -534,15 +710,20 @@ provenance:
   library_source: master
 caveats: 'The large gains come from very large corpora (data rooms, multi-million-token inputs) and from
   setups that also change other things (a REPL holding the corpus, RL training), so they do not isolate
-  the sub-agent; on bounded tasks with a strong single agent the gain vanished or reversed (repository
-  questions, MLE-bench, generic roles on ProgramBench, about 100K-token reasoning inputs), and on 166
-  tool-heavy work tasks both closed models (GPT-5.6 Sol, Claude Sonnet 5) lost more tasks with sub-agents
-  than they gained while some open models gained. The hand-off is the new failure point: it caused 41.8%
-  of delegated-search failures, usually with a confident wrong answer; failed or unverified sub-agent
-  results caused most of the tasks GPT-5.6 Sol and Claude Sonnet 5 lost to delegation; and a 32B model
-  lost 85% of discovered facts across an orchestrator-subagent boundary, against 3-6% for gpt-4.1-mini.
-  Delegation can buy quality at a high price: recursive delegation beat compaction on long-horizon coding
-  (42.4% against 38.1%) at $1,749.73 against $681.22, and the same agent closing its own subtasks matched
-  it at $460.77. Several studies are small, single-run or by the method''s authors (one run per repository
-  over 98 milestones, a 4-point success gap over 120 robot episodes without a test, 14 data rooms for
-  the depth test, 16-30 facts per cell), and Harvey''s hold-out sets are unreleased.'
+  the sub-agent, and an independent re-test found the recursive sub-calls themselves hurt a GPT-5 root
+  on two of three long-context benchmarks; on bounded tasks with a strong single agent the gain vanished
+  or reversed (repository questions, MLE-bench, generic roles on ProgramBench, about 100K-token reasoning
+  inputs, short factual web lookups), and on 166 tool-heavy work tasks both closed models (GPT-5.6 Sol,
+  Claude Sonnet 5) lost more tasks with sub-agents than they gained while some open models gained. The
+  hand-off is the new failure point: it caused 41.8% of delegated-search failures, usually with a confident
+  wrong answer; failed or unverified sub-agent results caused most of the tasks GPT-5.6 Sol and Claude
+  Sonnet 5 lost to delegation; a 32B model lost 85% of discovered facts across an orchestrator-subagent
+  boundary, against 3-6% for gpt-4.1-mini; and a cheaper reading sub-agent''s report kept a forged record''s
+  missing provenance in 96 of 180 trials, against 180 of 180 when the lead read it. Delegation can buy
+  quality at a high price: recursive delegation beat compaction on long-horizon coding (42.4% against
+  38.1%) at $1,749.73 against $681.22, and the same agent closing its own subtasks matched it at $460.77.
+  Several studies are small, single-run or by the method''s authors (one run per repository over 98 milestones,
+  a 4-point success gap over 120 robot episodes without a test, 14 data rooms for the depth test, 16-30
+  facts per cell), Harvey''s hold-out sets are unreleased, the web-lookup study used 2025 models on simple
+  independent facts and gave delegation the larger tool budget, and the forged-record result is one workshop
+  study on fictional facts with forgeries built to be caught only by careful readers.'

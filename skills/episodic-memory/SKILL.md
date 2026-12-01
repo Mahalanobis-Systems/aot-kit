@@ -79,6 +79,9 @@ The large gains come from benchmarks built so that memory is needed, and the big
 - `aot-kit:model-and-effort-per-call-site` (1.b.i, Match the model and its effort to each call site and query class)
 - `aot-kit:size-execution-budgets` (7.b.iii, Size run budgets so productive runs aren't cut off: turn caps, deadlines, command timeouts)
 - `aot-kit:choose-retriever` (8.a.i, Choose the retriever by corpus size and question type)
+- `aot-kit:staged-compaction` (5.a.i, Compact conversation history in stages: elide stale tool outputs, then keep an anchored summary)
+- `aot-kit:inject-runtime-context` (3.a.iii, Dynamic context injection)
+- `aot-kit:vary-few-shot-examples` (3.a.ii, Avoid few-shot ruts)
 - `aot-kit:self-discover-reasoning` (3.c.i, Self-Discover reasoning structures)
 
 <!-- End of the generated part. Everything below is written by hand. -->

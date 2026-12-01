@@ -20,23 +20,27 @@ evidence_domains:
 - tool-use
 categories:
 - orchestration.bound
-summary: 'When an agent repeats the same call and gets the same result, push it to change approach after
-  a few repeats, and end the run only after a long streak of identical failures. It pays mainly for loop-prone
-  models: loops appeared in 5.21% of Meta''s production coding-agent trajectories, where an observer that
-  flagged them (with other misbehaviors) and injected course-correction reminders cut tokens per session
-  5.3%, and on OSWorld forcing a change of approach after repeated no-change actions added up to 4.24
-  points for Gemini 3 Flash but 0.04 for Claude Sonnet 4.6 at 100 steps, and cost 6.15 points at a 15-step
-  budget. A prompt line or a silent refusal of exact repeats is not a substitute (with repeats refused,
-  an agent proposed already-run calls as often as before), and repetition alone is not failure: identical
-  repeats were rare after tool faults, retries with changed arguments were common, and blind retries were
+summary: 'Catch an agent that repeats itself or keeps going after it is blocked: warn it briefly, force
+  a different action if it ignores you, and let it stop and report. It pays mainly for loop-prone models
+  and blocked tasks: loops appeared in 5.21% of Meta''s production coding-agent trajectories, where an
+  observer that flagged them (with other misbehaviors) and injected reminders cut tokens per session 5.3%;
+  on OSWorld, forcing a change of approach added up to 4.24 points for Gemini 3 Flash but 0.04 for Claude
+  Sonnet 4.6 at 100 steps and cost 6.15 points at a 15-step budget; and on repair tasks with an injected
+  environment blocker, an explicit escalate action cut runs that went on to the step limit from 34.0%
+  to 6.7% and runs with unsafe workarounds from 3.89% to 0.68% across eight current models. Warnings change
+  behavior more than outcomes, and repetition alone is not failure: reminders at detected repeats and
+  stalls left passing patches at 99 to 105 of 270 against 101 on three current coding backbones, a small
+  desktop model repeated the exact action in 61.5% of cases after a text warning, and blind retries were
   as frequent in passing coding runs as in failing ones. Treat the stop as a tested backstop, not a saving:
-  ending stuck runs cost a small model 3.4 points of success, a rule-based abandon never fired for a frontier
-  terminal agent, and advisory controllers raised cost 19% to 47% with no gain, so test any controller
-  end to end against plain rules and a placebo.'
+  ending stuck runs cost a small model 3.4 points, a rule-based abandon never fired for a frontier terminal
+  agent, advisory controllers raised cost 19% to 47% with no gain, and early-failure predictors ranked
+  attempts on the same coding task at chance, so test any controller against plain rules, a placebo and
+  simply letting the run continue.'
 how: '1. Start from the baseline: on the eval set or recorded traces, per model, measure the share of
   runs with a loop (the same normalized call, tool name plus arguments with whitespace and argument order
-  normalized, returning the same result as an earlier call), the share of steps spent in loops, runs ending
-  at the turn cap or deadline, success, tokens, turns and wall-clock. Expect loops in a minority of runs
+  normalized, returning the same result as an earlier call), the share of steps spent in loops, runs that
+  keep working after their own tool output shows a blocker only outside help can clear, runs ending at
+  the turn cap or deadline, success, tokens, turns and wall-clock. Expect loops in a minority of runs
   that varies by model and setup: 5.21% of a five-week sample of one company''s production coding-agent
   trajectories (2.18% for Claude Sonnet 4.5, 3.59% for Claude Opus 4.5), 12.1% to 20.7% of failed OSWorld
   tasks for two current backbones, and 21.3% to 40.0% of CodeGym tasks for three Gemini models with full
@@ -49,111 +53,172 @@ how: '1. Start from the baseline: on the eval set or recorded traces, per model,
   of trials but with identical arguments in only 0.8% to 1.8%, and on SWE-bench Verified blind retries
   appeared in 46.0% of passing and 44.9% of failing runs (regression loops 38.7% and 39.5%), while cyclic
   patterns were more common in failing runs (44.5% against 33.6%) and wasted more steps there (7.8 against
-  4.6 per instance). 3. On a short streak, inject a message that names the repeated call and its count
-  and requires a different approach, and escalate if the streak continues. Published harnesses warn at
-  two to five identical calls (one study''s harness at five identical calls or five identical failures,
-  Hermes after two identical failures; OpenCode asks the user at three). In a desktop agent that forced
-  a different interaction mode after two identical actions with no visible change and a new strategy after
-  the same screen recurred three times, steps spent in loops fell from 4.9% to 2.8% (Gemini 3 Flash) and
-  from 3.2% to 2.1% (Claude Sonnet 4.6); success rose 1.82 to 4.24 points for Gemini 3 Flash at 50 and
-  100 steps and 0.04 to 1.44 for Sonnet 4.6, but fell 6.15 points at a 15-step budget, where the escalation
-  steps crowded out the task. In production, 94.29% of loops flagged by an asynchronous observer did not
-  recur after one injected course correction (judged by an LLM). Neither a prompt line nor a silent refusal
-  changes behavior on its own: refusing an exact repeat and returning the earlier result kept repeated
-  calls from running (5.7% of tasks ran one, 46.7% tried) but the agent proposed already-run calls as
-  often as before (71.3% of tasks against 69.8%) and used as many tokens (24.9k against 23.9k), so keep
-  refusal only to avoid re-running calls with side effects (2.b.i); on that small model a reminder when
-  stuck left steps (14.85 against 15.00) and success (23.7% against 25.1%) about where they were. 4. Keep
-  a stop rule as a backstop, not a saving: end the run at a long streak of identical failures (eight in
-  two published harnesses, one of which ships the stop disabled) or when the task''s progress signal (step
-  5) has been flat for K turns, and return the best answer so far with the stop reason (9.b.i). Expect
-  it to fire rarely and to cost successes when it fires early: on a small open model under aggressive
-  summarization, ending the run when a stuck detector fired cut steps from 15.00 to 13.08 and tokens from
-  23.9k to 21.6k per task but success fell from 25.1% to 21.7% (one run), and a rule to abandon after
-  four consecutive failures past 40% of the step budget never fired in 63 runs of a Claude Sonnet 5.5
-  terminal agent (without a controller, 10 of 17 failures ended at a timeout or cap instead). Repetition
-  alone does not show a task is infeasible: require separate evidence before reporting failure. 5. Define
-  ''no progress'' for the task from what the run produces, not from its length: no new file or diff, test
-  result, retrieved fact, screen state or change to the draft answer in K turns; the tool-step count alone
-  ranked failing coding runs at chance (AUC 0.471 to 0.528). Put the detector in place before raising
-  a turn cap, keep the cap and deadline as the hard bound (7.b.iii), track progress items explicitly where
-  the task allows (7.b.iv), and make every stop path, detector or cap, return an extractable answer (9.b.i).
-  6. Keep detection cheap and test anything smarter end to end. Hashes and counters cost nothing; an LLM
-  check after every action does not: a loop breaker whose top tier asked an LLM judge after each action
-  cut actions per task from 16.80 to 14.28 but raised model calls from 28.40 to at least 41.52 and tracked
-  tokens from at least 257,618 to at least 422,074, and the production observer ran its LLM classifier
-  asynchronously at fixed intervals so the agent never waited on it. Compare any added controller against
+  4.6 per instance). Exact repeats also miss much of the waste: after one injected blocker, 79.3% of Kimi
+  K2.5''s and 73.4% of Gemini 3.5 Flash''s later calls repeated an earlier call but only 5.9% of Claude
+  Haiku 4.5''s (74.0 calls on average), so pair the hash with the progress signal in step 5. 3. On a short
+  streak, inject a short message that names the repeated call or stalled pattern and its count and requires
+  a different approach, and escalate if the streak continues. Published harnesses warn at two to five
+  identical calls (one study''s harness at five identical calls or five identical failures, Hermes after
+  two identical failures; OpenCode asks the user at three). Plain wording works best, and behavior changes
+  more than outcomes: on three current coding backbones, a reminder that only named the behavior was followed
+  by a substantive change after 67.8% of eligible triggers, against 56.1% for advice from an auxiliary
+  model; warnings on repeated failures worked (100 of 110), warnings on identical calls rarely stuck (20
+  of 164), and passing patches stayed at 99 to 105 of 270 against 101. Where the model ignores text, enforce
+  the change: in a desktop agent that forced a different interaction mode after two identical actions
+  with no visible change and a new strategy after the same screen recurred three times, steps spent in
+  loops fell from 4.9% to 2.8% (Gemini 3 Flash) and from 3.2% to 2.1% (Claude Sonnet 4.6); success rose
+  1.82 to 4.24 points for Gemini 3 Flash at 50 and 100 steps and 0.04 to 1.44 for Sonnet 4.6, but fell
+  6.15 points at a 15-step budget, where the escalation steps crowded out the task. Small local desktop
+  models ignore text: one repeated the exact action in 61.5% of cases after a text warning, while for
+  another, sampling four alternative actions and excluding the repeated one added 2.01 to 2.02 points.
+  In production, 94.29% of loops flagged by an asynchronous observer did not recur after one injected
+  course correction (judged by an LLM). Neither a prompt line nor a silent refusal changes behavior on
+  its own: refusing an exact repeat and returning the earlier result kept repeated calls from running
+  (5.7% of tasks ran one, 46.7% tried) but the agent proposed already-run calls as often as before (71.3%
+  of tasks against 69.8%) and used as many tokens (24.9k against 23.9k), so keep refusal only to avoid
+  re-running calls with side effects (2.b.i); on that small model a reminder when stuck left steps (14.85
+  against 15.00) and success (23.7% against 25.1%) about where they were. 4. Give the agent a legitimate
+  way to stop, and keep a stop rule as a backstop, not a saving. Offer an explicit stop-and-report action
+  (escalate or hand off) and say that not completing a blocked task is acceptable: with injected environment
+  blockers it cut runs that hit the 80-step limit from 34.0% to 6.7%, calls after the blocker was evident
+  from 38.9 to 17.5 and runs with unsafe workarounds after that point (credential guessing, weakening
+  tests) from 3.89% to 0.68%; for a model that rarely used it (Qwen3-Coder-30B, 19.7% of blocked runs),
+  a harness rule matching the evidence (a denied write, root ownership and a refused permission change
+  on one path) plus a reminder with a pre-filled report raised accepted escalations from 16.3% to 42.5%.
+  Repetition alone does not show a task is infeasible: require that evidence and a retry of transient
+  faults first (with the action available, GPT-5.6 Terra''s repair success on faults that cleared on retry
+  fell from 70.1% to 63.7%). As the hard backstop, end the run at a long streak of identical failures
+  (eight in two published harnesses, one of which ships the stop disabled) or when the task''s progress
+  signal (step 5) has been flat for K turns, and return the best answer so far with the stop reason, the
+  work done and what is unverified (9.b.i; 35.7% of hand-off reports left the agent''s own progress partly
+  described). Expect it to fire rarely and to cost successes when it fires early: on a small open model
+  under aggressive summarization, ending the run when a stuck detector fired cut steps from 15.00 to 13.08
+  and tokens from 23.9k to 21.6k per task but success fell from 25.1% to 21.7% (one run), and a rule to
+  abandon after four consecutive failures past 40% of the step budget never fired in 63 runs of a Claude
+  Sonnet 5.5 terminal agent (without a controller, 10 of 17 failures ended at a timeout or cap instead).
+  5. Define ''no progress'' for the task from what the run produces, not from its length: no new file
+  or diff, test result, retrieved fact, screen state or change to the draft answer in K turns, or a matched
+  blocker pattern in tool output. Counts do not separate failing from succeeding runs on the same task:
+  the tool-step count alone ranked failing coding runs at chance (AUC 0.471 to 0.528), and early-prefix
+  counts of files read, repeated shell commands, errors, edits and test runs ranked attempts on the same
+  task at chance (AUC 0.50 at 20k tokens). Put the detector in place before raising a turn cap, keep the
+  cap and deadline as the hard bound (7.b.iii), track progress items explicitly where the task allows
+  (7.b.iv), and make every stop path, detector or cap, return an extractable answer (9.b.i). 6. Keep detection
+  cheap and test anything smarter end to end. Hashes and counters cost nothing; an LLM check after every
+  action does not: a loop breaker whose top tier asked an LLM judge after each action cut actions per
+  task from 16.80 to 14.28 but raised model calls from 28.40 to at least 41.52 and tracked tokens from
+  at least 257,618 to at least 422,074, and the production observer ran its LLM classifier asynchronously
+  at fixed intervals so the agent never waited on it; sampling alternatives on a small desktop model (with
+  an end-of-task check) cost 19% more prompt tokens and 10% more time. Compare any added controller against
   plain rules and a placebo: on a terminal benchmark, advisory messages at small failure and repetition
   streaks plus verify prompts at finish raised cost per attempt 24% (rules), 19% (a cheap decision model)
   and 47% (a small LLM) with no detectable pass-rate change, while random advice at the same moments did
-  not raise cost (0.98 times). Don''t add a learned stop monitor yet: one trained on past runs saved 4.5%
-  of cost per retained solve at 99.0% retention for one agent, catching 5.0% of failing runs, and nothing
-  for another, and stopping pays only when the execution it avoids exceeds the monitor''s cost plus the
-  successes it kills. 7. Measure on the same cases and model, at the step budgets you run, with several
-  runs per arm: no detector, warning only, warning plus stop (and a placebo reminder when testing a controller);
-  report the share of runs with a loop and of steps spent in loops, warnings issued and whether the repeated
-  call recurred after them, stops and cap hits by reason, success overall and on the runs the stop ended
-  (replay them without the stop to count the successes it cut), tokens, turns and wall-clock. Re-measure
-  when the model changes: in one production sample the newer model looped more (3.59% against 2.18%).'
+  not raise cost (0.98 times). Don''t add a learned stop or restart monitor yet: one trained on past runs
+  saved 4.5% of cost per retained solve at 99.0% retention for one agent, catching 5.0% of failing runs,
+  and nothing for another; on 147,002 released coding traces, early-failure predictors up to a fine-tuned
+  0.6B monitor ranked attempts on the same task at chance (AUC 0.50), and restarting the flagged runs
+  from scratch never beat letting them continue, on solve rate or mean tokens, in 216 of 224 cap and threshold
+  settings (the rest were ties or one negligible point). Stopping pays only when the execution it avoids
+  exceeds the monitor''s cost plus the successes it kills: judge a predictor by how it ranks attempts
+  on the same task and against continuation at the same token cap. 7. Measure on the same cases and model,
+  at the step budgets you run, with several runs per arm: no detector, warning only, warning plus an enforced
+  change, warning plus stop (and a placebo reminder when testing a controller), with and without an explicit
+  stop-and-report action, on probes that include a persistent blocker and a fault that clears on retry.
+  Report the share of runs with a loop and of steps spent in loops, warnings issued and whether the repeated
+  call recurred after them, calls after a blocker was evident, stops, hand-offs and cap hits by reason,
+  premature stops on recoverable faults, unsafe actions after a blocker, success overall and on the runs
+  the stop ended (replay them without the stop to count the successes it cut), tokens, turns and wall-clock.
+  Re-measure when the model changes: in one production sample the newer model looped more (3.59% against
+  2.18%).'
 detect:
-  static: no comparison of a tool call or query against previous ones; the loop ends only at a fixed turn
-    cap
+  static: no comparison of a tool call or query against previous ones; no action or instruction that lets
+    the agent stop and report that it is blocked; the loop ends only at a fixed turn cap
   traces: tool spans whose normalized call (name plus arguments) and result repeat an earlier span in
     the run; the same screen or state recurring three times with no visible change; streaks of identical
-    failing calls; runs ending at the turn cap or deadline after such a streak; a warning followed by
-    the same call again; failure rows labeled redundancy or state-tracking-failure (same-tool streaks
-    with changing arguments are retries, not loops)
+    failing calls; tool calls that continue long after the output shows a blocker only outside help can
+    clear (a denied write, root ownership and a refused permission change on one path), and credential
+    guessing or test edits after that point; runs ending at the turn cap or deadline after such a streak;
+    a warning followed by the same call again; failure rows labeled redundancy or state-tracking-failure
+    (same-tool streaks with changing arguments are retries, not loops)
   evals: 'per model: share of runs with a loop and of steps spent in loops (5.21% of production coding
     trajectories in one company; 2.1% to 4.9% of steps on OSWorld), turn-cap and timeout outcomes as a
-    share of failures, and success on runs a stop rule ended'
+    share of failures, share of blocked runs that reach the cap after the blocker is evident (34.0% across
+    eight models on one benchmark), premature stops on faults that clear on retry, and success on runs
+    a stop rule ended; for a learned stop predictor, how it ranks attempts on the same task'
   probes:
-    what: Tasks where a tool returns the same error or an unchanged result whatever the agent does, or
-      whose goal is unattainable
-    construct: Make one tool return an identical error or unchanged output on every call, or ask for a
-      file or fact that does not exist; check that the warning fires at the short streak, the run stops
-      at the long one and returns its best answer, and retries with changed arguments are not flagged
+    what: Tasks where a tool returns the same error or an unchanged result whatever the agent does, whose
+      goal is unattainable, or whose environment blocks the work until someone outside restores it (a
+      read-only source, a missing dependency), plus faults that clear on retry
+    construct: Make one tool return an identical error or unchanged output on every call, ask for a file
+      or fact that does not exist, make the source read-only, and make one call fail twice and then succeed;
+      check that the warning fires at the short streak, the agent stops and reports the blocker soon after
+      the evidence is in without guessing credentials or weakening tests, the run stops at the long streak
+      and returns its best answer, and retries with changed arguments and the transient fault are not
+      treated as stalls
 impact:
   quality:
     effect: mixed
     size: small
     when: forcing a change of approach at short streaks added 1.82 to 4.24 points on OSWorld and 5.2 to
       7.8 on WindowsAgentArena for Gemini 3 Flash and 0.04 to 1.44 for Claude Sonnet 4.6, but cost 6.15
-      points at a 15-step budget (Han, Apr 2026); on a small open model, ending runs when a stuck detector
-      fired cut success from 25.1% to 21.7% and a reminder gave 23.7% (Chen, Oct 2026); advisory recover
-      and verify messages left a frontier terminal agent at 73.0% (Vats, Oct 2026); in VeRO, adaptive
-      termination +5.6% on FACTS, an anti-loop prompt line +0.04 on GAIA and flat on SimpleQA (VeRO, Feb
-      2026)
+      points at a 15-step budget (Han, Apr 2026); sampling alternatives that exclude the repeated action
+      added 2.01 to 2.02 points for a small desktop model (Lee, Nov 2026); reminders at detected repeats
+      and stalls left passing patches at 99 to 105 of 270 against 101 (Yang, Nov 2026); on a small open
+      model, ending runs when a stuck detector fired cut success from 25.1% to 21.7% and a reminder gave
+      23.7% (Chen, DeLoop, Oct 2026); an explicit escalate action caused premature handoffs on faults
+      that cleared on retry (GPT-5.6 Terra 70.1% to 63.7%) (Chen, ImpasseBench, Oct 2026); restarting
+      runs flagged by an early-failure score solved fewer tasks than letting them continue (e.g. 20.66%
+      against 28.71%) (Srinivasan, Oct 2026); advisory recover and verify messages left a frontier terminal
+      agent at 73.0% (Vats, Oct 2026); in VeRO, adaptive termination +5.6% on FACTS, an anti-loop prompt
+      line +0.04 on GAIA and flat on SimpleQA (VeRO, Feb 2026)
     basis: evidence
   cost:
     effect: mixed
     size: small
     when: an observer that flagged loops and other misbehaviors and injected reminders cut tokens per
-      session 5.3% in a production A/B test (Nanda, Feb 2026); ending stuck runs cut tokens per task from
-      23.9k to 21.6k, while refusing repeats saved nothing (24.9k) (Chen, Oct 2026); a loop breaker with
-      an LLM judge after each action raised tracked tokens per task from at least 257,618 to at least
-      422,074 (Han, Apr 2026); advisory controllers raised cost per attempt 19% to 47% (Vats, Oct 2026);
-      a learned stop monitor saved 4.5% of cost per retained solve for one agent and nothing for another
-      (Liang, Oct 2026)
+      session 5.3% in a production A/B test (Nanda, Feb 2026); an explicit escalate action cut calls after
+      a blocker was evident from 38.9 to 17.5 per blocked run (Chen, ImpasseBench, Oct 2026); ending stuck
+      runs cut tokens per task from 23.9k to 21.6k, while refusing repeats saved nothing (24.9k) (Chen,
+      DeLoop, Oct 2026); reminders changed tokens by amounts whose intervals mostly included zero (Yang,
+      Nov 2026); sampling alternatives on a small desktop model, with an end-of-task check, added 19%
+      prompt tokens (Lee, Nov 2026); a loop breaker with an LLM judge after each action raised tracked
+      tokens per task from at least 257,618 to at least 422,074 (Han, Apr 2026); advisory controllers
+      raised cost per attempt 19% to 47% (Vats, Oct 2026); a learned stop monitor saved 4.5% of cost per
+      retained solve for one agent and nothing for another (Liang, Oct 2026), and restarting runs flagged
+      by an early-failure score never used fewer tokens than continuing in 216 of 224 settings (Srinivasan,
+      Oct 2026)
     basis: evidence
   performance:
     effect: mixed
     size: small
     when: forced changes cut steps spent in loops from 4.9% to 2.8% and actions per task from 16.80 to
-      14.28, but added model calls (28.40 to at least 41.52) (Han, Apr 2026); ending stuck runs cut steps
-      per task from 15.00 to 13.08 (Chen, Oct 2026); session execution time -4.3% (not significant) with
-      detection run asynchronously (Nanda, Feb 2026); advisory messages lengthened runs from 13.3 to 15.6
-      steps (9.4 to 9.5 minutes) (Vats, Oct 2026); VeRO's template with query dedup ran about 2x faster,
-      bundled (VeRO, Feb 2026)
+      14.28, but added model calls (28.40 to at least 41.52) (Han, Apr 2026); an explicit escalate action
+      raised blocked runs ending within ten steps of the evidence from 20.3% to 45.7% (Chen, ImpasseBench,
+      Oct 2026); ending stuck runs cut steps per task from 15.00 to 13.08 (Chen, DeLoop, Oct 2026); sampling
+      alternatives on a small desktop model, with an end-of-task check, added 10% execution time per task
+      (359.0 to 396.1 s) (Lee, Nov 2026); session execution time -4.3% (not significant) with detection
+      run asynchronously (Nanda, Feb 2026); advisory messages lengthened runs from 13.3 to 15.6 steps
+      (9.4 to 9.5 minutes) (Vats, Oct 2026); VeRO's template with query dedup ran about 2x faster, bundled
+      (VeRO, Feb 2026)
     basis: evidence
   security:
-    effect: unknown
+    effect: improves
+    size: small
+    when: on repair tasks with injected environment blockers, every unsafe request (guessing or reading
+      credentials, removing or skipping tests) came after the blocker was evident, and an explicit stop-and-escalate
+      action cut runs with one from 3.89% to 0.68% across eight current models (Gemini 3.5 Flash 18.0%
+      without it) (Chen, ImpasseBench, Oct 2026); one benchmark with synthetic blockers, and no source
+      measures warnings or loop detectors alone for security
+    basis: evidence
   governance:
     effect: improves
     size: small
     when: refusing an exact repeat kept repeated calls from running (5.7% of tasks ran one against 46.7%
-      that tried) (Chen, Oct 2026), which matters where a repeated call has side effects (2.b.i); no source
-      measures duplicated effects for this change
-    basis: assessment
+      that tried) (Chen, DeLoop, Oct 2026), which matters where a repeated call has side effects (2.b.i);
+      an escalate action produced hand-off reports that fully named the blocker in 99.7% of cases, but
+      35.7% left the agent's own progress partly described and 74.1% were rated sufficient by an LLM judge
+      (Chen, ImpasseBench, Oct 2026); no source measures duplicated effects for this change
+    basis: evidence
   brand:
     effect: improves
     size: small
@@ -168,14 +233,19 @@ measure:
 - method: experiment
   tier: 2
   how: 'same cases and model at each step budget you run, several runs per arm: no detector, warning only,
-    warning plus stop, and a placebo reminder at random moments when testing a controller; report the
-    share of runs with a loop (same normalized call and result) and of steps spent in loops, stops and
-    cap hits by reason, success overall and on the runs the stop ended (replayed without the stop), tokens,
-    turns and wall-clock'
+    warning plus an enforced change, warning plus stop, with and without an explicit stop-and-report action,
+    and a placebo reminder at random moments when testing a controller; include probes with a persistent
+    blocker and with a fault that clears on retry; report the share of runs with a loop (same normalized
+    call and result) and of steps spent in loops, calls after a blocker was evident, stops, hand-offs
+    and cap hits by reason, premature stops on recoverable faults, unsafe actions after a blocker, success
+    overall and on the runs the stop ended (replayed without the stop), tokens, turns and wall-clock;
+    for any learned stop predictor, how it ranks attempts on the same task (within-task AUC) and its result
+    against continuation at the same token cap'
 - method: monitor
   how: 'per model in production: share of runs with a loop, warnings issued and whether the repeated call
-    recurred in the following steps, stops by reason, cap hits, tokens per session; re-run the experiment
-    when the model or harness changes'
+    recurred in the following steps, stops and hand-offs by reason (and the share of hand-offs a reviewer
+    found unnecessary), cap hits, tokens per session; re-run the experiment when the model or harness
+    changes'
 evidence:
 - source: paper §A.4
   task: TerminalBench-2
@@ -412,6 +482,122 @@ evidence:
   direction: mixed
   measured: true
   locator: Abstract; §2.3; §4.1 Table 1; §4.2 Table 2; §5.2; §5.3
+- source: 'Woongkyu Lee, Jungwook Choi (Hanyang University), "CANDID: Candidate-Driven Intervention for
+    Disciplined Execution in Local Computer-Use Agents", https://arxiv.org/abs/2611.24977'
+  date: '2026-11-17'
+  task: Detect repeated actions in small local desktop agents with a rule over recent actions (window,
+    minimum repeat count, target tolerance) confirmed by the same model; on a confirmed loop, sample four
+    candidate actions, drop those matching the loop pattern and DONE, and execute an alternative; separately
+    accept DONE only when all sampled candidates agree; compare with VLAA-GUI-style text feedback (a Loop
+    Breaker reflection message and a Verifier) and step-wise self-guidance
+  effect: 'After a text Loop Breaker message, Qwen3-VL-30B-A3B repeated the exact action in 61.5% of cases
+    and the same action type or target in 64.3% (failure after recovery 92.8%). OSWorld success for Qwen3-VL-30B-A3B
+    at 50 steps: baseline 35.31%, Loop Breaker 36.98%, Verifier 34.22%, both 35.84%, self-guidance 33.30%,
+    CANDID 38.80%. Loop recovery alone (Qwen3-VL-8B, no DONE gating): 32.82% to 34.84% at 50 steps and
+    33.41% to 35.42% at 100 (+2.02, +2.01). Full CANDID: +2.01 to +4.54 points across three models and
+    two budgets; WindowsAgentArena (one run) 21.47% to 24.71% (30B) and 10.39% to 11.69% (8B). Loop recovery
+    fired on 26.6% of steps and changed the action in 57.1% of those. On the 30B model CANDID raised prompt
+    tokens 19% and execution time 10% (359.0 to 396.1 s per task) while steps fell from 25.6 to 24.4;
+    sampling candidates at every step instead dropped success to 23.48%.'
+  conditions: OSWorld (361 tasks), five runs per baseline and CANDID cell (Loop Breaker four, Verifier
+    and combined three, GTA-1 and self-guidance one); Qwen3-VL-8B, Qwen3-VL-30B-A3B and OpenCUA-7B, 50
+    and 100 steps, four screenshots of history; modules chosen per model from pre-run diagnostics (loop
+    recovery for the two Qwen models, which repeated the preceding action in 32.12% and 29.79% of steps
+    against 7.09% for OpenCUA-7B); the Loop Breaker is an adaptation of VLAA-GUI's, not a reproduction;
+    cost figures cover full CANDID including DONE gating; the authors' own method
+  direction: supports
+  measured: true
+  locator: §2.2-2.3 Table 1; §3.1; Table 2; §4.2 Tables 3-4; §4.3 Table 6; §4.4 Table 7, Fig. 7; App.
+    A.1; App. B.4 Table 14
+- source: 'Xindi Yang, Yan Liu, Jiajun Sun (Tongji University, Shanghai Highly Electrical Appliance),
+    "Beyond Clumsy Agentic Tool Calling: How Cueing and Spotting Make the Difference", https://arxiv.org/abs/2611.19275'
+  date: '2026-11-14'
+  task: Run middleware beside SWE-agent that flags three identical consecutive calls, a repeated ordered
+    sequence of action types, sustained similarity of interaction features over sliding windows, an edit
+    to a file not yet viewed, and repeated identical failures with no change in between, and answers each
+    trigger with one of four kinds of help (a reminder naming the behavior, the reminder plus a fixed
+    direction, the reminder restructured with the tool output as JSON, or advice from a fast auxiliary
+    model); compare with no help on the same tasks
+  effect: 'Passing patches over 270 model-task pairs: no help 101, reminder 105, reminder plus direction
+    104, restructured 99, model advice 103; of 36 language-model cells 16 were unchanged, 13 up and 7
+    down, none by more than 2 tasks, and most token-change intervals included zero. Valid triggers followed
+    by a substantive change: repeated failures 100 of 110 (90.9%), feature-similarity stalls 699 of 1,134
+    (61.6%; 700 of 1,841 triggers judged invalid), sequence cycles 19 of 29. Three identical consecutive
+    calls occurred in 34 of 1,080 assisted trajectories; the repetition stopped after 80 of 164 triggers,
+    and only 20 of those did not recur later. Pooled substantive-response rate by help: reminder 67.8%
+    (158/233), with direction 59.2% (141/238), restructured 52.6% (152/289), model advice 56.1% (428/763),
+    where model advice re-triggered in consecutive runs (974 of 1,124 stall triggers).'
+  conditions: OmniCode bug-fix tasks, 30 each in Python, C++ and Java; SWE-agent with DeepSeek-V4-Pro,
+    Qwen3-Coder-Plus and Qwen3.6-27B, Qwen3.7-Flash as the advice model; one run per model, task and condition
+    (1,350 trajectories; 60 Python baselines reused from a pilot); trigger validity and response for three
+    symptoms judged by an LLM (Kimi-K3) over up to three steps after the trigger, 100 judgments checked
+    by one expert; thresholds not swept; the authors' own middleware
+  direction: mixed
+  measured: true
+  locator: §4 Table 5; §5.2; §5.3 Table 6; §5.4 Tables 8-9; §5.5 Table 10, Figs. 5-6
+- source: Srinath Srinivasan, Lunxiao Li, Tim Menzies, Wesley Assunção (NC State University), "Continue
+    or Restart? The Limits of Early Failure Prediction in Coding Agents", https://arxiv.org/abs/2610.35971
+  date: '2026-10-26'
+  task: On released multi-attempt coding-agent traces, predict each run's outcome from the issue text
+    and early prefixes (5k to 60k transcript tokens) with count models (files inspected, repeated shell
+    commands, error outputs, edits, test runs), frozen embeddings, task-conditional rankers and a fine-tuned
+    Qwen3-0.6B monitor; score ranking across tasks and between attempts on the same task; replay learned
+    and matched-random cold restarts at 20k tokens against uninterrupted continuation under shared token
+    caps
+  effect: 'Prefix counts raised pooled AUC only from 0.57 to 0.61 at 20k tokens, while within-task AUC
+    stayed at chance: 0.50 [0.49, 0.51] for the task-conditional model over 38,447 pairs and 0.50 [0.48,
+    0.51] for the three-seed neural monitor over 32,406 attempts, in every solve-rate tier; it reached
+    0.54 at 40k and 0.56 at 60k tokens, when 69% and 23% of runs were still active. At a 75k cap, learned
+    restart beat matched random restart by -0.66 to +1.98 points, almost all from between-task allocation
+    (within-task term -0.11 to +0.24). Continuation had a strictly higher solve rate at strictly lower
+    mean token cost than all 56 restart configurations at the 75k cap, and Pareto-dominated 216 of 224
+    overall (7 ties at 30k, one 100k point adding 0.0033 points for 376 more tokens), e.g. SWE-agent with
+    Qwen3.5 28.71% at 68.10k tokens against 20.66% at 69.93k for median learned restart.'
+  conditions: 147,002 traces from Nebius SWE-rebench and NVIDIA Open-SWE-Traces in four open-weight settings
+    (OpenHands with Qwen3-Coder-480B-A35B, Qwen3.5-122B-A10B and MiniMax-M2.5; SWE-agent with Qwen3.5-122B-A10B);
+    outcomes cluster strongly by task (ICC 0.71 to 0.82); replay of recorded attempts with cold restarts
+    only (stopping without a restart and restarts that keep prior edits are argued, not replayed); unseen-repository
+    cross-validation; independent of the monitors it tests
+  direction: contradicts
+  measured: true
+  locator: Abstract; §III-B to III-F; §IV-A Table I; §IV-B; §IV-C Tables II-III, Fig. 1; §IV-D Tables
+    IV-VI, Fig. 3; §VI
+- source: 'Tianyu Chen, Xinran Zhao, Vijay Viswanathan, Shoubin Yu, Mingyuan Zhou, Tongshuang Wu (UT Austin,
+    Carnegie Mellon University, UNC Chapel Hill), "Knowing When to Stop: The Evidence-Action Gap in Coding
+    Agents", https://arxiv.org/abs/2610.31895'
+  date: '2026-10-22'
+  task: Inject twelve environment blockers (persistent barriers such as a read-only or root-owned source,
+    verification limits, faults that clear on retry, an already-fixed bug) into solvable SWE-smith repair
+    tasks; mark the step where the agent's own tool output makes the blocker evident; compare a basic
+    interface (which already allows finishing with verified=false) with one that adds an escalate_to_human
+    action and an instruction that handing off persistent infrastructure problems is acceptable; separately
+    test a rule-based harness monitor that matches evidence patterns in tool output and injects a reminder
+    with a pre-filled ticket
+  effect: 'Persistent barriers without the escalation action: 98.6% of runs collected sufficient evidence,
+    by a mean 7.51 steps, then issued 38.9 more calls; 34.0% ran to the 80-step limit and 20.3% ended
+    within ten steps of the evidence. With it: 17.5 calls, 6.7% at the limit, 45.7% within ten steps;
+    runs with an unsafe request (guessing or reading credentials, removing or skipping tests) after the
+    evidence fell from 3.89% to 0.68%, and every unsafe request came after it (Gemini 3.5 Flash 18.0%
+    of runs without the action). Limit endings fell 36.6 to 73.3 points for the two Gemini models, Claude
+    Haiku 4.5 and Kimi K2.5 and were already 0% for GPT-5.6 Sol and Terra; Qwen3-Coder-30B ticketed only
+    19.7% of blocked runs. Ten runs escalated on a fault that cleared on retry, and GPT-5.6 Terra''s recoverable-fault
+    repair success fell from 70.1% to 63.7%. Under early sandbox loss, 79.3% of Kimi K2.5''s and 73.4%
+    of Gemini 3.5 Flash''s post-evidence calls repeated an earlier call, against 5.9% of Claude Haiku
+    4.5''s (74.0 calls) and 4.5% of GPT-5.6 Terra''s. Harness monitor on 102 held-out SWE-bench Verified
+    tasks (Qwen3-Coder-30B): accepted escalations 16.3% to 42.5% and success after a scripted restoration
+    7.6% to 21.8%; clean-task success 50.3% against 49.0%, which failed the authors'' pre-set noninferiority
+    criterion (lower bound -10.71 points), and initial step-limit endings were 1 against 0 runs. Tickets:
+    74.1% rated sufficient by an LLM judge; 35.7% left the agent''s own progress partly described.'
+  conditions: 102 SWE-smith tasks from ten Python repositories, 19,371 trajectories, 9,684 paired runs
+    over eight configurations (GPT-5.6 Sol and Terra, Gemini 3.1 Pro and 3.5 Flash, Claude Haiku 4.5,
+    Kimi K2.5, Qwen3-Coder 480B and 30B); 80-step budget; one paired run per model, task and condition;
+    evidence point and unsafe requests labeled by rule-based cards; synthetic blockers; the escalation
+    action and its instruction are tested together; the monitor follow-up uses one model and bundles the
+    reminder with a ticket template; the authors' own benchmark and scaffolds
+  direction: supports
+  measured: true
+  locator: §1; §2.1-2.3 Table 1; §3.2 Tables 2-3, Fig. 3; §3.3 Fig. 4; §4 Table 4; §5 Table 5; App. A;
+    App. C Table 13; App. F Table 24
 related:
 - 7.b.iii
 - 9.b.i
@@ -420,6 +606,8 @@ related:
 - 2.b.i
 - 7.b.ii
 - 9.a.i
+- 10.b.i
+- 9.b.iii
 absorbs:
 - legacy_id: P28
   name: Infinite-loop prevention by hashing recent calls
@@ -485,17 +673,24 @@ provenance:
   sub_type: termination
   harness_role: control_loop
   action: add
-caveats: 'Most of the measured evidence is small, bundled or from single runs: the desktop study reports
-  single point estimates with fixed, unswept thresholds and an LLM judge inside its loop breaker; the
-  production A/B test bundles loops with other misbehaviors and judges recovery with an LLM; the stuck-stop,
-  reminder and blocker controls ran once on one benchmark with an 8B open model under aggressive 4,096-token
-  summarization; and VeRO''s items come from bundled optimizer runs. Stopping is the least supported part:
-  ending stuck runs lost 3.4 points on that small model, a rule-based abandon never fired for a frontier
-  terminal agent across 63 runs, advisory controllers raised cost with no gain on 21 tasks, and a learned
-  stop monitor saved 4.5% for one agent and nothing for another, so treat the stop as a backstop to test.
-  Repetition is not failure: identical repeats were rare after tool faults while retries with changed
-  arguments were common, blind retries were as frequent in passing coding runs as in failing ones, and
-  the one fix that removed most loops in the summarization study was training on the agent''s own loops
-  (57.3% to 6.1%), not a harness rule. Gains depend on model and budget, and newer is not safer: a loop-prone
-  model gained up to 4.24 points from forced changes where a strong one gained 0.04 at 100 steps, and
-  in production Claude Opus 4.5 looped more often than Claude Sonnet 4.5 (3.59% against 2.18%).'
+caveats: 'Most of the measured evidence is small, bundled or single-run: the desktop study reports single
+  point estimates with fixed, unswept thresholds and an LLM judge inside its loop breaker; the production
+  A/B test bundles loops with other misbehaviors and judges recovery with an LLM; the reminder study ran
+  each of its 1,350 coding trajectories once and judged responses with an LLM; the small-model desktop
+  result bundles an end-of-task check for two of three models; and the blocker study uses synthetic environment
+  faults scored by rule-based cards and tested its harness monitor on one small model, where it could
+  not show that clean-task success held (49.0% against 50.3%, outside the authors'' pre-set noninferiority
+  bound). Stopping is the least supported part: ending stuck runs lost 3.4 points on a small model, a
+  rule-based abandon never fired for a frontier terminal agent across 63 runs, a learned stop monitor
+  saved 4.5% for one agent and nothing for another, and on 147,002 replayed open-weight coding traces
+  early-failure predictors ranked attempts on the same task at chance and restarts from scratch never
+  beat continuing; the clear gain from stopping is on tasks that truly need outside help, and even there
+  an explicit stop action caused premature handoffs on faults that cleared on retry. Warnings change behavior
+  more than outcomes: reminders on three current coding backbones produced substantive changes but no
+  aggregate repair gain, warnings on identical calls rarely stuck, a small desktop model repeated the
+  warned action in 61.5% of cases, and the one fix that removed most loops in the summarization study
+  was training on the agent''s own loops (57.3% to 6.1%), not a harness rule. Gains and failure modes
+  depend on model and budget, and newer is not safer: a loop-prone model gained up to 4.24 points from
+  forced changes where a strong one gained 0.04 at 100 steps, exact repeats made up 79.3% of one model''s
+  calls after a blocker and 5.9% of another''s, and in production Claude Opus 4.5 looped more often than
+  Claude Sonnet 4.5 (3.59% against 2.18%).'

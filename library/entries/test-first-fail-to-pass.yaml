@@ -17,55 +17,97 @@ evidence_domains:
 - code-generation
 categories:
 - verification.spend
-summary: 'Make a coding agent''s test a real check: write it before any source edit, admit it only if it fails
-  on the unpatched code, then harden it against plausible wrong fixes or have a separate strong model write
-  it and hold it fixed while the agent repairs. A test written together with the fix shares the fix''s mistakes
-  and adds little (58.9% to 61.4% resolved for GPT-5-mini); written first and hardened, it reached 69.4%, at
-  $0.84 against $0.39 per issue. Frozen tests from GPT-5.6-sol raised it from 81.5% to 85.7% on SWE-bench Verified
-  but only 0.7 points on SWE-bench Pro, and tests from a weak test writer lowered a repair agent from 61.2%
-  to 57.3%.'
-how: '1. Start from the current agent as the baseline: resolve rate, cost and steps per issue with no test,
-  and, for each check that passed after the agent''s first edit, whether it also passes when replayed on the
-  unpatched code (46.0% did for GPT-5.6-sol in one study). 2. Have the agent write the test before any source
-  edit, run it on the unpatched code and reject it unless it fails there. Asserting the exact expected behavior
-  matters more than printing values. In one study with GPT-5-mini, a test written together with the fix gave
-  61.4% resolved against 58.9% without, at $0.56 against $0.39 per issue; joint test and fix failures ran at
-  1.87 times the rate expected if they were independent, and 48.2% of unresolved runs had their own test passing
-  on a wrong fix. Dropping the test-first phase cost 7.0 points. 3. Harden the test against plausible wrong
-  fixes: run it against a few mutated versions of the fix (symptom suppressed, incomplete fix, input-specific
-  shortcut) and strengthen it until they fail. Injected reproduction tests that also passed wrong fixes added
-  nothing to the fix rate (+0.0 points) while strict ones added 8.5; the full loop took GPT-5-mini from 58.9%
-  to 69.4%, at $0.84 against $0.39 per issue. 4. Alternatively, separate and freeze: a separate run writes
-  the test from the issue, the harness admits it only if it fails on the unpatched code, and the repair agent
-  then edits source only, with the test held fixed. First check the test writer on past issues: its tests should
-  fail on the unpatched code and pass on the known fix (87.8% of SWE-bench Verified issues for GPT-5.6-sol,
-  61.0% for Codex-5.3, 22.2% for an untrained Qwen3.5-35B-A3B). Frozen tests from GPT-5.6-sol raised a Qwen
-  repair agent from 61.2% to 65.3%, while tests from the untrained Qwen model lowered it to 57.3%. 5. A cheaper
-  step on its own: have the harness tell the agent when a passing check also passes on the unpatched code (a
-  median 11.0 s per run). It cut runs closing on such checks from 23.8% to 13.6% but did not change the resolve
-  rate. 6. Measure with paired runs against the no-test baseline at matched spend where you can, several runs
-  per arm: resolve rate, cost and steps per issue, and the share of kept tests that fail on the unpatched code
-  and reject mutated fixes.'
+summary: 'A coding agent''s test only counts as a check if it fails before the fix, covers each behavior
+  the issue asks for and rejects plausible wrong fixes. Write it before any source edit and harden it,
+  or have a separate strong model write it and hold it fixed while the agent repairs. Done this way it
+  pays: written first and hardened, a test took GPT-5-mini from 58.9% to 69.4% resolved (at $0.84 against
+  $0.39 per issue); one test per behavior the issue states, with failing runs turned into diagnoses, gained
+  8.0 to 8.9 points over two baseline agents on SWE-bench Pro bug fixes (averaged over five current models);
+  and a search steered by whether the agent''s reproduction fails with its fix reverted beat eight independent
+  samples (52.8% against 46.8% on SWE-bench Verified) at 48.1% of their agent steps, falling to 47.4%
+  without that check. Done loosely it does not: a test written together with the fix added 2.5 points,
+  a single reproduction test handed to the agent as its target did not help, tests from a weak writer
+  lowered a repair agent from 61.2% to 57.3%, frozen tests from GPT-5.6-sol added 4.2 points on SWE-bench
+  Verified but 0.7 on SWE-bench Pro, and even the best current test writers reproduced hard multi-language
+  issues on 59% to 68% of tasks and accepted only half to two thirds of correct alternative fixes, so
+  check the writer before trusting its tests.'
+how: '1. Start from the current agent as the baseline: resolve rate, cost and steps per issue with no
+  test step, whether its scaffold already writes a reproduction script first (mini-SWE-agent''s default
+  workflow does), and, for each check that passed after the agent''s first edit, whether it also passes
+  when replayed on the unpatched code (46.0% did for GPT-5.6-sol in one study). 2. Have the agent write
+  the test before any source edit, one test per behavior the issue asks for, run it on the unpatched code
+  and reject it unless it fails there. Make it assert the expected behavior rather than print values:
+  a test with no assertions cannot reject a wrong fix, and in one study the median reproduction test of
+  an untrained open model had none. In one study with GPT-5-mini, a test written together with the fix
+  gave 61.4% resolved against 58.9% without, at $0.56 against $0.39 per issue; joint test and fix failures
+  ran at 1.87 times the rate expected if they were independent, and 48.2% of unresolved runs had their
+  own test passing on a wrong fix. Dropping the test-first phase cost 7.0 points. A single reproduction
+  test used as the target can stop the agent at a partial fix: with GPT-5.4, replacing the agent''s own
+  reproduction step with tests from three published generators resolved 71 to 73 of 100 issues against
+  74, while one test per stated behavior, with failing runs turned into debugger-grounded diagnoses and
+  a completeness check before submission, raised the average over five current models on SWE-bench Pro
+  Python bug fixes from 50.5% and 51.4% (two baseline agents) to 59.4%, at $0.64 against $0.52 and $0.40
+  per issue. 3. Harden the test against plausible wrong fixes: run it against a few mutated versions of
+  the fix (symptom suppressed, incomplete fix, input-specific shortcut) and strengthen it until they fail.
+  Injected reproduction tests that also passed wrong fixes added nothing to the fix rate (+0.0 points)
+  while strict ones added 8.5; the full loop took GPT-5-mini from 58.9% to 69.4%, at $0.84 against $0.39
+  per issue; training a test writer to reject mutants and wrong sibling repairs raised its rejection of
+  wrong repairs from 73.0% to 87.4% and an open model''s resolve rate from 35.2% to 43.0%. Do not harden
+  into implementation details the issue does not require: on 619 hard tasks in ten languages, suites from
+  three leading current writers (GPT-5.6-sol in Codex, Claude Fable 5.1 and Claude Opus 5 in Claude Code)
+  rejected 83.74% to 88.57% of wrong patches but accepted only 50.20% to 66.76% of correct alternative
+  ones. 4. Alternatively, separate and freeze: a separate run writes the test from the issue, the harness
+  admits it only if it fails on the unpatched code, and the repair agent then edits source only, with
+  the test held fixed. First check the test writer on past issues in each language you serve: its tests
+  should fail on the unpatched code, pass on the known fix and accept other correct fixes. 87.8% of SWE-bench
+  Verified issues met the first two for GPT-5.6-sol, 61.0% for Codex-5.3 and 22.2% for an untrained Qwen3.5-35B-A3B;
+  across eight languages the best agent, Claude Code with Claude Opus 5, wrote a valid reproduction test
+  for 82.5% of Python issues but 52.5% of C++ issues. Frozen tests from GPT-5.6-sol raised a Qwen repair
+  agent from 61.2% to 65.3%, while tests from the untrained Qwen model lowered it to 57.3%. 5. Spend extra
+  attempts by this check rather than by more samples: re-run the agent''s reproduction with its patch
+  reverted, give no credit when it passes both ways, stop when it confirms the fix, and drop the location
+  when the reproduction passes both ways. In one study with an open 30B model this search resolved 52.8%
+  of SWE-bench Verified against 46.8% for eight independent samples, using 48.1% of their agent steps,
+  and 47.4% without the reverted run. A cheaper step on its own: have the harness tell the agent when
+  a passing check also passes on the unpatched code (a median 11.0 s per run); it cut runs closing on
+  such checks from 23.8% to 13.6% but did not change the resolve rate. 6. Measure with paired runs against
+  the no-test baseline and against more samples at the same agent steps, several runs per arm and per
+  language you serve: resolve rate, cost and steps per issue, and the share of kept tests that fail on
+  the unpatched code, reject mutated or known-wrong fixes and accept known-correct alternative fixes.'
 detect:
   static: a test step that runs after or alongside the fix, with no check that the test fails on the unpatched
-    code
-  traces: the agent's own test passing on a fix that the reference tests reject; tests that also pass on the
-    unpatched code; runs that submit right after their own new test passes
-  evals: resolve rate with and without the test step at matched spend; for a separate test writer, the share
-    of past issues where its test fails on the unpatched code and passes on the known fix
+    code; agent-written tests with no assertions
+  traces: the agent's own test passing on a fix that the reference tests reject; tests that also pass
+    on the unpatched code or with the fix reverted; a single test for an issue that states several required
+    behaviors; runs that submit right after their own new test passes
+  evals: resolve rate with and without the test step at matched spend, and against more independent samples
+    at the same agent steps; for a separate test writer, per language, the share of past issues where
+    its test fails on the unpatched code and passes on the known fix, and how often it rejects known-correct
+    alternative fixes
 impact:
   quality:
     effect: improves
     size: medium
-    when: written first and hardened, GPT-5-mini 58.9% to 69.4% resolved (Tan, Jul 2026); frozen tests from
-      GPT-5.6-sol 81.5% to 85.7% on SWE-bench Verified but +0.7 on SWE-bench Pro, and tests from a weak writer
-      cut a repair agent from 61.2% to 57.3% (Tao, Sep 2026)
+    when: written first and hardened, GPT-5-mini 58.9% to 69.4% resolved (Tan, Jul 2026); one test per
+      behavior in the issue plus runtime diagnosis 50.5% and 51.4% to 59.4% on SWE-bench Pro bug fixes
+      averaged over five current models, while a single reproduction test used as the target resolved
+      71 to 73 of 100 against 74 (Guo, Jul 2026); a search steered by the fail-with-the-fix-reverted check
+      52.8% on SWE-bench Verified against 46.8% for eight independent samples, 47.4% without the check
+      (Mohsin, Oct 2026); frozen tests from GPT-5.6-sol 81.5% to 85.7% on SWE-bench Verified but +0.7
+      on SWE-bench Pro, and tests from a weak writer cut a repair agent from 61.2% to 57.3% (Tao, Sep
+      2026); the best current test writers accepted 50.20% to 66.76% of correct alternative fixes (Lu,
+      Oct 2026)
     basis: evidence
   cost:
     effect: degrades
     size: medium
-    when: $0.39 per issue with no test, $0.56 with a test written alongside the fix, $0.84 written first and
-      hardened (GPT-5-mini; Tan, Jul 2026); the frozen-test gains are not compute-matched (Tao, Sep 2026)
+    when: $0.39 per issue with no test, $0.56 with a test written alongside the fix, $0.84 written first
+      and hardened (GPT-5-mini; Tan, Jul 2026); one test per behavior plus diagnosis $0.64 against $0.40
+      to $0.52 per issue on SWE-bench Pro and $0.43 against $0.22 to $0.23 on SWE-bench Verified (Guo,
+      Jul 2026); spent instead of more samples, the reverted-tree search used 48.1% of the agent steps
+      of eight independent samples, though 3.2 times those of a single attempt (Mohsin, Oct 2026); writing
+      a reproduction test cost $0.44 (GPT-6 Astra in Codex) to $1.15 (Claude Opus 5 in Claude Code) per
+      issue (Kusama, Sep 2026); the frozen-test gains are not compute-matched (Tao, Sep 2026)
     basis: evidence
   performance:
     effect: degrades
@@ -78,8 +120,8 @@ impact:
   governance:
     effect: improves
     size: small
-    when: code owners reviewing Google's AI-generated fixes strongly preferred fixes with a fail-to-pass reproduction
-      test (Cheng, Jan 2026)
+    when: code owners reviewing Google's AI-generated fixes strongly preferred fixes with a fail-to-pass
+      reproduction test (Cheng, Jan 2026)
     basis: evidence
   brand:
     effect: unknown
@@ -88,106 +130,112 @@ impact:
 measure:
 - method: experiment
   tier: 3
-  how: 'paired runs against the no-test baseline, at matched spend where possible, several runs per arm: resolve
-    rate, cost and steps per issue, and the share of kept tests that fail on the unpatched code and reject
-    mutated fixes'
+  how: 'paired runs against the no-test baseline and against spending the same agent steps on more independent
+    samples, several runs per arm and per language you serve: resolve rate, cost and steps per issue,
+    and, for kept tests, the share that fail on the unpatched code, pass on the known fix, reject mutated
+    or known-wrong fixes and accept known-correct alternative fixes'
 - method: monitor
-  how: 'in production traces: the share of the agent''s own passing tests that also pass on the unpatched code,
-    and fixes whose own test passes but whose review or reference tests fail'
+  how: 'in production traces: the share of the agent''s own passing tests that also pass on the unpatched
+    code or with the fix reverted, tests with no assertions, issues that state several behaviors but get
+    a single test, and fixes whose own test passes but whose review or reference tests fail'
 evidence:
 - source: 'Yuhao Tan, Zhibang Yang, Fangkai Yang, et al. (Nanjing University, Peking University, Microsoft),
     "Beyond Fail-to-Pass: Iterative Hardening of Co-Generated Bug Reproduction Tests and Fixes", https://arxiv.org/abs/2607.19843'
   date: '2026-07-22'
-  task: Have the same agent write a reproduction test with its fix (cogeneration) against fix only, then write
-    the test before any source edit and harden test and fix over rounds against LLM-generated mutants of the
-    fix
-  effect: 'Table 2 (OpenHands with GPT-5-mini, 433 issues): fix only 58.9% resolved at $0.39 per issue; fix
-    plus test in one run 61.4% at $0.56, its test failing on the buggy code and passing on the reference fix
-    in 72.7%; CoHarden 69.4% at $0.84 (78.9%). Table 5: without the test-first phase 62.4%; without hardening
-    61.0% (82.6% fail-to-pass). §2.3: in 80 of 166 unresolved cogeneration runs (48.2%) the run''s own test
-    passed on its wrong fix; joint test and fix failure 19.9%, 1.87 times the 10.6% expected if independent.
-    Table 1, separately generated tests injected into the fix agent: strict tests 67.3% -> 75.8% (+8.5, 552
-    pairs), lax tests that also pass wrong fixes 69.5% -> 69.5% (+0.0, 552), tests that fail the reference
-    fix 44.5% -> 40.9% (-3.6, 474). Table 3: with GPT-5.4 and Claude Opus 4.5, CoHarden 76.2% and 78.7% against
-    70.0% and 70.8% for fix plus test in one run, at $6.69 against $4.26 and $18.07 against $13.99. A budget-matched
-    5-round self-refinement loop reached 63.8%.'
-  conditions: OpenHands; GPT-5-mini for the main results, GPT-5.4 and Claude Opus 4.5 for cogeneration methods
-    only (no fix-only baseline with them); 433-issue intersection of SWE-bench Verified and SWT-bench Verified,
-    plus 276 SWE-bench Lite issues; one run per issue; 5 hardening rounds with up to 12 mutants per round (mutant
-    generation 9.5% of cost); Python only; no significance tests; the authors propose CoHarden
+  task: Have the same agent write a reproduction test with its fix (cogeneration) against fix only, then
+    write the test before any source edit and harden test and fix over rounds against LLM-generated mutants
+    of the fix
+  effect: 'Table 2 (OpenHands with GPT-5-mini, 433 issues): fix only 58.9% resolved at $0.39 per issue;
+    fix plus test in one run 61.4% at $0.56, its test failing on the buggy code and passing on the reference
+    fix in 72.7%; CoHarden 69.4% at $0.84 (78.9%). Table 5: without the test-first phase 62.4%; without
+    hardening 61.0% (82.6% fail-to-pass). §2.3: in 80 of 166 unresolved cogeneration runs (48.2%) the
+    run''s own test passed on its wrong fix; joint test and fix failure 19.9%, 1.87 times the 10.6% expected
+    if independent. Table 1, separately generated tests injected into the fix agent: strict tests 67.3%
+    -> 75.8% (+8.5, 552 pairs), lax tests that also pass wrong fixes 69.5% -> 69.5% (+0.0, 552), tests
+    that fail the reference fix 44.5% -> 40.9% (-3.6, 474). Table 3: with GPT-5.4 and Claude Opus 4.5,
+    CoHarden 76.2% and 78.7% against 70.0% and 70.8% for fix plus test in one run, at $6.69 against $4.26
+    and $18.07 against $13.99. A budget-matched 5-round self-refinement loop reached 63.8%.'
+  conditions: OpenHands; GPT-5-mini for the main results, GPT-5.4 and Claude Opus 4.5 for cogeneration
+    methods only (no fix-only baseline with them); 433-issue intersection of SWE-bench Verified and SWT-bench
+    Verified, plus 276 SWE-bench Lite issues; one run per issue; 5 hardening rounds with up to 12 mutants
+    per round (mutant generation 9.5% of cost); Python only; no significance tests; the authors propose
+    CoHarden
   direction: supports
   measured: true
-  locator: Abstract; §2.2 Table 1; §2.3 Figure 2; §3; §4.1 Table 2; §4.2 Tables 3-4; §4.3 Table 5; App. A.3;
-    App. B.2
+  locator: Abstract; §2.2 Table 1; §2.3 Figure 2; §3; §4.1 Table 2; §4.2 Tables 3-4; §4.3 Table 5; App.
+    A.3; App. B.2
 - source: 'Leitian Tao, Baolin Peng, Haorui Wang, et al. (University of Wisconsin-Madison, Microsoft Research),
     "ExecCritic: Learn to Test, Test to Improve for Coding Agents", https://arxiv.org/abs/2609.09133'
   date: '2026-09-08'
-  task: Have a separate test agent write a repository-native test from the issue, admit it only if it fails
-    on the unpatched code, freeze it, and let the repair agent revise source from its results; vary who writes
-    the test while holding the repair agent fixed
-  effect: '§5.2.1: with the untrained Qwen3.5-35B-A3B repair agent fixed, no test 61.2% resolved; tests from
-    the same untrained model 57.3% (-3.9); tests from GPT-5.6-sol 65.3% (+4.1); oracle fail-to-pass tests 69.4%.
-    GPT-5.6-sol with generated tests: SWE-bench Verified 81.5% -> 85.7% (+4.2), oracle 89.7%; SWE-bench Pro
-    61.6% -> 62.3% (+0.7), oracle 73.4%. Table 1, tests that fail on the unpatched code and pass on the reference
-    fix (one generation per issue): Qwen3.5-35B-A3B 22.2%, after SFT 39.6%, after RL 62.2%; Codex-5.3 61.0%;
-    DeepSeek-V4-Flash 73.4%; GPT-5.6-sol 87.8%. Table 2: trained test and repair agents together 72.6% against
-    68.3% for the trained repair agent alone. Authors: "when the same trajectory writes both the patch and
-    the test, their errors can agree and create false confidence"; the composed gain "reflects the full system,
-    including additional test-generation and revision computation, rather than a compute-matched improvement."'
+  task: Have a separate test agent write a repository-native test from the issue, admit it only if it
+    fails on the unpatched code, freeze it, and let the repair agent revise source from its results; vary
+    who writes the test while holding the repair agent fixed
+  effect: '§5.2.1: with the untrained Qwen3.5-35B-A3B repair agent fixed, no test 61.2% resolved; tests
+    from the same untrained model 57.3% (-3.9); tests from GPT-5.6-sol 65.3% (+4.1); oracle fail-to-pass
+    tests 69.4%. GPT-5.6-sol with generated tests: SWE-bench Verified 81.5% -> 85.7% (+4.2), oracle 89.7%;
+    SWE-bench Pro 61.6% -> 62.3% (+0.7), oracle 73.4%. Table 1, tests that fail on the unpatched code
+    and pass on the reference fix (one generation per issue): Qwen3.5-35B-A3B 22.2%, after SFT 39.6%,
+    after RL 62.2%; Codex-5.3 61.0%; DeepSeek-V4-Flash 73.4%; GPT-5.6-sol 87.8%. Table 2: trained test
+    and repair agents together 72.6% against 68.3% for the trained repair agent alone. Authors: "when
+    the same trajectory writes both the patch and the test, their errors can agree and create false confidence";
+    the composed gain "reflects the full system, including additional test-generation and revision computation,
+    rather than a compute-matched improvement."'
   conditions: SWE-bench Verified (500) and SWE-bench Pro; Orchard harness; up to 5 test-submission attempts,
-    up to 5 revision rounds of 40 turns, submission forced once the frozen test passes; resolved rates are
-    means of three repair runs reusing one generated test per issue; issues whose test never failed on the
-    unpatched code keep the no-test patch; GPT-5.6-sol at medium effort; not compute-matched; the authors propose
-    the scaffold and its training recipe
+    up to 5 revision rounds of 40 turns, submission forced once the frozen test passes; resolved rates
+    are means of three repair runs reusing one generated test per issue; issues whose test never failed
+    on the unpatched code keep the no-test patch; GPT-5.6-sol at medium effort; not compute-matched; the
+    authors propose the scaffold and its training recipe
   direction: mixed
   measured: true
   locator: Abstract; §1; §2; §3.1-3.2; §5.1; §5.2.1 Figure 5; §5.2.2 Table 1; §5.2.3 Table 2; App. A.3
-- source: Runxiang Cheng, Michele Tufano, José Cambronero, et al. (Google), "Dynamic Cogeneration of Bug Reproduction
-    Test in Agentic Program Repair", https://arxiv.org/abs/2601.19066
+- source: Runxiang Cheng, Michele Tufano, José Cambronero, et al. (Google), "Dynamic Cogeneration of Bug
+    Reproduction Test in Agentic Program Repair", https://arxiv.org/abs/2601.19066
   date: '2026-01-27'
   task: Instruct Google's production repair agent to return a reproduction test with its fix (in any order,
     test first, or test last) against fix only or test only, on internal bugs
-  effect: '§5.1: all three cogeneration prompts "produce at least one plausible fix for a similar number of
-    bugs compared to Fix-only" (pass@k plotted in Figure 2, not tabulated); the agent took more steps when
-    told to prioritize the test. Table 2: told to write the test first, the agent edited a test first in 78.66%
-    of runs (test-last 4.16%, freeform 24.54%, fix only 2.27%). Table 3: probability of a plausible fix given
-    a test that fails on the bug and passes on the agent''s fix, 0.53 test-first against 0.45 freeform and
-    test-last. Table 4 (freeform): plausible fix in 0.14 of patches with no test, 0.24 with a test, 0.44 when
-    the test fails on the bug and passes on the fix. §2.2: code owners reviewing the agent''s fixes "strongly
-    prefer fix patches to also have an accompanying fail-to-pass BRT"; 39% of human-written null-pointer fixes
-    in 2024 changed a test.'
-  conditions: Gemini 2.5 Pro at temperature 0.2; 120 human-reported Google bugs from May to September 2025
-    (C++ 36, Java 34, Go 17, Python 17, Kotlin 14, Dart 2); 20 runs per bug and configuration with a 25-step
-    limit; plausibility judged by the developer's reproduction test; v1 (Jan 2026) and v3 (Aug 2026) report
-    the same tables; the code-owner preference is qualitative
+  effect: '§5.1: all three cogeneration prompts "produce at least one plausible fix for a similar number
+    of bugs compared to Fix-only" (pass@k plotted in Figure 2, not tabulated); the agent took more steps
+    when told to prioritize the test. Table 2: told to write the test first, the agent edited a test first
+    in 78.66% of runs (test-last 4.16%, freeform 24.54%, fix only 2.27%). Table 3: probability of a plausible
+    fix given a test that fails on the bug and passes on the agent''s fix, 0.53 test-first against 0.45
+    freeform and test-last. Table 4 (freeform): plausible fix in 0.14 of patches with no test, 0.24 with
+    a test, 0.44 when the test fails on the bug and passes on the fix. §2.2: code owners reviewing the
+    agent''s fixes "strongly prefer fix patches to also have an accompanying fail-to-pass BRT"; 39% of
+    human-written null-pointer fixes in 2024 changed a test.'
+  conditions: Gemini 2.5 Pro at temperature 0.2; 120 human-reported Google bugs from May to September
+    2025 (C++ 36, Java 34, Go 17, Python 17, Kotlin 14, Dart 2); 20 runs per bug and configuration with
+    a 25-step limit; plausibility judged by the developer's reproduction test; v1 (Jan 2026) and v3 (Aug
+    2026) report the same tables; the code-owner preference is qualitative
   direction: mixed
   measured: true
   locator: §2.2.1-2.2.2; §3.1 Listings 1-3; §4.1-4.2; §5.1; §5.2 Tables 2-3; §5.3.1 Table 4
-- source: 'Xiaonan Xu, Wenjing Wu (Georgia Tech, University of Colorado Boulder), "Validation Evidence in LLM
-    Repair Agents: How Much of What Passes Actually Tests the Bug?", https://arxiv.org/abs/2607.28871'
+- source: 'Xiaonan Xu, Wenjing Wu (Georgia Tech, University of Colorado Boulder), "Validation Evidence
+    in LLM Repair Agents: How Much of What Passes Actually Tests the Bug?", https://arxiv.org/abs/2607.28871'
   date: '2026-07-30'
-  task: Replay every check a repair agent ran after its first edit (repository tests it chose, its own scripted
-    oracles and print probes) on the unpatched code, its candidate and the developer fix, and test whether
-    telling the agent when a passing check also passes on the unpatched code changes how it closes
-  effect: 'Table 3: of 2,548 passing checks with evaluable replays (3,730 events in 643 runs), 1,141 were regression-only
-    and 30 misleading, so 46.0% also passed on the unpatched code; 26.9% of the checks that failed on the unpatched
-    code and passed on the candidate also failed on the developer fix. 23.8% of baseline runs submitted with
-    only such non-discriminating passing evidence. Table 4 (preregistered, 110 tasks, 2 runs per arm): evidence-inadequate
-    closure 23.8% baseline, 21.4% with a matched generic reminder, 13.6% with bug-contrast feedback (feedback
-    minus reminder -7.8 points, 95% CI -12.9 to -2.7, p=0.0029); official resolution 65.9%, 66.0% and 66.8%
-    (feedback minus reminder +0.48 points, CI -3.73 to 4.69). Table 5: the replay added a median 11.0 s per
-    run; mean wall time 390, 381 and 440 s. Exploratory 20-task replications: baseline evidence-inadequate
-    closure 40.5% for gpt-5.6-terra against 18.9% for gpt-5.6-sol, and 8.3% under a plan-execute-verify scaffold;
-    on terra the reminder alone matched the full effect.'
+  task: Replay every check a repair agent ran after its first edit (repository tests it chose, its own
+    scripted oracles and print probes) on the unpatched code, its candidate and the developer fix, and
+    test whether telling the agent when a passing check also passes on the unpatched code changes how
+    it closes
+  effect: 'Table 3: of 2,548 passing checks with evaluable replays (3,730 events in 643 runs), 1,141 were
+    regression-only and 30 misleading, so 46.0% also passed on the unpatched code; 26.9% of the checks
+    that failed on the unpatched code and passed on the candidate also failed on the developer fix. 23.8%
+    of baseline runs submitted with only such non-discriminating passing evidence. Table 4 (preregistered,
+    110 tasks, 2 runs per arm): evidence-inadequate closure 23.8% baseline, 21.4% with a matched generic
+    reminder, 13.6% with bug-contrast feedback (feedback minus reminder -7.8 points, 95% CI -12.9 to -2.7,
+    p=0.0029); official resolution 65.9%, 66.0% and 66.8% (feedback minus reminder +0.48 points, CI -3.73
+    to 4.69). Table 5: the replay added a median 11.0 s per run; mean wall time 390, 381 and 440 s. Exploratory
+    20-task replications: baseline evidence-inadequate closure 40.5% for gpt-5.6-terra against 18.9% for
+    gpt-5.6-sol, and 8.3% under a plan-execute-verify scaffold; on terra the reminder alone matched the
+    full effect.'
   conditions: gpt-5.6-sol at high effort in an unconstrained tool loop capped at 200 responses; 55 SWE-bench
-    Verified and 55 SWE-rebench tasks across 64 repositories; agent-written test files stripped before official
-    evaluation; both point estimates fall below the prespecified 10-point smallest effect of interest; one
-    model family; replay code available on request only
+    Verified and 55 SWE-rebench tasks across 64 repositories; agent-written test files stripped before
+    official evaluation; both point estimates fall below the prespecified 10-point smallest effect of
+    interest; one model family; replay code available on request only
   direction: supports
   measured: true
   locator: Abstract; §3.1-3.4; §4.2-4.3 Tables 1-2; §5.1 Table 3; §5.3-5.5 Tables 4-5; §5.6 Table 6; §6.3
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900v2
   date: '2026-02-08'
   task: Reserve test writing for bugs with explicit repro conditions
   effect: 'Exploratory only: 8 SWE-bench Verified issues appear both in encourage-prompt Fail->Success-with-new-tests
@@ -195,28 +243,139 @@ evidence:
     themes summarized with GPT-5.4 help. Authors: "necessarily limited", no issue taxonomy tested.'
   direction: supports
   measured: false
-  locator: 'v2 (Apr 2026): §5.1.1'
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+  locator: 'v2 (Apr 2026): §5.1.1; this exploratory analysis is not in v3 (Nov 2026)'
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900
   date: '2026-02-08'
-  task: Turn print-probe tests into assertion-based oracles
-  effect: 'Recommendation from the discussion, untested. Motivating data: value-revealing prints outnumber
-    assertions for every model (e.g. Claude Opus 4.5 25.00 prints vs 5.16 assertions per resolved task; MiniMax
-    M2 34.06 vs 7.37); 69.7-77.5% of prints inspect raw values; assertions are mostly property (33.6-41.4%)
-    or exact-value (34.5-42.9%) checks, relational checks 3.0-7.9%.'
+  task: Count assertions against value-revealing prints in agent-written tests (v2 also recommended turning
+    print-probe tests into assertion-based oracles)
+  effect: 'Descriptive, untested as an intervention. v3 (Nov 2026): value-revealing prints outnumber assertions
+    for all five analyzed models on solved and unsolved issues (Table IV, per resolved task with tests:
+    Claude Opus 4.5 19.96 prints against 5.12 assertions; MiniMax M2 30.73 against 7.36); 70.1-77.9% of
+    prints show concrete values such as returned results or object fields (Table VI); 51.5-59.7% of assertions
+    require an exact expected value, and checks accepting a range, an approximate value or an expected
+    exception are 3.5-9.2% (Table V). v2 (Apr 2026) recommended converting prints into assertions; v3
+    drops the recommendation and says only that "Evaluations should distinguish these two forms of test
+    content."'
   direction: supports
   measured: false
-  locator: 'v2 (Apr 2026): §4 Tables 4-6, §6.1, §8'
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+  locator: 'v3 (Nov 2026): §IV Tables IV-VI, §VI-A; the recommendation is in v2 (Apr 2026) §6.1 and §8
+    only'
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900v2
   date: '2026-02-08'
   task: Package targeted testing as a focused subagent or skill
-  effect: 'Recommendation, untested: "the goal should not be to simply make agents write more tests, but to
-    make testing more targeted and budget-aware ... generating one minimal regression test, strengthening a
-    weak oracle ..., or running only the smallest relevant test slice."'
+  effect: 'Recommendation, untested: "the goal should not be to simply make agents write more tests, but
+    to make testing more targeted and budget-aware ... generating one minimal regression test, strengthening
+    a weak oracle ..., or running only the smallest relevant test slice."'
   direction: supports
   measured: false
-  locator: 'v2 (Apr 2026): §6.1 Implications'
+  locator: 'v2 (Apr 2026): §6.1 Implications; this recommendation is not in v3 (Nov 2026)'
+- source: 'Hua Lu, Pengcheng Wang, Han Li, et al. (Baidu, Nanjing University, The Chinese University of
+    Hong Kong), "SWEPatchTest: Evaluating Software Tests Beyond Reproduction", https://arxiv.org/abs/2610.18004'
+  date: '2026-10-13'
+  task: 'Have 12 coding-agent configurations (each model in its native agent: Codex, Claude Code, Kimi
+    Code, Qwen Code, ZCode or OpenHands) write test suites for issues, then replay each suite on the buggy
+    code, on the reference fix and on pools of correct and incorrect patches collected from agent trajectories'
+  effect: 'Table 2: GPT-5.6-sol''s suites fail on the buggy code and pass on the reference fix on 59.29%
+    of tasks, reject 88.57% of incorrect patches and accept 50.20% of correct ones; joint validation (reproduce,
+    reject every incorrect and accept every correct patch) 9.21% [6.95, 11.47]; Claude Opus 5 68.17%,
+    85.91%, 66.76%, 7.11%; Claude Fable 5.1 65.11%, 83.74%, 62.19%, 7.92%; GPT-5.6-sol rejects every incorrect
+    patch on 47.66% of tasks and accepts every correct one on 28.59%; Claude Opus 4.8 rejects 74.12% and
+    accepts 76.47% (joint 5.49%). Table 9, GPT-5.6-sol by source: SWE-bench Multilingual 82.57% rejection
+    and 79.19% acceptance, DeepSWE 96.82% and 34.26%. Authors: "A suite that fails on the buggy program
+    and passes after applying the reference patch can still accept an incorrect patch or reject a correct
+    patch." Fine-tuning on test-writing trajectories selected by these scores raised repair AVG@4 by 4.31,
+    8.22 and 4.14 points on SWE-bench Verified, Multilingual and Pro (Table 3).'
+  conditions: 619 tasks in ten languages (342 SWE-bench Pro, 167 SWE-bench Multilingual, 110 DeepSWE),
+    filtered to drop tasks with weak reference tests and issues a panel of test writers reproduced easily;
+    82,579 candidate patches (27,749 correct, 54,830 incorrect, labeled by the official tests); rejection
+    and acceptance are per-task averages; one suite per configuration and task; the JVR lead of GPT-5.6-sol
+    over the two Claude configurations is not significant; downstream repair results use Qwen3-30B-A3B-Instruct
+    under OpenHands
+  direction: mixed
+  measured: true
+  locator: Abstract; §1 Table 1; §2.1-2.5; §3.1 Table 2, Figure 3; §3.2-3.3 Table 3; App. C.1-C.3; App.
+    D.1 Table 9; App. G
+- source: Muhammad Ahmed Mohsin, Myeongsoo Kim, Kangrui Ruan, Shweta Garg, Varun Kumar, Murali Krishna
+    Ramanathan (Stanford University, AWS AI Labs), "Teaching Agents to Code Reliably", https://arxiv.org/abs/2610.03984
+  date: '2026-10-02'
+  task: Compare test-time procedures for one open model on SWE-bench Verified, including a search that
+    re-runs the agent's own reproduction on the patched tree and on the same tree with the patch reverted
+    (zero credit when it passes both ways), stops on a confirmed difference and prunes vacuous locations,
+    against eight independent samples; then fine-tune and train with RL a policy whose generated test
+    is scored by the mutants and wrong sibling repairs it rejects
+  effect: 'Table 1 (500 issues): differential-verification search 264/500 (52.8%) at 132,697 agent steps
+    (3.12 attempts per issue, 503 steps per solve) against 234/500 (46.8%) at 275,943 steps for the eight-sample
+    control (1,179 per solve); a single attempt 37.8% at 41,332 steps; repeated self-verification 36.8%
+    at 189,371 steps, with 78 to 85% of audit passes changing no code. Table 21: without the reverted-tree
+    run 237/500 (47.4%); without early stopping 52.8% at 728 steps per solve. On 270 held-out issues,
+    pass@1 31.9% base, 35.2% SFT, 43.0% RL (Table 7), 38.1% with mutation evaluation removed (Table 8).
+    Table 4 (frozen bank of labeled repairs): wrong-repair rejection 73.0% SFT against 87.4% RL, correct-repair
+    acceptance 72.0% against 80.0%. Median assertions per generated test 0 before training, 11 after (Table
+    7). SWE-bench Pro pass@1 15.7% to 20.2% (Table 6). Authors: "a test the agent writes for its own patch
+    accepts many incorrect ones."'
+  conditions: Qwen3-Coder-30B-A3B-Instruct under mini-SWE-agent; test-time comparisons on all 500 SWE-bench
+    Verified issues, which also served to design the procedures; one reported run; the paper does not
+    say how the eight-sample control picks its patch; agent steps exclude token-length and test-execution
+    costs; RL results on 270 held-out issues of the same benchmark (90 from repositories excluded from
+    training); Python; the authors propose the method
+  direction: supports
+  measured: true
+  locator: Abstract; §1; §2.1 Table 1; §2.3; §3.2-3.6 Tables 2-6; App. A.1; App. A.2-A.3 Tables 7-8; App.
+    B.11 Table 21
+- source: 'Kazuki Kusama, Sota Nakashima, Haruka Tokumasu, Masanari Kondo, Lingming Zhang, Yasutaka Kamei
+    (Kyushu University, University of Illinois Urbana-Champaign), "Multi-SWT-Bench: A Multilingual Benchmark
+    for Reproduction Test Generation", https://arxiv.org/abs/2609.34752'
+  date: '2026-09-28'
+  task: Have four agents (MSWE-agent, MOpenHands, Codex, Claude Code) with current models write reproduction
+    tests from issues in eight languages, scored as successful when at least one test fails before and
+    passes after the reference fix and no test fails after it
+  effect: 'Table 3 (success rate, 340 instances): Claude Code with Claude Opus 5 65.29% overall, Python
+    82.50%, Java 50.00%, Go 62.22%, C++ 52.50%; Codex with GPT-6 Astra 56.47%, Python 67.50%, C++ 45.00%;
+    MOpenHands with Claude Sonnet 5 57.94%; "Python exceeds All across all 12 configurations", and Go
+    and C++ stay below the overall rate in all 12. Table 4: Claude Code with Claude Opus 5 wrote a test
+    failing on the unpatched code for 89.12% of issues and one that also passed after the fix for 79.41%;
+    for MOpenHands, Codex and Claude Code the fail-to-pass rate ran 9.71 to 28.53 points below the fails-before
+    rate. Table 5, cost per issue: $1.1545 (Claude Opus 5, Claude Code), $0.4429 (GPT-6 Astra, Codex),
+    $0.0175 for DeepSeek-V4-Flash at 55.29% (MOpenHands).'
+  conditions: 'Multi-SWT-Bench-Lite: 340 of 1,963 instances built from Multi-SWE-bench, 40 to 45 per language;
+    GPT-5.6 Luna, GPT-6 Astra, Claude Sonnet 5, Claude Opus 5, DeepSeek-V4-Flash and DeepSeek-V4-Pro;
+    one run per configuration; no significance tests; Codex and Claude Code ran under subscription plans,
+    so their costs are API-equivalent estimates; test writing only, no repair step'
+  direction: mixed
+  measured: true
+  locator: Abstract; §1; §2.1-2.3 Tables 1-2; §3.1-3.2; §4.1 Tables 3-4, Figure 1; §4.2; §4.3 Table 5;
+    §6
+- source: 'Yaoqi Guo, Yang Liu, Jie M. Zhang, Yun Ma, Yiling Lou, Zhenpeng Chen (Nanyang Technological
+    University, King''s College London, Peking University, University of Illinois Urbana-Champaign, Tsinghua
+    University), "SWE-Doctor: Guiding Software Engineering Agents with Runtime Diagnosis from Multi-Faceted
+    Bug Reproduction Tests", https://arxiv.org/abs/2607.00990'
+  date: '2026-07-01'
+  task: Hand mini-SWE-agent a single reproduction test from one of three published generators (e-Otter++,
+    Issue2Test, AssertFlip) in place of its own reproduction step; then generate one reproduction test
+    per behavior the issue states, run each under a debugger to build runtime diagnoses, and add a completeness
+    check before submission (SWE-Doctor)
+  effect: 'Table I (GPT-5.4, 100 SWE-bench Verified issues): mini-SWE-agent 74 resolved; with e-Otter++
+    71, Issue2Test 71, AssertFlip 73; on issues where the generated test was fail-to-pass, -1, 0 and +2;
+    authors: "fail-to-pass BRTs may cover only one manifestation of the reported issue, leading to partial
+    patches". Table II (averages over five models): SWE-bench Verified 73.7% mini-SWE-agent, 71.8% live-SWE-agent,
+    75.7% SWE-Doctor; SWE-bench Pro 50.5%, 51.4%, 59.4% (e.g. GPT-5.4 55.1% to 65.4%, Claude Sonnet 4.6
+    45.8% to 59.8%, DeepSeek-V4-Pro 57.9% to 58.9% against mini-SWE-agent). Cost per issue: Verified $0.43
+    against $0.23 and $0.22; Pro $0.64 against $0.52 and $0.40. Table IV (50 Pro issues, GPT-5.4-mini):
+    SWE-Doctor 56.0%; with a single-test generator in place of multi-faceted tests 46.0% to 48.0%; without
+    diagnosis 48.0%; mini-SWE-agent 44.0%. Table VI (five runs on the same 50 issues): 54.0% (SD 2.0)
+    against 42.4% (2.2) and 45.2% (3.4). Table VII (50 Go issues, DeepSeek-V4-Pro): 36.0% against 32.0%
+    and 30.0%.'
+  conditions: 436 bug-fix issues of SWE-bench Verified and 107 Python bug-fix issues of SWE-bench Pro;
+    GPT-5.4, GPT-5.4-mini, Claude Sonnet 4.6, DeepSeek-V4-Pro and MiMo-V2.5-Pro at high reasoning effort;
+    mini-SWE-agent's default workflow already writes a reproduction first; one run per model and benchmark
+    except the five-run stability check; no significance tests; not compute-matched; the authors propose
+    SWE-Doctor
+  direction: mixed
+  measured: true
+  locator: Abstract; §II Table I, Figure 1; §III-B to III-D; §IV-B to IV-E; §V-A Table II; §V-B Table
+    III; §V-C Tables IV-V; §V-D Table VI; §V-E Table VII; §VI
 related:
 - 9.c.i
 - 9.a.i
@@ -229,9 +388,16 @@ provenance:
   sub_type: validation
   harness_role: control_loop
   action: add
-caveats: 'Each measured gain comes from its authors'' own method: CoHarden on 433 Python issues with one run
-  per issue and no significance tests (with GPT-5.4 and Claude Opus 4.5 it was compared only with other test-writing
-  methods), and ExecCritic, whose gain is not compute-matched and nearly vanished on SWE-bench Pro. A weak
-  test writer makes results worse, so the writer must be checked first, and the quality gain costs about twice
-  as much per issue. Apart from 120 internal bugs at Google, all results come from Python issue-resolution
+caveats: 'Each measured gain comes from its authors'' own method and none is compute-matched against a
+  single run: CoHarden on 433 Python issues with one run per issue and no significance tests, ExecCritic,
+  whose gain nearly vanished on SWE-bench Pro, SWE-Doctor on 107 Python and 50 Go bug-fix issues with
+  one run per model and a debugger diagnosis stage bundled in, and the reverted-tree search on one open
+  30B model, in one reported run on the benchmark its authors used to design it, against an eight-sample
+  control whose patch choice is not described. The test writer is the weak link: tests from a weak writer
+  made results worse; on 619 hard tasks in ten languages the best current writers accepted only half to
+  two thirds of correct alternative fixes, so a frozen test can block a correct fix; and reproduction-test
+  writing succeeded less outside Python for every agent and model tested (52.5% of C++ issues against
+  82.5% of Python issues for the best). The quality gain costs about 1.2 to 2.2 times as much per issue
+  as a single run, and apart from 120 internal bugs at Google, 50 Go issues and the transfer results of
+  trained models on multi-language suites, the resolve-rate evidence comes from Python issue-resolution
   benchmarks.'

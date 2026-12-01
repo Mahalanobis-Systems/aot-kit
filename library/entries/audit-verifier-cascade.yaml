@@ -23,13 +23,19 @@ categories:
 - topologies.escalate
 summary: 'Check a verifier-gated cascade against a small human-labeled sample the verifier never sees:
   the verifier''s own numbers can hide most of the error. In one study the error measured through the
-  verifier stayed near 3% while true error swung 14-32%, and in a production text-to-SQL pipeline a judge
-  nobody had checked agreed with human labels at kappa 0.04 on the cases it flagged (0.42 on a random
-  sample). A frontier verifier cuts misses but escalates more than the true error rate, erasing the saving;
-  never train the cheap model on verifier rejects or accepted outputs. The verifier''s labels cannot replace
-  the gold sample (when it is no more accurate than the model it checks, they can at most halve the gold
-  labels needed), and the verifier itself drifts with silent version and prompt changes, so keep a frozen
-  human-labeled anchor set as well.'
+  verifier stayed near 3% while true error swung 14-32%, a production text-to-SQL judge nobody had checked
+  agreed with human labels at kappa 0.04 on the cases it flagged (0.42 on a random sample), and LLM judges
+  that ranked workplace answers better than chance put anywhere from 3.0% to 97.9% of the same answers
+  on the acceptable side, against 61.1% for workers. A frontier verifier cuts misses but escalates more
+  than the true error rate, erasing the saving; never train the cheap model on verifier rejects or accepted
+  outputs, and keep a configuration only when the audit''s interval bound, not its point estimate, meets
+  the error budget (in one router study the cheapest configuration that passed on point estimates broke
+  its target on fresh data in 32% of deployments). The verifier''s labels cannot replace the gold sample
+  (they at most halve the labels needed when it is no more accurate than the model it checks, and gave
+  little or no gain on real worker ratings), its miss and false-reject rates hold only for the traffic
+  they were measured on, and it drifts with every version (on the same random submissions Claude Opus
+  5.5 as a reviewer put 52 points fewer on the accept side than Opus 4.6), so pin it, keep a frozen human-labeled
+  anchor set, and re-audit on every change.'
 how: '1. Start from the baseline: record the cascade''s error as measured through the verifier (accept
   and escalation rates, error on accepted items as the verifier sees it) and its cost per item, and run
   the single strong model on the same traffic as the comparison arm. 2. Label a rolling sample (e.g. 100
@@ -43,43 +49,69 @@ how: '1. Start from the baseline: record the cascade''s error as measured throug
   expert-written gold SQL were flagged as candidate errors). 3. Score the cascade''s delivered answers
   on that sample separately from the verifier''s own accept rate: true error per stratum and overall (weighted
   by stratum size) with a 95% interval, plus the verifier''s miss rate (wrong answers it accepted) and
-  false-reject rate. In one study the verifier-measured error stayed near 3% while gold error on 300 items
-  swung 14-32%; in the production audit even the repaired judge''s raw faithful rate (84.3%) moved to
-  about 90.6% once reweighted with a 200-case random sample. 4. Use the verifier''s labels only through
-  a bias-corrected estimator (prediction-powered inference, or a correction by the miss and false-reject
-  rates measured on the gold sample), and do not count on them to shrink the gold sample: when the verifier
-  is no more accurate than the model it checks, no unbiased method can cut the gold labels needed by more
-  than half, and in one study a sensitivity and false-positive correction needed fewer human labels than
-  a plain random audit for only 6 of 56 model-verifier pairs on MMLU-Pro and none on MMMU-Pro. 5. Keep
-  the gold sample out of everything it audits: no verifier prompt or threshold tuning, judge fine-tuning
-  or student training on it, and never train the cheap model on verifier rejects or accepted outputs (naive
-  fine-tuning on rejects collapsed the student in every tested setting). 6. Refresh and alert. Re-draw
-  the sample after every student, verifier, prompt or schema change, since the verifier''s blind spot
-  grows as the student gets stronger, and pin the verifier to a dated model snapshot. Keep a frozen human-labeled
-  anchor set that the current verifier re-scores on a schedule, to tell verifier drift from cascade drift:
-  a silent judge version bump was detected in 60 of 60 runs with 200 anchors re-scored every 5th item,
-  but in 4 of 60 with 50 anchors every 20th. Alert when true error diverges from verifier-measured error
-  using a sequential (anytime-valid) test, not a rolling z-test re-run on every new label, which false-alarmed
-  on 75% of drift-free streams; monitor per stratum, because one pooled monitor never detected a drift
-  confined to one stratum. 7. Measure with an A/B of the cascade against the single strong model, both
-  scored on the same gold sample: true error with its interval, cost per item, and escalation rate against
-  the true error rate (a frontier verifier escalated 46% of hard MATH queries against a 39% true error
-  rate in one study).'
+  false-reject rate. Check the verifier''s accept rate itself against gold, not only its agreement on
+  rankings or pairs: in one study the verifier-measured error stayed near 3% while gold error on 300 items
+  swung 14-32%, and in another, LLM judges that ordered workplace answers better than chance (25 of 33
+  configurations at pair accuracy 0.60 or more) put 3.0% to 97.9% of the same answers on the acceptable
+  side, against 61.1% for occupation-matched workers. 4. Use the verifier''s labels only through a bias-corrected
+  estimator fitted on a random audit of the current traffic (prediction-powered inference with a tuned
+  weight, or augmented inverse-probability weighting), and do not count on them to shrink the gold sample:
+  when the verifier is no more accurate than the model it checks, no unbiased method can cut the gold
+  labels needed by more than half; in one study a sensitivity and false-positive correction needed fewer
+  human labels than a plain random audit for only 6 of 56 model-verifier pairs on MMLU-Pro and none on
+  MMMU-Pro; and on real worker ratings, judge labels left the estimate''s spread about where worker labels
+  alone put it (SD ratio 0.96 to 1.02 with a tuned weight, and up to 1.8 times the spread with full weight
+  on a weakly correlated judge). A correction by the miss and false-reject rates holds only for the traffic
+  those rates were measured on: when the verifier''s errors depend on the trajectory, rates measured on
+  a calibration set and applied to agents whose trajectories differ biased corrected success rates by
+  up to 0.245 in one semi-synthetic study (their 95% intervals covered the truth 1.6% of the time), while
+  augmented inverse-probability weighting on a random audit of each agent''s own runs stayed within 0.003.
+  5. Keep the gold sample out of everything it audits: no verifier prompt or threshold tuning, judge fine-tuning
+  or student training on it. If you choose a threshold or a configuration from labeled data, choose it
+  on a separate split and keep the gold sample to certify the choice. Never train the cheap model on verifier
+  rejects or accepted outputs (naive fine-tuning on rejects collapsed the student in every tested setting).
+  6. Refresh and alert. Re-draw the sample after every student, verifier, prompt or schema change, since
+  the verifier''s blind spot grows as the student gets stronger. Pin the verifier to a dated model snapshot
+  and treat a new version as a new verifier, with its thresholds re-checked against gold: reviewing the
+  same ICLR submissions, Claude Opus 5.5 put 52 points fewer on the accept side than Opus 4.6 (10% against
+  62% of 183 random papers) and Gemini 4 Hydrogen 53 points fewer than Gemini 3.8 Flash, stating a 30%
+  target accept rate in the prompt still left a 79-point gap between the two Opus versions, and re-running
+  one version moved at most 5 papers of a 24-paper sample. Keep a frozen human-labeled anchor set that
+  the current verifier re-scores on a schedule and after every version or prompt change, to tell verifier
+  drift from cascade drift: a silent judge version bump was detected in 60 of 60 runs with 200 anchors
+  re-scored every 5th item, but in 4 of 60 with 50 anchors every 20th. Alert when true error diverges
+  from verifier-measured error using a sequential (anytime-valid) test, not a rolling z-test re-run on
+  every new label, which false-alarmed on 75% of drift-free streams; monitor per stratum, because one
+  pooled monitor never detected a drift confined to one stratum. 7. Measure with an A/B of the cascade
+  against the single strong model on the same sampled items, each arm scored on gold labels of its own
+  answers: true error with its interval, cost per item, and escalation rate against the true error rate
+  (a frontier verifier escalated 46% of hard MATH queries against a 39% true error rate in one study).
+  Keep a configuration only if the interval''s bound, not its point estimate, meets the error budget:
+  in one router study the cheapest configuration that met its risk and coverage targets on an audit split
+  broke them on fresh data in 32.22% of deployments (21.08% when it was chosen on separate data and checked
+  by point estimate), against 0.73% when a bootstrap bound had to clear the targets, a rule that picked
+  costlier configurations and deferred 14.21% of decisions.'
 detect:
   static: a cheap model whose outputs are accepted or escalated by a verifier model, with error measured
-    only through the verifier; a verifier called by a floating model alias, or its prompt changed with
-    no re-audit
+    only through the verifier; a verifier called by a floating model alias, or its model version or prompt
+    changed with no re-audit and its thresholds carried over
   traces: escalation rate against the eval's true error rate; verifier accept rate shifting after a verifier
     model or prompt change while the generator is unchanged
   evals: no gold-labeled sample drawn at random from live traffic and scored independently of the verifier,
-    or a gold set drawn only from cases the verifier flagged
+    or a gold set drawn only from cases the verifier flagged; a verifier validated only by ranking or
+    pairwise agreement, not by its accept rate against gold; miss and false-reject rates reused from an
+    earlier audit, another arm or another verifier version; a configuration kept because the point estimate
+    of its error met the budget
 impact:
   quality:
     effect: improves
     size: medium
     when: 'reveals hidden error: ~3% through the verifier against 14-32% gold (Rajput, Sep 2026); a production
       judge never checked against humans agreed at kappa 0.04 on flagged cases and 0.42 on a random sample,
-      and the audit replaced it with one at 0.72 and 0.94 (Liu, Sep 2026)'
+      and the audit replaced it with one at 0.72 and 0.94 (Liu, Sep 2026); judges that ranked answers
+      better than chance put 3.0% to 97.9% of them on the acceptable side against 61.1% for workers (Lyu,
+      Oct 2026); requiring the audit''s bound to clear the target cut held-out failures of the chosen
+      router configuration from 32.22% to 0.73% of deployments (Hu, Nov 2026)'
     basis: evidence
   cost:
     effect: degrades
@@ -87,8 +119,12 @@ impact:
     when: 'labeling the audit sample: 200 gold labels gave an RMSE of 2.46 points with proportional allocation,
       and verifier labels saved human labels for only 6 of 56 model-verifier pairs (Choi, Oct 2026); at
       most a factor-two saving when the verifier is no more accurate than the model it checks (Dorner,
-      Oct 2024); a drift monitor with 200 human anchors ran at about 0.64 of the cost of strong-judging
-      every item (Li, Jun 2026)'
+      Oct 2024), and little or no precision gain on real worker ratings (SD ratio 0.96 to 1.02; Lyu, Oct
+      2026); a 12% random audit kept error at 0.018-0.020 where per-cell calibration with 4,800 labels
+      still covered only 80.5% of the target (Ameur, Nov 2026, simulation); a drift monitor with 200 human
+      anchors ran at about 0.64 of the cost of strong-judging every item (Li, Jun 2026); committing on
+      the bound chose costlier routers (0.001071 against 0.000438 trace units per query) and deferred
+      14.21% of decisions (Hu, Nov 2026)'
     basis: evidence
   performance:
     effect: none
@@ -102,7 +138,9 @@ impact:
     when: 'an independent record of true error that can say whether the cascade or the verifier changed:
       a frozen human anchor set attributed a silent judge version bump in 60 of 60 runs and a stricter
       judge prompt in 110 of 120 (Li, Jun 2026); re-audit against fresh gold on each schema or model-snapshot
-      change (Liu, Sep 2026)'
+      change (Liu, Sep 2026); a version change is a new instrument: on the same random submissions Claude
+      Opus 4.6 to 5.5 lowered the accept share by 52 points and Gemini 3.8 Flash to 4 Hydrogen by 53,
+      and an explicit target rate in the prompt left a 79-point gap (Guo, Nov 2026)'
     basis: evidence
   brand:
     effect: unknown
@@ -113,13 +151,15 @@ measure:
 - method: monitor
   how: true error of delivered answers on a rolling gold sample drawn at random from live traffic and
     stratified by verifier verdict, with its 95% interval, next to the verifier-measured error; the verifier's
-    miss and false-reject rates on that sample; a frozen human-labeled anchor set re-scored by the verifier
-    on a schedule, alerting with a sequential test, per stratum
+    miss and false-reject rates on that sample, re-measured after every student, verifier or prompt change
+    rather than carried over; a frozen human-labeled anchor set re-scored by the verifier on a schedule
+    and after every verifier version or prompt change, alerting with a sequential test, per stratum
 - method: production-test
   tier: 4
-  how: 'A/B of the cascade against the single strong model, both scored on the same gold sample: true
-    error, cost per item, and escalation rate against true error rate; repeat after each student, verifier
-    or prompt change'
+  how: 'A/B of the cascade against the single strong model on the same sampled items, each arm scored
+    on gold labels of its own answers: true error with its interval, cost per item, and escalation rate
+    against true error rate; keep the configuration only if the interval''s bound meets the error budget,
+    and repeat after each student, verifier or prompt change'
 evidence:
 - source: 'Rajput et al., "Cheap Verifiers, Large Blind Spots: Measuring the Reliability Cost of Cost-Saving
     Cascades", https://arxiv.org/abs/2609.01345'
@@ -292,12 +332,16 @@ evidence:
     77.1% of human-faithful cases in the enriched set. Replacements (enriched / random): gpt-5.4-mini
     0.63 / 0.67, Qwen3.6-27B 0.72 / 0.94, Claude Opus 4.7 0.71 / 0.93; the best prompt variant for gpt-4o-mini
     reached 0.37. Pairing the weak judge with a stronger one lowered kappa (AND 0.572 against 0.631 alone;
-    OR 0.067); three strong judges with unanimity routing reached 0.788 at 89.7% auto-coverage. The replacement
-    Qwen3.6-27B judge''s raw faithful rate on the 1,482 accepted records was 84.3%, about 90.6% after
-    stratified reweighting with the random spot-check. Gold quality: pre-consensus annotator kappa 0.87
-    (7 of 200 disagreements); an independent annotator agreed with the consensus at 0.85 on the 234 cases;
-    the audit flagged 23-27 of 106 (21.7-25.5%) of BIRD-financial''s expert gold SQL as candidate gold
-    issues. The team re-audits each judge against fresh gold whenever the schema or a model snapshot changes.'
+    OR 0.067); three strong judges with unanimity routing reached 0.788 at 89.7% auto-coverage. The paper
+    reports 84.3% faithful on the 1,482 accepted records as the operational rate (1,248 records judged
+    by the replacement Qwen3.6-27B plus the 234 human-gold cases) and about 90.6% as a population estimate
+    reweighted with per-class precision from the 200-case random spot-check, on which Qwen was right on
+    196 of 200 (kappa 0.935); the reweighting counts minor-issue verdicts as faithful (4.3% of the judged
+    pool) and finds 10% of unfaithful verdicts faithful, and the appendix''s sum 84.3 + 3.6 + 1.2 gives
+    89.1, not 90.6. Gold quality: pre-consensus annotator kappa 0.87 (7 of 200 disagreements); an independent
+    annotator agreed with the consensus at 0.85 on the 234 cases; the audit flagged 23-27 of 106 (21.7-25.5%)
+    of BIRD-financial''s expert gold SQL as candidate gold issues. The team re-audits each judge against
+    fresh gold whenever the schema or a model snapshot changes.'
   conditions: One English telecom deployment over a 604,146-row table, 1,482 accepted pairs; gold by two
     authors (234 + 200 + 96 cases); Qwen-vs-Opus head-to-head inconclusive at n=96 (McNemar p=0.082);
     cross-domain checks on BIRD-financial (106 questions) and four Spider databases
@@ -352,6 +396,114 @@ evidence:
   measured: true
   locator: Abstract; §2.1-2.2; §3.2-3.7 (Theorems 5-6, Corollary 7, Figures 1-3); §4 Figure 4; Appendix
     B.3 Figure 8
+- source: 'Jizhou Guo, "Same Papers, Different Verdicts: Tracing Version Drift in LLM Peer Review", https://arxiv.org/abs/2611.20608'
+  date: '2026-11-16'
+  task: Audit twenty 2026 frontier models from OpenAI, Google and Anthropic as reviewers of ICLR 2027
+    submissions under review, comparing the share each version puts on the accept side of a fixed rating
+    threshold on the same papers and prompts, with prompt, client and critique-swap controls and registered
+    tests on randomly drawn submissions
+  effect: 'Accept share (rating 3 or 4 of 4) on identical papers: Claude Opus 4.6 82% and Opus 5.5 12%
+    of the 24-paper main sample (humans 31%), paired -68 points (95% CI -86 to -50; 15 of 22 papers down,
+    none up). Registered test on random submissions: Opus 5.5 10% against 62% for Opus 4.6 on 183 papers
+    (-52, CI -58 to -45; 95 down, none up); Gemini 4 Hydrogen 15% against 68% for Gemini 3.8 Flash on
+    60 (-53, CI -65 to -40). Stating a 30% acceptance rate in the prompt left a -79-point Opus gap (92%
+    against 12%); across prompt and client changes a model''s own accept share moved at most 25 points
+    while the version gap stayed 43 to 79. Six of eleven consecutive-generation steps lowered the accept
+    share by 25 to 71 points; five stayed within 12. Re-running one version moved 1 to 5 papers across
+    the threshold. Opus 4.6 and 5.5 percentiles correlated at 0.73 on 57 papers (0.87 and 0.94 between
+    two runs of one version). Per-version top-30% percentile cutoffs made the two Opus versions agree
+    on 46.5 of 56 papers against 32 for raw ratings. One human reviewer''s rating correlated with the
+    other two''s mean at Spearman 0.20 over 36,464 submissions; three models'' percentiles beat a third
+    reviewer''s by 0.17 to 0.21 (point estimates, intervals from -0.04 to +0.42). The author concludes
+    any threshold has to be validated against current human decisions for each model version.'
+  conditions: Twenty models released Feb-Nov 2026 (GPT-5.6, GPT-6 and GPT-6.1 variants; Gemini 3.8 Flash
+    and Gemini 4; Claude Opus 4.6 to 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2) run through their providers'
+    command-line clients with web access off, one effort setting per family, official ICLR 2027 review
+    form, reviews generated 8-15 Nov 2026; 24 stratified main-sample papers, paired comparisons on 57
+    and 60 more, registered random-sample tests on 183 (Opus) and 60 (Gemini); papers a model recognized
+    excluded; one author; tests against the final decisions pending (16 Dec 2026)
+  direction: supports
+  measured: true
+  locator: Abstract; §3.2; §3.3 Figure 1, Table 2; §4.1 Figure 2a; §5 (plan 3); §7 Deployment; Appendix
+    B
+- source: 'Yulliwas Ameur, Samia Bouzefrane, Soumya Banerjee, "Transport-Safe Evaluation of LLM Agents:
+    Trajectory-Dependent Judge Error and Anytime-Valid Auditing", https://arxiv.org/abs/2611.30742'
+  date: '2026-11-23'
+  task: Test whether an LLM judge's sensitivity and specificity, measured once on a labeled calibration
+    set and used to correct every agent's judged success rate, transfer to agents whose trajectories differ,
+    against augmented inverse-probability weighting (AIPW) on a randomized human audit of each agent's
+    own runs, judge panels without labels, and anytime-valid monitoring of the audit
+  effect: 'Four-agent semi-synthetic benchmark, 250 replications: the scalar correction with oracle calibration
+    had MAE 0.168, maximum bias 0.245, mean pointwise coverage 0.016 and recovered the full ranking in
+    0 of 250 replications; uniform-audit and design-aware AIPW had MAE 0.023 and 0.021, coverage 0.939
+    and 0.950, maximum bias below 0.003. 48-cell stress test: cells with enough calibration labels held
+    0.209 to 0.805 of the target mass as calibration grew from 600 to 4,800 labels (cellwise plug-in MAE
+    0.188 to 0.077), while AIPW with a 12% uniform random audit stayed at 0.018-0.020. A three-judge panel
+    without labels rose to MAE 0.0343 as judge dependence grew, against 0.0062-0.0096 with a 10% random
+    audit. Over 200 streams checked after every episode up to 3,000, repeated Wald intervals jointly covered
+    0.535 against 0.995 for the confidence sequence (wider at the final look). The authors recommend a
+    randomized human audit as the default and a judge panel only as a sensitivity analysis.'
+  conditions: Semi-synthetic simulations only (four-agent benchmark, 48-cell trajectory-covariate stress
+    test, shared-dependence judge panels, 200 monitored streams); no live LLM judge or real agent data;
+    expert labels treated as truth; the AgentRewardBench sensitivity drop it cites comes from a prior
+    analysis it did not rerun; accepted at ICAART 2027
+  direction: supports
+  measured: true
+  locator: Abstract; §3 Theorem 1; §4.1-4.2; §5.1-5.3 (Theorem 4); §8 Table 1, Figure 1; §9 Limitations
+- source: 'Minxuan Hu, Qishi Zhan, Ziheng Chen, Zhengtao Yao, Zihan Dong, Jiayu Yi, Wenxi Sun, "When the
+    Cheapest Feasible Router Fails: Auditing Deployment Commitments in Cost-Aware LLM Routing", https://arxiv.org/abs/2611.20417'
+  date: '2026-11-16'
+  task: 'Decide which cost-aware routing configuration (model assignments or abstention) to deploy from
+    an independent audit split against a fixed accepted-query risk ceiling and coverage floor, then check
+    the committed configuration on an untouched test split: cheapest point-feasible winner, an independently
+    selected winner with a point gate, fixed margins, policywise bootstrap bounds (MARC-P), a simultaneous-menu
+    correction (MARC-S), Learn-then-Test and Pareto Testing'
+  effect: 'RouterBench full grid: the cheapest audit-feasible configuration deployed in 91.82% of opportunities
+    and violated the held-out contract in 32.22% of deployments (29.63% deploy-and-fail), mean violation
+    3.15 points (median 1.94, p90 7.39); a winner chosen on separate data and gated by point estimate
+    deployed 63.00% and failed 21.08%; three fixed margins failed 7.25%, 1.78% and 0.38%; MARC-P deployed
+    85.79% and failed 0.73% (replacing the apparent winner in 77.11% of opportunities, deferring 14.21%),
+    LTT-Holm 78.38% and 0.12%. Committed serving cost under mean-cost optimization: 0.000438 trace units
+    per query for the winner against 0.001071 for MARC-P (matched premium 0.000844 over 3,912 paired decisions).
+    Learned CARROT-style router: winner failed 334 of 983 commitments (33.98%), MARC-P 31 of 828 (3.74%).
+    Growing the audit from 10% to 40% of the data raised MARC-P deployment from 83.55% to 86.58% and cut
+    deploy-and-fail from 1.34% to 0.42%.'
+  conditions: Cached RouterBench outcomes, 19 task families (12 MMLU subdomains), 20 split seeds with
+    20% construction, 20% independent audit and 60% untouched test, six fixed contracts (accepted-query
+    risk ceiling 0.30, 0.50 or 0.70; coverage floor 0.40 or 0.60), mean and 90th-percentile cost objectives,
+    9,120 decision records per method; a learned KNN router on 10 LLMRouterBench datasets (12,444 queries,
+    11 models, 48 policies); no live traffic, drift or model updates; MARC-P's bounds are policywise bootstrap,
+    not a finite-sample guarantee
+  direction: supports
+  measured: true
+  locator: Abstract; §5; §6.1 Table 1; §6.2 Tables 2-3, Figure 2; §6.3 Figure 3; §6.4 Table 4; Limitations
+- source: 'Harry Lyu, Neil Thompson, "Right Order, Wrong Scale: Auditing LLM Judges for Occupational AI
+    Measurement", https://arxiv.org/abs/2610.02492'
+  date: '2026-10-01'
+  task: Audit 33 LLM judge configurations against occupation-matched worker ratings of AI answers to workplace
+    tasks on ordering, score level, acceptance share and aggregates, and test whether calibration or prediction-assisted
+    (prediction-powered) estimation lets judge scores reduce the worker labels needed
+  effect: 'All 33 configurations ordered answers above chance and 25 reached tie-aware pair accuracy of
+    at least 0.60 (a response-only TF-IDF baseline nearly matched the strongest), yet all 33 mean-bias
+    intervals excluded zero and judges put 3.0% (Claude Opus 4.7) to 97.9% (near-constant Llama-3.3-70B)
+    of the same test answers on the acceptable side (median 43.9%) against 61.1% for workers; Opus disagreed
+    with the worker majority in 68.4% of 307 occupations. Cross-validated calibration removed mean bias
+    but explained at most 8.5% of individual rating variance, and thresholding a mean-calibrated score
+    left a median 10.7 to 11.6 point error in acceptance share. Prediction-assisted estimation at labeled
+    fractions of 5% to 50%: absolute bias at most 0.013, coverage 0.92-0.98, but estimator SD median 1.00
+    times worker-only (0.96-1.08), cross-fitted intervals wider at every budget; frozen judge scores with
+    a tuned weight gave SD ratios 0.96-1.02, and full-weight correction up to 1.8 for weakly correlated
+    judges. Selecting a judge by pair accuracy gave a mean acceptance-share error of 10.5 points against
+    5.8 when selecting on acceptance-share error directly (exploratory).'
+  conditions: O*NET-Bench from an existing survey of 45,796 worker ratings (nine-point scale, acceptable
+    at 7 or more) of AI answers to O*NET workplace tasks; 4,501 test ratings, task- and worker-disjoint
+    splits; stored predictions from Claude Haiku 4.5 and Opus 4.7, GPT-5.4-mini, GPT-OSS-120B, DeepSeek-V4-Pro,
+    Llama-3.3-70B and Qwen3.5-9B (prompting variants, self-consistency, ensembles, LoRA fine-tunes); estimation
+    simulated with task-clustered sampling, 500 repetitions; workers, not an objective truth, define the
+    target
+  direction: supports
+  measured: true
+  locator: Abstract; §3; §5.1-5.3; §5.5; §5.6; Appendix I Tables 11-14; Appendix H
 related:
 - 6.a.i
 - 9.c.ii
@@ -364,13 +516,19 @@ provenance:
   sub_type: other
   harness_role: other
   action: add
-caveats: The audit practice still rests mainly on one study on GSM8K and MATH (Rajput et al.) and one
-  production text-to-SQL audit whose gold came from two of its authors (234 enriched and 200 random cases);
-  neither compares a cascade run with an audit against one without. The label-count results come from
-  multiple-choice benchmarks with exact answer keys (simulated audits on MMLU-Pro and MMMU-Pro; MMLU and
-  MT-Bench for the factor-two bound) and assume clean, IID gold, while real gold is noisy (annotator kappa
-  0.87; 21.7-25.5% candidate errors in one expert-written benchmark) and rare failures need far larger
-  samples. The 6-of-56 result is an idealized comparison for one correction method; prediction-powered
-  estimators with a tuned weight are never worse than the gold labels alone, so verifier labels can still
-  tighten an interval, just not by much. The drift-monitor results come from one author, two datasets
-  and one model family as judge, with a strong LLM judge rather than humans scoring the main stream.
+caveats: 'The audit practice still rests mainly on one study on GSM8K and MATH (Rajput et al.) and one
+  production text-to-SQL audit whose gold came from two of its authors, and no study compares a cascade
+  run with an audit against one without; the newer support is indirect: the version-drift result is one
+  author''s peer-review audit whose tests against the final decisions are pending, the estimator result
+  is semi-synthetic, and the deploy-rule result replays cached RouterBench outcomes under loose contracts
+  (accepted-query risk ceilings of 0.30 to 0.70). The label-count results come from multiple-choice benchmarks
+  with exact answer keys (simulated audits on MMLU-Pro and MMMU-Pro; MMLU and MT-Bench for the factor-two
+  bound) and one corpus of worker ratings, and assume clean, IID gold, while real gold is noisy (annotator
+  kappa 0.87; 21.7-25.5% candidate errors in one expert-written benchmark; in peer review one human reviewer''s
+  rating correlated with the other two''s at Spearman 0.20, and three models matched them more closely
+  than a third reviewer did in point estimates) and rare failures need far larger samples. The 6-of-56
+  result is an idealized comparison for one correction method; prediction-powered estimators with a tuned
+  weight are never worse than the gold labels alone asymptotically, so verifier labels can still tighten
+  an interval, just not by much (SD ratio 0.96 to 1.02 on worker ratings). The drift-monitor results come
+  from one author, two datasets and one model family as judge, with a strong LLM judge rather than humans
+  scoring the main stream.'

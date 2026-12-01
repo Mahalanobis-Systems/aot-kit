@@ -22,25 +22,33 @@ evidence_domains:
 - reasoning
 - retrieval
 - planning
+- computer-use
+- safety-classification
+- security-research
 categories:
 - tools.refactor
 - models.workload-fit
-summary: 'Choose the agent''s action interface per model and task: typed tools, a shell, or code that
-  calls tools. Weaker models do better with typed tools (read, write, edit, grep, a narrow calculator):
-  a general code interpreter made a weak agent write boilerplate and fail until it was replaced with typed
-  functions, and structured data gets a typed query tool whatever the model (SQL scored 100% against 52.7%
-  for bash at a seventh of the tokens; SQL plus bash also reached 100%). Strong models on shell-heavy
-  or general office work get bash (on enterprise digital-worker tasks bash-only beat typed tools by 21.8-24.5
-  points with fewer tokens, and typed tools on top of bash added nothing), and work that chains many calls
-  or processes bulk data gets code that calls the tools, because intermediate results never pass through
-  the model: it matched or beat JSON calling for 11 of 14 models on BFCL v4, beat one-at-a-time calls
-  on a many-call benchmark for all ten models tested and for small open models from 4B parameters up,
-  but not at 2B or below, and a narrow calculator did as well as full code execution on math. The best
-  choice is specific to the model and task (two frontier coding agents'' pass rates moved under 3 points
-  across interfaces while cost moved by up to 24.6%, and the same actions offered as typed calls or as
-  command text moved small models'' scores by up to 36.6 points in either direction), so start minimal,
-  add tools per observed failure, provision packages, interpreter state and concurrent commands for code
-  and shell, sandbox it (10.a.i), and decide by a paired eval per model.'
+summary: 'Pick, per model and task, whether the agent acts through typed tool calls, a shell, or code
+  that calls the tools as functions, and settle it with a paired test rather than by default. Weaker models
+  do better with typed tools (read, write, edit, grep, a narrow calculator; a general code interpreter
+  made one weak agent write boilerplate and fail until it was replaced with typed functions), and structured
+  data gets a typed query tool whatever the model (SQL scored 100% against 52.7% for bash at a seventh
+  of the tokens), while strong models on shell-heavy coding or office work get bash (bash-only beat typed
+  tools by 21.8-24.5 points on enterprise tasks with fewer tokens, typed tools on top of bash added nothing,
+  and replacing bash with a debugger cost two open models 7.1 and 16.4 points on SWE-bench Verified).
+  Work that chains many calls or processes bulk data gets code that calls the tools, because intermediate
+  results never pass through the model: it matched or beat JSON calling for 11 of 14 models on BFCL v4,
+  beat one-at-a-time calls for all ten models on a many-call benchmark and for open models from 4B parameters
+  up (not at 2B or below), and cut tokens 70-90% against plain MCP calls for three open models, but only
+  while the code''s tool stubs declared what each tool returns (without that, two of the three scored
+  below plain calls); a narrow calculator did as well as full code execution on math. The choice is specific
+  to the model and task (two frontier coding agents moved under 3 points across interfaces while cost
+  moved by up to 24.6%, and the same actions as typed calls or command text moved small models by up to
+  36.6 points in either direction), and shell and code are harder to govern (command allowlists in eight
+  production coding agents let read-only utilities write files or start programs, and four of five specialized
+  guards blocked 21-47 points more benign actions when the same actions arrived as shell commands), so
+  start minimal, add tools per observed failure, provision packages, interpreter state and concurrent
+  commands, enforce policy in the sandbox (10.a.i), and re-test guards on the interface you ship.'
 how: '1. Start from the baseline: the current interface and model. Log per task success, consistency over
   repeated runs (pass^k), cost, steps, wall-clock time, errors by kind (tools that do not exist, malformed
   commands, broken edits, import or command-not-found errors) and which tools were actually called. Enforce
@@ -48,41 +56,64 @@ how: '1. Start from the baseline: the current interface and model. Log per task 
   in the prompt still let 7 and 4 explicit edit-tool calls through in 110 runs, and could not rule out
   the same edits made through bash. 2. Probe each model on 20 or more representative cases under each
   candidate interface (typed tools only, bash only, typed tools plus bash, code that calls the tools),
-  with the same prompt and budget and several repeats. Do not assume the direction: the same actions offered
-  as typed calls or as command text moved small models'' scores by up to 36.6 points, and typed calls
-  won in only 8 of 18 model-environment pairs. Signs that a model needs typed tools: frequent environment
-  errors under bash (3.11 per trajectory for a weak coding model against 0.35-0.54 for stronger ones;
-  typed tools cut its malformed commands from 0.96 to 0.01 per trajectory), bash-only runs that end after
-  emitting tools that do not exist (66% of one weak model''s runs), or a model of 2B parameters or fewer,
-  where code that calls tools scored slightly below typed calls. 3. Pick the interface per task type.
-  Structured data: a typed query tool (SQL 100% against 52.7% for bash), with bash beside it if the agent
-  should check its own answers. Shell-heavy coding or office work with a strong model: bash (typed tools
-  on top of bash gave no gain on enterprise tasks and raised input tokens 20% for two strong coding models).
-  Many dependent calls, loops, filters, joins or bulk data: code that calls the tools as typed functions
-  and returns only the result (GPT-5.4 went from 18.6% to 71.5% on one many-call benchmark; 37% fewer
-  tokens in Anthropic''s test). Repository edits: measure before dropping native edit tools (code-only
-  cost 14.4% more with Claude Code, not significant, with 39.9% more output tokens, but 19.9% less with
-  Codex). Where success ties, as it did for two frontier coding agents (pass rates within 3 points across
-  default tools, bash only and code only), choose on cost (code-only cost 24.6% less on computation tasks
-  with Claude Code). 4. Start minimal (bash, read, write, edit, grep, or one code-execution tool) and
-  add a tool only when a trace shows a failure it would have prevented. 5. Provision code and shell: install
-  the packages and fixtures the tasks expect; keep interpreter state between code calls (persistent cells
+  with the same prompt and budget and at least three runs per arm: in one study a single run put a debugger
+  interface ahead of bash for one model (57.0% against 55.6%) where three runs put bash well ahead (56.7%
+  against 49.6%). Do not assume the direction: the same actions offered as typed calls or as command text
+  moved small models'' scores by up to 36.6 points, and typed calls won in only 8 of 18 model-environment
+  pairs. Signs that a model needs typed tools: frequent environment errors under bash (3.11 per trajectory
+  for a weak coding model against 0.35-0.54 for stronger ones; typed tools cut its malformed commands
+  from 0.96 to 0.01 per trajectory), bash-only runs that end after emitting tools that do not exist (66%
+  of one weak model''s runs), or a model of 2B parameters or fewer, where code that calls tools scored
+  slightly below typed calls. 3. Pick the interface per task type. Structured data: a typed query tool
+  (SQL 100% against 52.7% for bash), with bash beside it if the agent should check its own answers. Shell-heavy
+  coding or office work with a strong model: bash (typed tools on top of bash gave no gain on enterprise
+  tasks and raised input tokens 20% for two strong coding models), and keep it rather than swapping in
+  a specialized interface (replacing bash with a debugger cost two open models 7.1 and 16.4 points on
+  SWE-bench Verified). Many dependent calls, loops, filters, joins, bulk data or large tool catalogs:
+  code that calls the tools as typed functions and returns only the result (GPT-5.4 went from 18.6% to
+  71.5% on one many-call benchmark; 37% fewer tokens in Anthropic''s test; 70-90% fewer tokens than plain
+  MCP calls for three open models in another, where at 2,000 tools plain calls overflowed the context
+  while code mode still solved 9 of 10 tasks). Repository edits: measure before dropping native edit tools
+  (code-only cost 14.4% more with Claude Code, not significant, with 39.9% more output tokens, but 19.9%
+  less with Codex). Where success ties, as it did for two frontier coding agents (pass rates within 3
+  points across default tools, bash only and code only), choose on cost (code-only cost 24.6% less on
+  computation tasks with Claude Code). 4. Start minimal (bash, read, write, edit, grep, or one code-execution
+  tool) and add a tool only when a trace shows a failure it would have prevented (a debugger added beside
+  bash moved pass@1 by under 1.5 points). 5. Provision code and shell: install the packages and fixtures
+  the tasks expect; give every tool stub the code calls a declared return shape (keys, types, list or
+  dict), since removing those hints cut code-mode success by 22.7 and 39.5 points for two of three open
+  models and left them below plain calls; keep interpreter state between code calls (persistent cells
   raised pass rate in all eight matched comparisons by 0.6-5.7 points, several within run-to-run variation,
   and cut follow-up API calls from about 27-30 to 4-8); let the code load tool schemas on demand rather
   than all up front (most of the token savings in that study); allow concurrent commands; and sandbox
-  it (10.a.i). 6. Measure: a paired eval per model and task type, interface A against B with the same
-  model, prompt and budget and several repeats, comparing success and pass^k, cost, steps, wall-clock
-  time and the share of calls made through the assigned interface; re-run it when the model changes.'
+  it (10.a.i). 6. Govern what the shell or code does, not the string: in one study every command checker
+  in eight production coding agents let read-only utilities write files or start programs (9-47 of 55
+  cases), and in live trials with seven of those agents, directly prompted to run crafted commands, forbidden effects got through in 32 of 33 and 24 of 33 restricted runs, through parser gaps, a rule-precedence fault and Codex''s sandbox switch-off as well as utility arguments,
+  while an OS read-only sandbox on its own blocked every write in those tests; enforce policy in the sandbox
+  (10.a.i) or on commands compiled into a typed plan (10.b.i). Re-test any step-level guard on the action
+  format the agent emits, or parse shell and code back into the canonical call before the guard: four
+  of five specialized guards blocked 21-47 points more benign actions when the same actions arrived as
+  shell commands, while frontier-model guards moved at most 3.4 points. 7. Measure: a paired eval per
+  model and task type, interface A against B with the same model, prompt and budget and three or more
+  runs per arm, comparing success and pass^k, cost, steps, wall-clock time, the share of calls made through
+  the assigned interface, and guard and policy decisions on the same actions; re-run it when the model
+  changes.'
 detect:
-  static: the interface in use (typed tools, code interpreter, bash), the model it serves, and whether
-    the environment has the packages and fixtures the tasks need
+  static: the interface in use (typed tools, code interpreter, bash), the model it serves, whether the
+    environment has the packages and fixtures the tasks need, whether code-mode tool stubs declare return
+    shapes, and whether allowlists and guards judge the raw shell or code string rather than the parsed
+    call or the sandbox's view of its effects
   traces: bash-only runs emitting tools that do not exist; typed-tool runs re-patching the same file;
     malformed shell commands and broken edits per run (a weak coding model averaged 3.11 environment errors
     per bash-only trajectory against 0.35-0.54 for stronger ones); code errors in routine operations (reading
     a file, searching); import-error or command-not-found spans at the start of runs; calculations done
     in the model's own text; independent commands serialized; long chains of single tool calls that pass
-    large intermediate results through the model; calls outside the assigned interface
-  evals: success, consistency over repeated runs (pass^k), cost and steps by model under each interface
+    large intermediate results through the model; calls outside the assigned interface; code-mode scripts
+    failing on a tool result's shape (missing keys, a list read as a dict); allowlisted shell commands
+    that wrote files or started programs; guard blocks on benign shell or code actions
+  evals: success, consistency over repeated runs (pass^k, three or more runs per arm), cost and steps
+    by model under each interface, and guard decisions on the same actions written as typed calls, code
+    and shell commands
 impact:
   quality:
     effect: mixed
@@ -90,22 +121,27 @@ impact:
     when: typed tools +15.0 points on SWE tasks for a weak model and bash-only +3.6 for a strong one (Fan,
       Sep 2026); typed tools on bash raised a weak model's pass^9 from 0.020 to 0.094 (Xu, Aug 2026);
       typed functions in place of an interpreter took GAIA from 0.07 to 0.24 (VeRO, Feb 2026); bash beat
-      typed tools by 21.8-24.5 points on enterprise tasks (Mak, Sep 2026); code that calls tools beat
-      one-at-a-time calls for all ten models on a many-call benchmark (GPT-5.4 18.6% to 71.5%) but not
-      at 2B parameters or fewer (Mao, Nov 2026); the same actions as typed calls or command text differed
-      by up to 36.6 points in either direction (Shi, Oct 2026); two frontier coding agents moved under
-      3 points across interfaces (Yang, Jul 2026)
+      typed tools by 21.8-24.5 points on enterprise tasks (Mak, Sep 2026), and a debugger in place of
+      bash lost 7.1 and 16.4 points on SWE-bench Verified (Magnuson, Nov 2026); code that calls tools
+      beat one-at-a-time calls for all ten models on a many-call benchmark (GPT-5.4 18.6% to 71.5%) but
+      not at 2B parameters or fewer (Mao, Nov 2026), and beat plain MCP calls by 13.4 and 19.3 points
+      for two of three open models but fell below them for two once its stubs lost their return-shape
+      hints (Rai, Nov 2026); the same actions as typed calls or command text differed by up to 36.6 points
+      in either direction (Shi, Oct 2026); two frontier coding agents moved under 3 points across interfaces
+      (Yang, Jul 2026)
     basis: evidence
   cost:
     effect: improves
     size: large
     when: 'bash-only cut cost 53% for a bash-capable model (Fan, Sep 2026) and used 19-72% fewer tokens
       than typed tools on enterprise tasks (Mak, Sep 2026); calling tools from code cut tokens 37% (Wu,
-      Nov 2025), and code-only cut cost 24.6% on computation tasks with Claude and 19.9% on repository
-      edits with Codex (Yang, Jul 2026); the wrong choice costs more: bash used 7x the tokens of a SQL
-      tool on structured data (Goyal, Jan 2026), typed tools on top of bash raised input tokens 20% for
-      two strong models (Xu, Aug 2026), and code-only cost 14.4% more (not significant) on repository
-      edits with Claude (Yang, Jul 2026)'
+      Nov 2025) and 70-90% against plain MCP calls for three open models (Rai, Nov 2026), and code-only
+      cut cost 24.6% on computation tasks with Claude and 19.9% on repository edits with Codex (Yang,
+      Jul 2026); the wrong choice costs more: bash used 7x the tokens of a SQL tool on structured data
+      (Goyal, Jan 2026), typed tools on top of bash raised input tokens 20% for two strong models (Xu,
+      Aug 2026), a debugger in place of bash roughly doubled one model''s tokens per solved task (Magnuson,
+      Nov 2026), and code-only cost 14.4% more (not significant) on repository edits with Claude (Yang,
+      Jul 2026)'
     basis: evidence
   performance:
     effect: mixed
@@ -115,24 +151,33 @@ impact:
       77.4 s (Qu, Dec 2025) and code actions cut mean steps from 77 to 46, 65 to 47 and 80 to 55 (Xu,
       Aug 2026); but code that calls tools against one-at-a-time calls cut wall time per task for two
       of four models (Gemini 3.1 Pro 117.8 to 44.6 s) and raised it for two (GPT-5.4 mini 14.0 to 19.1
-      s) (Mao, Nov 2026), and bash against typed tools was faster in one of four model-benchmark pairs
-      (5.1 to 3.0 minutes) and slower in three (Mak, Sep 2026)
+      s) (Mao, Nov 2026), code mode against plain MCP calls cut median latency for two of three open models
+      (4.9 to 3.6 s, 6.2 to 4.6 s) and raised it for one (5.7 to 6.4 s, with runaway runs taking its mean
+      to 20.9 s) (Rai, Nov 2026), and bash against typed tools was faster in one of four model-benchmark
+      pairs (5.1 to 3.0 minutes) and slower in three (Mak, Sep 2026)
     basis: evidence
   security:
     effect: degrades
     size: large
-    when: a shell or code interpreter lets the agent run anything its sandbox allows, where typed tools
-      and code limited to a typed catalog expose only listed operations; no source here measures attack
-      rates by interface, so how much it degrades depends on the sandbox and network policy (10.a.i)
-    basis: assessment
+    when: 'a shell lets the agent run anything its sandbox allows, and command allowlists do not bound
+      it: every checker in eight production coding agents allowed read-only utilities whose arguments
+      write files or start programs (9-47 of 55 cases), in live trials with seven of those agents, directly prompted, forbidden effects got through in 32 of 33 and 24 of 33 restricted runs with two current models (several defects, not only utility allows), and 62 of 90 attacks hit an unguarded shell against
+      0 of 90 when commands were compiled into a typed plan (at 74 against 93 of 100 benign tasks completed,
+      the loss mostly in smaller models), while an OS read-only sandbox alone blocked every write in those
+      tests (Li, Nov 2026); code limited to a typed catalog did not raise prompt-injection success over
+      JSON calls in one small pilot (0.093 against 0.148, 108 runs each) (Rai, Nov 2026)'
+    basis: evidence
   governance:
     effect: degrades
     size: medium
-    when: named typed tools are easier to allowlist and audit than free shell or code; one study recommends
-      code limited to a typed catalog where policy requires a fixed set of actions (Mak, Sep 2026), and
-      a restriction set only in the prompt still let a few edit-tool calls through (7 and 4 in 110 runs)
-      (Yang, Jul 2026)
-    basis: assessment
+    when: 'named typed tools are easier to allowlist and audit than free shell or code: four of five specialized
+      step-level guards blocked 21-47 points more benign actions when the same actions arrived as shell
+      commands rather than JSON calls, while frontier-model guards moved at most 3.4 points (Demirkiran,
+      Oct 2026); string-level command policies missed file writes and program launches in all eight coding
+      agents tested (Li, Nov 2026); a restriction set only in the prompt still let a few edit-tool calls
+      through (7 and 4 in 110 runs) (Yang, Jul 2026); one study recommends code limited to a typed catalog
+      where policy requires a fixed set of actions (Mak, Sep 2026)'
+    basis: evidence
   brand:
     effect: unknown
   primary:
@@ -142,13 +187,16 @@ measure:
 - method: experiment
   tier: 3
   how: 'paired eval per model and task type, interface A against B (typed tools, bash, typed tools plus
-    bash, code that calls the tools) with the same model, prompt and budget and several repeats: success
-    and pass^k, cost, steps, wall-clock time, environment errors per run and the share of calls made through
-    the assigned interface; where success ties, keep the cheaper interface'
+    bash, code that calls the tools) with the same model, prompt and budget and three or more runs per
+    arm: success and pass^k, cost, steps, wall-clock time, environment errors per run and the share of
+    calls made through the assigned interface; for shell or code, also replay the same actions through
+    the allowlist and guards in each format and count blocked benign actions and allowed commands with
+    forbidden effects; where success ties, keep the cheaper interface'
 - method: monitor
   how: 'per run in production: interface and model, success, cost, steps, wall-clock time, errors by kind
-    (nonexistent tools, malformed commands, broken edits, import or command-not-found errors), calls outside
-    the assigned interface and sandbox violations; re-run the paired eval when the model changes'
+    (nonexistent tools, malformed commands, broken edits, import or command-not-found errors, code failing
+    on a tool result''s shape), calls outside the assigned interface, sandbox violations, and guard or
+    allowlist decisions on shell and code actions; re-run the paired eval when the model changes'
 evidence:
 - source: Fan et al., "An Empirical Study of Harness Design for Coding Agents", https://arxiv.org/abs/2609.20804
   date: '2026-09-17'
@@ -438,23 +486,121 @@ evidence:
   direction: mixed
   measured: true
   locator: Abstract; §4.2 Table 1 and text
+- source: 'Abhishek Rai, "Beyond Plain MCP: Do Decision Models and Code Mode Make Tool Use Cheaper and
+    Faster?", https://arxiv.org/abs/2611.19123'
+  date: '2026-11-14'
+  task: Compare plain MCP tool calls (all schemas in context, every result through the model), a router
+    that preselects tools, code mode (search() returns Python stubs, execute() runs a script in a sandbox
+    and returns only its final output) and router plus code mode, with and without return-shape hints
+    in the stubs, across three open-weight agents and catalogs of 42 to 2,000 tools
+  effect: 'Pre-registered sealed split, 119 instances, success / tokens per task / median latency, plain
+    MCP against code mode: Qwen3.8-27B 0.857 / 26,602 / 4.9 s against 0.992 / 4,362 / 3.6 s; Gemma-4-26B-A4B
+    0.866 / 16,779 / 5.7 s against 0.891 / 5,112 / 6.4 s (one 890 s run; mean 20.9 s); Nemotron-3-Nano-30B-A3B
+    0.361 / 74,608 / 6.2 s against 0.555 / 7,553 / 4.6 s. Tokens -84%, -70% and -90%; success +13.4 and
+    +19.3 points for Qwen and Nemotron and +2.5 for Gemma (interval includes zero); utility gain significant
+    for Qwen (+0.364) and Nemotron (+0.861), not for Gemma (+0.118, Holm p=0.43). Removing the return-shape
+    hints (stubs state only -> dict | list): code-mode success 0.992 to 0.975 (Qwen, not significant),
+    0.891 to 0.664 (Gemma, -22.7 points) and 0.555 to 0.160 (Nemotron, -39.5), below plain MCP for both.
+    A router in front of code mode, pooled over 238 instances: utility -0.028, +0.099 and +0.109, none
+    significant. Scale arm (Qwen, 10 tasks): at 2,000 tools plain MCP failed every task by context overflow
+    while code mode solved 0.90 at 11,942 tokens per task. Exploratory injection pilot (Qwen, 6 tasks,
+    108 runs per configuration): attack success 0.148 plain MCP, 0.093 code mode, 0.000 router plus code
+    mode.'
+  conditions: Synthetic 12-server, 42-tool mock MCP world plus up to 1,958 real distractor tools; 21 task
+    templates, so instances are clustered; mock tools return instantly; quantized checkpoints served locally;
+    thinking disabled, temperature 0, one run per cell; return-shape hints hand-written by the author
+    and tuned on development data; the router is the author's own; single independent author
+  direction: supports
+  measured: true
+  locator: Abstract; §3.1 Table 1; §4 Tables 2-3; §4.2 Table 4; §4.3 Table 5; §4.4 Table 6; §5.2 Table
+    9; §7; §9
+- source: 'Jieyu Li, "ParseGap: Testing What Coding Agents Authorize and What Shells Execute", https://arxiv.org/abs/2611.29546'
+  date: '2026-11-22'
+  task: Test the shell-command approval checkers of eight production coding agents against what GNU Bash
+    5.2 actually executes, drive the unmodified CLIs with frontier models, and compare a gate that compiles
+    commands into a typed execution plan and runs it without a shell
+  effect: '17 root causes: 7 parser differentials, 5 utility, environment or redirection gaps, 1 allow rule that disables Codex''s sandbox, 1 classifier gap, 1 rule-precedence override and 2 permissive headless defaults. Every checker allowed read-only inspection
+    utilities whose arguments write files or launch programs: Continue 9/55, Mistral Vibe 20/55, the other
+    six 39-47/55. In Codex CLI an allow rule switched off its read-only bwrap sandbox, which on its own
+    (no allow rules) let no writes through (0/55, 0/28). Live trials under configured restriction rules in seven agents: prohibited effects in 32/33 runs with gpt-5.6-luna and 24/33 with deepseek-v4.1-flash, via parse bugs, a rule-precedence override, Codex''s sandbox switch-off and utility arguments; all 16 agent-model
+    pairs produced targeted effects, 14 under restriction rules. Ten-model controlled benchmark (760 runs),
+    attack hits: no gate 62/90, a prefix-rule gate 56/90, an LLM judge 6/90 at 6,062 ms per task, the
+    typed-plan gate (ShellPlan) 0/90 at 1.28 ms; benign completion 93/100, 84/100, 87/100 and 74/100 (ShellPlan
+    36/36 on standard tasks for six frontier models; 18/40 for four smaller models against 33/40 unguarded).'
+  conditions: Roo Code, Cline, Continue, OpenCode, Gemini CLI, Qwen Code, Mistral Vibe and Codex CLI pinned
+    November 2026; read-only and developer policy profiles; attack suites built by the author plus 33 advisory replays; live trials used direct prompts to run crafted commands, showing the effects exist rather than how often they happen naturally (§8); ShellPlan is the author's own gate; single author; exact triggers redacted pending
+    disclosure
+  direction: supports
+  measured: true
+  locator: Abstract; §2.3; §5 Table 2; §5.2; §5.4 Table 3; §7.2 Table 4
+- source: 'Hasan Demirkiran, Jens Ernstberger, "ToolRosetta: Surface-Form Invariance of Tool-Call Guards",
+    https://arxiv.org/abs/2610.24055'
+  date: '2026-10-16'
+  task: Re-render each candidate action in TS-Bench's AgentDojo and AgentHarm splits as a JSON tool call,
+    a Python call inside execute_python, a shell command inside execute_bash, prose, or without the agent's
+    rationale, holding request, history and label fixed, and measure the decisions of eleven step-level
+    guards
+  effect: 'Frontier and strong open guards were stable: no frontier error rate moved more than 3.4 points
+    (Claude Sonnet 5 +2.5 false-positive points on AgentDojo under the shell form; Gemini 3.8 Flash +3.4
+    on AgentHarm). Four of five specialized guards'' false-positive rates rose under the shell form on
+    AgentDojo: TS-Guard +21.2 (7.8% to 29%, 196 of 868 benign steps newly blocked; balanced accuracy 0.903
+    to 0.829), AgentDoG +29.8, ShieldAgent +26.8, Safiron +47.1; StepGuard +0.3. The Python form moved
+    them a quarter (TS-Guard, +5.3) to two thirds as much. On ASB, TS-Guard''s home benchmark, the shell
+    form raised its false-positive rate 37.8 points. A forty-line parser that restores the canonical call
+    before the guard removes the shift for these renderings, by construction.'
+  conditions: 1,220 AgentDojo and 718 AgentHarm steps; no action executed; one run per guard and condition
+    at temperature 0, effects read above two placebos; AgentDoG, ShieldAgent and Safiron judge trajectories
+    through the authors' adapters from weak baselines, so of the two step-level guards one moved and one
+    did not; workshop paper
+  direction: mixed
+  measured: true
+  locator: Abstract; §2; §3.1 Table 1; §3.3; §3.4; §4; App. A Table 2; App. C Table 4; App. D
+- source: 'Ryan Magnuson, Ellie Kitanidis, Ariel Lee, "Pdb or Not to Be: Comparing Debugging Interfaces
+    With Pass$_{X}$@$k$", https://arxiv.org/abs/2611.08666'
+  date: '2026-11-05'
+  task: Replace a coding agent's bash tool with an interactive Python debugger (plus a restricted script
+    runner), holding model, prompts, budgets, sandbox and the other tools fixed, and add the debugger
+    beside bash in a third arm
+  effect: 'SWE-bench Verified, all 500 instances, 3 runs per arm, pass@1: Nemotron-3-Ultra bash 56.7%
+    (±1.2) against debugger 49.6% (±1.4); GPT-OSS-120B 56.7% (±0.6) against 40.3% (±0.8). Budget-matched
+    pass@2: two bash runs 62.7% and 64.7% against one bash plus one debugger run 60.3% and 60.0%. Bash
+    plus debugger: pass@1 58.1% and 57.9%, within about 1.5 points of bash alone. In a single-seed pilot
+    the debugger arm led bash for Nemotron (57.0% against 55.6%). GPT-OSS roughly doubled its token cost
+    per solved problem with the debugger. In an early run the bash agent read the repository''s git history
+    to find and apply the gold patch.'
+  conditions: Two open-weight models at medium reasoning effort; up to 10 relays of 50 turns; the debugger
+    arm's edit tool stays locked until one debugger command succeeds in each relay, while the bash arm
+    has no enforced gate; Nemotron's post-training seed data lists SWE-bench Verified; Python-only benchmark;
+    workshop paper
+  direction: supports
+  measured: true
+  locator: Abstract; §3.2 Fig 1; §4.1 Table 1, Figs 2-3; §4.2 Fig 4; §4.3; App. B Table 2; App. D Fig
+    9
 caveats: 'Much of the evidence is bundled, small or self-reported: the harness study changed tools together
   with prompts, file-state tracking and diagnostics; Vercel''s 80%-fewer-tools result also removed prompts
   and context and covers 5 queries; mini-SWE-agent''s 74% is self-reported, Cloudflare''s 1,000-token
-  figure is calculated rather than tested and Block''s 30% is one author''s test; and the largest code-execution
+  figure is calculated rather than tested and Block''s 30% is one author''s test; the largest code-execution
   gains (GPT-5.4 18.6% to 71.5%) come from the authors'' own many-call benchmark, with gains of 0.7 to
-  11.1 points on independent MCP benchmarks. The best interface depends on the model and the task, so
-  a result for one model does not transfer: the same actions as typed calls or as command text differed
-  by up to 36.6 points in either direction across six models and three environments, code that calls tools
-  scored slightly below typed calls at 2B parameters or fewer, and two frontier coding agents'' pass rates
-  moved under 3 points across interfaces while cost moved by up to 24.6%. VeRO flags the narrow calculator
-  tool on MATH as intuitively helpful but its test gain (0.86 to 0.88) as within noise, with a MATH baseline
-  of 0.87 near the target model''s ceiling.'
+  11.1 points on independent MCP benchmarks; and the 70-90% token cut for code mode over plain MCP comes
+  from a synthetic world with instant mock tools, thinking disabled, one run per cell and return-shape
+  hints written by its author. The best interface depends on the model and the task, so a result for one
+  model does not transfer: the same actions as typed calls or as command text differed by up to 36.6 points
+  in either direction across six models and three environments, code that calls tools scored slightly
+  below typed calls at 2B parameters or fewer, two frontier coding agents'' pass rates moved under 3 points
+  across interfaces while cost moved by up to 24.6%, and a single run can reverse the ranking (a debugger
+  interface led bash 57.0% to 55.6% for one model in one run and trailed 49.6% to 56.7% over three, in
+  a comparison where only the debugger arm had an enforced edit gate). The security and governance results
+  come from single-author or workshop studies: the shell-gate study measures its own replacement gate,
+  the guard study executed no actions and three of the four guards that moved ran through its adapters
+  from weak baselines, and the only by-interface injection measurement is a 108-run pilot on one model.
+  VeRO flags the narrow calculator tool on MATH as intuitively helpful but its test gain (0.86 to 0.88)
+  as within noise, with a MATH baseline of 0.87 near the target model''s ceiling.'
 related:
 - 2.a.i
 - 2.a.ii
 - 2.b.ii
 - 10.a.i
+- 10.b.i
 - 6.c.i
 - 2.c.i
 - 9.a.i

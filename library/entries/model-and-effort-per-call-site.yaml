@@ -25,63 +25,76 @@ categories:
 - models.specialists
 - models.workload-fit
 - prompts.reasoning-effort
-summary: 'Start each call site at a low reasoning effort and a model chosen on its own eval, instead of
-  the top setting everywhere: on agentic coding tasks that every effort level solved, xhigh effort cost
-  2.5 to 5.3 times low effort, and on Terminal-Bench every one of eight models lost some tasks its lowest
-  level had solved. Pick the model per role or call site and tune each role''s prompt to its model (a
-  model per role raised one data agent from 81.4% to 91.6% at lower cost; GEPA raised every model tested
-  at lower cost), give explicit effort budgets by query class (e.g. one agent and 3-10 tool calls for
-  simple fact-finding), and where an external check exists, escalate effort only after a verified failure,
-  which matched or beat fixed top effort''s success for all eight models, mostly at lower cost. Choose
-  by measured cost and quality per task, not list price or release date: a model at a fifth of the per-token
-  price cost only 3.2 times less per task and passed 16.4% of tasks against 27.1%, and the newer generation
-  of each of three model families lost recall on one fraud benchmark (by up to 22.2 points), so try a
-  newer model before doubling token budgets but benchmark it on the site''s eval first. Routers that pick
-  model or effort per query or turn often matched but did not beat the best single choice, and a prompt
-  that forces stepwise reasoning is the same lever from the prompt side and hurt on GPQA; prefer the model''s
-  own effort setting.'
+summary: 'Pick the model and reasoning effort for each call site and class of task on that site''s own
+  eval, set them explicitly, and start low instead of using the top setting everywhere. On agentic coding
+  tasks that every effort level solved, xhigh effort cost 2.5 to 5.3 times low effort, and on Terminal-Bench
+  every one of eight models lost some tasks its lowest level had solved; where an external check exists,
+  escalating effort only after a verified failure matched or beat fixed top effort''s success for all
+  eight models, mostly at lower cost. Choosing the model per role or task class, with each role''s prompt
+  tuned to its model, pays more than routing each input: a model per role raised one data agent from 81.4%
+  to 91.6% at lower cost, and sending each class of coding task to a cheaper model kept quality within
+  half a point of Opus 4.6 at 25.5 times its quality per dollar, while learned per-input routers gained
+  0.3 points over the best fixed model across 16 benchmarks. Sweep upward too, and judge by measured cost
+  and quality per task over repeated runs, not list price, defaults or release date: high effort raised
+  GPT-5.5''s verified references from 78.3% to 84.8% when it cited from memory, a model at a fifth of
+  the per-token price cost only 3.2 times less per task, the newer generation of each of three model families
+  lost recall on one fraud benchmark (by up to 22.2 points), and a prompt that forces stepwise reasoning
+  hurt on GPQA, so prefer the model''s own effort setting and re-run the site''s eval on every upgrade.'
 how: '1. From traces, list call sites and their token, cost, latency and error profile; the baseline is
   the current model and effort at each site. Count realized cost per task (input including cache reads,
   reasoning and output, calls per task), not list price: in one spreadsheet-agent study Claude Haiku 4.5,
   at a fifth of GPT-5.6 Sol''s input price, made about 41 calls per session against about 25 and cost
-  only 3.2 times less per task while passing 16.4% against 27.1%. 2. For each site, run a small model
-  grid (cheaper, specialist, effort levels) on the eval slice that exercises it. Sweep effort from the
-  lowest level up rather than max it: in one eight-model sweep, on tasks every level solved, low to xhigh
-  raised mean cost 2.51 to 5.34 times in the GPT-5.6 and Claude Sonnet 5 cases reported for Terminal-Bench
-  and SWE-Bench Pro (up to 42 times across models and benchmarks), largely through longer trajectories
-  (GPT-5.6-sol 14.7 to 28.4 calls), and on Terminal-Bench every model lost some tasks its lowest level
-  had solved; xhigh cost 2.11 to 4.22 times medium on SlopCodeBench while strict passes fell for two of
-  three models (one run each); Claude Opus 4.8 at low effort passed more multi-turn spreadsheet tasks
-  than at high for 27 to 46% less cost. Forced extra thinking cut GSM8K accuracy from 87.3% to 70.3% (1,100
-  to 15,980 thinking tokens), majority-voted parallel traces beat one long trace at the same budget (+10.1%),
-  and stopping once a candidate answer appears cut reasoning tokens by 24.5% for a 2.9-point accuracy
-  drop. Include ''none'' in the sweep but count its calls: GPT-5.6-luna made 21.5 calls at none against
-  5.4 at low and cost 4.58 times as much. 3. Where the site has an external correctness check (tests,
-  a verifier), run it at the lowest effort and retry at the top effort only after a failed check. Across
-  eight models this matched or beat fixed top effort on every benchmark, at median cost savings of 25.3%
-  (AIME), 41.5% (GPQA) and 15.5% (corrected SWE-Bench Pro), with cheaper runs for four of eight models
-  on Terminal-Bench (GPT-5.6-sol 83.0% to 88.6% success at 17.4% lower cost); letting the model pick its
-  own effort from the task description did no better than random allocation. 4. Optimize each site''s
-  prompt for its model (GEPA raised every model tested as a table-search sub-agent at lower cost), and
-  keep per-model prompt variants and metadata in a registry so a model swap does not need code changes.
-  5. Add per-query-class budgets (e.g. one agent and 3-10 tool calls for simple fact-finding, 2-4 sub-agents
-  for comparisons). If a multi-turn agent routes per user turn, give the router the session history (at
-  a matched offloading rate it raised pass rate from 25.0% to 28.3%) and switch down early rather than
-  up late: at that study''s prices a switch to a cheaper model recovered its lost prompt cache in about
-  1.25 calls, an upward switch never did. In long coding tasks, let the capable model start and hand the
-  rest to the cheaper one, not the reverse: on DeepSWE, handoffs to Qwen3.8-27B at 30 to 60% of the trajectory
-  kept accuracy within a point of the capable model at 47.9 to 82.4% lower cost, while cheap-first handoffs
-  saved little (6.1% for GPT-5.6 Sol) or lost accuracy. 6. Re-run the site''s eval before any model upgrade,
-  under the existing prompt and decision policy: on one fraud benchmark the newer Sonnet lost 22.2 recall
-  points and the newer GPT 20.7, although general benchmarks improved. Do not pack several items into
-  one call at a reasoning-heavy site, since per-item reasoning shrinks with the number of items (random
-  batches of six lost 10.5 points on GPQA-Diamond, eight-model mean). 7. Paired eval per call site and
-  query class, with repeated runs: success, tasks gained and lost against the current setting (not only
-  the aggregate), realized cost per task, calls per task and latency per model and effort level.'
+  only 3.2 times less per task while passing 16.4% against 27.1%. Set the effort explicitly at every site
+  and log the served setting: in one census an omitted effort was confirmed from raw responses as medium for GPT-5.6 models, while high for Claude Sonnet 5, Opus 4.8 and Fable 5 is what the documentation says, and on Sonnet 5 explicit high cost $0.01031 more per call
+  than the omitted default the docs call high, with no detected accuracy difference (30 AIME items, five
+  calls each). 2. For each site, run a small model grid (cheaper, specialist, effort levels) on the eval
+  slice that exercises it. Sweep effort from the lowest level up rather than max it: in one eight-model
+  sweep, on tasks every level solved, low to xhigh raised mean cost 2.51 to 5.34 times in the GPT-5.6
+  and Claude Sonnet 5 cases reported for Terminal-Bench and SWE-Bench Pro (up to 42 times across models
+  and benchmarks), largely through longer trajectories (GPT-5.6-sol 14.7 to 28.4 calls), and on Terminal-Bench
+  every model lost some tasks its lowest level had solved; xhigh cost 2.11 to 4.22 times medium on SlopCodeBench
+  while strict passes fell for two of three models (one run each); Claude Opus 4.8 at low effort passed
+  more multi-turn spreadsheet tasks than at high for 27 to 46% less cost. Forced extra thinking cut GSM8K
+  accuracy from 87.3% to 70.3% (1,100 to 15,980 thinking tokens), majority-voted parallel traces beat
+  one long trace at the same budget (+10.1%), and stopping once a candidate answer appears cut reasoning
+  tokens by 24.5% for a 2.9-point accuracy drop. Do not stop at low by default: where the model answers
+  from its own knowledge with no retrieval, high effort raised GPT-5.5''s verified-reference rate from
+  78.3% to 84.8% (paired, 1,000 papers). Include ''none'' in the sweep but count its calls: GPT-5.6-luna
+  made 21.5 calls at none against 5.4 at low and cost 4.58 times as much. 3. Where the site has an external
+  correctness check (tests, a verifier), run it at the lowest effort and retry at the top effort only
+  after a failed check. Across eight models this matched or beat fixed top effort on every benchmark,
+  at median cost savings of 25.3% (AIME), 41.5% (GPQA) and 15.5% (corrected SWE-Bench Pro), with cheaper
+  runs for four of eight models on Terminal-Bench (GPT-5.6-sol 83.0% to 88.6% success at 17.4% lower cost);
+  letting the model pick its own effort from the task description did no better than random allocation.
+  4. Optimize each site''s prompt for its model (GEPA raised every model tested as a table-search sub-agent
+  at lower cost), and keep per-model prompt variants, metadata and the pinned effort in a registry so
+  a model swap does not need code changes. 5. Add per-query-class budgets (e.g. one agent and 3-10 tool
+  calls for simple fact-finding, 2-4 sub-agents for comparisons), and choose the model per task class
+  before trying a per-input router: on CodeRouterBench, sending each of 21 task classes to a cheaper model
+  reached 25.5 times Opus 4.6''s quality per dollar at a 0.44-point loss, while learned per-input routers
+  over 16 benchmarks beat the best fixed model by only 0.3 points. Fit any router''s quality floor on
+  one split and confirm it on held-out tasks (a fitted zero-loss floor held on test in 12.5% of 200 splits,
+  a certified one in all 200). If a multi-turn agent routes per user turn, give the router the session
+  history (at a matched offloading rate it raised pass rate from 25.0% to 28.3%) and switch down early
+  rather than up late: at that study''s prices a switch to a cheaper model recovered its lost prompt cache
+  in about 1.25 calls, an upward switch never did. In long coding tasks, let the capable model start and
+  hand the rest to the cheaper one, not the reverse: on DeepSWE, handoffs to Qwen3.8-27B at 30 to 60%
+  of the trajectory kept accuracy within a point of the capable model at 47.9 to 82.4% lower cost, while
+  cheap-first handoffs saved little (6.1% for GPT-5.6 Sol) or lost accuracy. 6. Re-run the site''s eval
+  before any model upgrade or effort change, under the existing prompt and decision policy: on one fraud
+  benchmark the newer Sonnet lost 22.2 recall points and the newer GPT 20.7, although general benchmarks
+  improved. Do not pack several items into one call at a reasoning-heavy site, since per-item reasoning
+  shrinks with the number of items (random batches of six lost 10.5 points on GPQA-Diamond, eight-model
+  mean). 7. Paired eval per call site and query class, with repeated runs: success on the outcome the
+  site serves (not only whether outputs changed), tasks gained and lost against the current setting (not
+  only the aggregate), realized cost per task, calls per task and latency per model and effort level.
+  In one trading study more reasoning changed rankings and holdings, yet none of nine low-versus-baseline
+  contrasts established a material gain in net returns, and two models'' effects changed sign across three
+  repeated generations.'
 detect:
-  static: one model and one effort setting (often the top one) for every call site; no per-query-class
-    budget; a model or version upgrade shipped without re-running the site's eval; several items packed
-    into one call at a reasoning-heavy site
+  static: one model and one effort setting (often the top one) for every call site; the effort parameter
+    omitted, so each model's default applies; no per-query-class budget; a model or version upgrade shipped
+    without re-running the site's eval; several items packed into one call at a reasoning-heavy site
   traces: simple queries using as many steps, tokens or sub-agents as complex ones; a call site whose
     cost dominates with no quality reason; trajectories that grow longer (more calls, more self-verification)
     at higher effort on tasks a lower setting already solves; many calls per task at effort none; retries
@@ -96,32 +109,52 @@ impact:
       the best recall came from gpt-5-nano at low effort; escalating effort only after a failed check
       raised Terminal-Bench success for all eight models tested, e.g. GPT-5.6-sol 83.0% to 88.6% (Sun,
       Oct 2026); Opus 4.8 at low effort beat high on multi-turn spreadsheets, 31.2% vs 29.5% and 36.7%
-      vs 32.1% (Parashar, Oct 2026); limits: newer generations lost 20.7 and 22.2 recall points on one
-      fraud benchmark (Ma, Oct 2026), and cheap-first model handoffs lost accuracy (Li, Oct 2026)'
+      vs 32.1% (Parashar, Oct 2026); where the model cites from memory, high effort beat low, 78.3% to
+      84.8% verified references (Mobini, Oct 2026); limits: learned per-input routers scored 79.98 against
+      79.68 for the best fixed model (oracle 84.80) over 16 benchmarks (Zhou, Nov 2026), newer generations
+      lost 20.7 and 22.2 recall points on one fraud benchmark (Ma, Oct 2026), and cheap-first model handoffs
+      lost accuracy (Li, Oct 2026)'
     basis: evidence
   cost:
     effect: improves
     size: large
-    when: Genie 2.13x to 0.95x cost (May 2026); on tasks every level solved, low to xhigh effort cost
+    when: 'Genie 2.13x to 0.95x cost (May 2026); on tasks every level solved, low to xhigh effort cost
       2.51-5.34x on agentic benchmarks and up to 42x across all benchmarks, and escalating only after
       a failed check saved a median 15.5 to 41.5% against fixed top effort (Sun, Oct 2026); xhigh cost
-      2.11-4.22x medium on SlopCodeBench (Horthy, Oct 2026); a capable-then-cheap model handoff cut API
-      cost 65.9% on average over 11 model pairs (Li, Oct 2026); a history-aware per-turn router saved
-      nothing ($0.369 vs $0.365 per task) where the cheap setting alone was as good (Parashar, Oct 2026)
+      2.11-4.22x medium on SlopCodeBench (Horthy, Oct 2026); a cheaper model per task class reached 25.5x
+      Opus 4.6''s quality per dollar on coding tasks at a 0.44-point loss, and 7.1x GPT-4''s on text QA
+      (Zhou, Nov 2026); a capable-then-cheap model handoff cut API cost 65.9% on average over 11 model
+      pairs (Li, Oct 2026); limits: a history-aware per-turn router saved nothing ($0.369 vs $0.365 per
+      task) where the cheap setting alone was as good (Parashar, Oct 2026), and explicit high effort cost
+      $0.01031 more per call than Sonnet 5''s omitted default (Moon, Aug 2026)'
     basis: evidence
   performance:
     effect: improves
     size: medium
-    when: low instead of max effort cut median response time per run by 20% (37.4 vs 47.0 s and 52.6 vs
-      65.9 s for two GPT-5.6 tiers) on routine office tasks (Xu, Aug 2026); at higher effort GPT-5.6-sol's
+    when: 'low instead of max effort cut median response time per run by 20% (37.4 vs 47.0 s and 52.6
+      vs 65.9 s for two GPT-5.6 tiers) on routine office tasks (Xu, Aug 2026); at higher effort GPT-5.6-sol''s
       SWE-Bench Pro trajectories grew from 14.7 to 28.4 calls (Sun, Oct 2026); step-by-step prompts made
-      reasoning models' requests 20-80% (10-20 s) slower (Meincke, Jun 2025); escalating after a failed
-      check adds a second full run on those tasks
+      reasoning models'' requests 20-80% (10-20 s) slower (Meincke, Jun 2025); limits: a cheaper model
+      is not always faster (in seconds, always-Opus beat every verified cascade on CodeRouterBench because
+      Opus answered faster than the cheaper models; Zhou, Nov 2026), and escalating after a failed check
+      adds a second full run on those tasks'
     basis: evidence
   security:
-    effect: unknown
+    effect: none
+    when: 'lowering effort from max to low did not loosen rule following on routine office tasks: a forbidden
+      tool that would complete a blocked item was used in 0 runs at either level (840 runs; difference
+      at most 4.30 points on Terra and 6.38 on Sol at 95% confidence) (Xu, Aug 2026); one study of low-difficulty
+      tasks'
+    basis: evidence
   governance:
-    effect: unknown
+    effect: improves
+    size: small
+    when: 'an explicit, logged model and effort per site removes a measured ambiguity: in one census an
+      omitted effort was confirmed from raw responses as medium for GPT-5.6 models and is documented as high for three Claude models, and on Sonnet 5
+      explicit high cost $0.01031 more per call than the omitted default documented as high (Moon, Aug
+      2026); re-running the site''s eval on each upgrade caught recall losses of up to 22.2 points (Ma,
+      Oct 2026)'
+    basis: assessment
   brand:
     effect: unknown
   primary:
@@ -131,14 +164,15 @@ measure:
 - method: experiment
   tier: 3
   how: 'paired eval per call site and per query class: each candidate model and effort level (from the
-    lowest, including none where offered) on the same items, with repeated runs; success, tasks gained
-    and lost against the current setting, realized cost per task (input incl. cache reads, reasoning,
-    output), calls per task and latency; for escalation or routing policies, charge both attempts and
-    the router calls'
+    lowest, including none where offered, set explicitly) on the same items, with repeated runs; success
+    on the outcome the site serves, tasks gained and lost against the current setting, realized cost per
+    task (input incl. cache reads, reasoning, output), calls per task and latency; for escalation or routing
+    policies, charge both attempts and the router calls, and confirm a router''s quality floor on held-out
+    tasks'
 - method: monitor
-  how: 'per call site in production: cost per task, calls per trajectory, latency, escalation or routing
-    rate and quality on sampled traffic; re-run the site''s eval on every model or provider version change
-    before switching'
+  how: 'per call site in production: served model version and effort from the usage fields, cost per task,
+    calls per trajectory, latency, escalation or routing rate and quality on sampled traffic; re-run the
+    site''s eval on every model, provider version or effort change before switching'
 evidence:
 - source: The Databricks AI Research Team, "Pushing the Frontier for Data Agents with Genie", https://www.databricks.com/blog/pushing-frontier-data-agents-genie
   date: '2026-05-08'
@@ -468,26 +502,105 @@ evidence:
   direction: supports
   measured: true
   locator: §3.1; §4.1 Table 1; §4.2; App. A.1.6 Table 2
+- source: 'Pengfei Zhou, Yixing Ma, Hexin Wang, Weidong Tang, Zhenglin Wan, Wangbo Zhao, Yang You (National
+    University of Singapore et al.), "Route Anything: A Study of Model and Policy Routing for General-Purpose
+    AI Systems", https://arxiv.org/abs/2611.05275'
+  date: '2026-11-03'
+  task: Run every candidate (models, harnesses and effort settings) on the same inputs of 25 benchmarks;
+    compare the best fixed candidate per benchmark, the per-input oracle, learned routers, and price routes
+    that send task classes to cheaper models against a reference
+  effect: 'Per-input oracle beats the best fixed candidate by 5.4 points (87.98 vs 82.60 on 19,814 test
+    inputs); the best candidate per capability type, chosen in hindsight, closes only 8% of that gap.
+    One capability-tree router over 16 benchmarks: 79.98 vs 79.68 fixed and 84.80 oracle; it matches the
+    fixed candidate within 0.01 points on 10 benchmarks (Terminal-Bench +8.3 on 36 inputs, AA-LCR -2.4);
+    an untrained Qwen3.5-4B picking the candidate itself scores 1.15 below fixed; none of 124 image-router
+    configurations beats the fixed generator significantly. Price routes (Table 5): CodeRouterBench, every
+    task sent by its class (21 cells) to a cheaper model, -0.44 points [-1.75, +0.97] against always-Opus
+    4.6 at 25.5x its efficiency; always the cheapest model 20.1x at a 4.2-point loss; prompt-inferred
+    cells 25.3x; RouterBench 7.1x against always-GPT-4 at -0.40 [-0.84, +0.08]. A fitted zero-loss floor
+    held on test in 12.5% of 200 splits, a certified one in all 200 (median 19.4x). In seconds, always-Opus
+    beats every verified cascade because Opus answers faster than the cheaper primaries.'
+  conditions: 374,401 scored runs of 452 candidate configurations (model, harness, effort); language candidates
+    Claude Opus 5.5, GPT-6.1 Sol, DeepSeek V4.1 Flash and GPT-6 Astra; CodeRouterBench (8 models, 2,919
+    test tasks, reference Opus 4.6) and RouterBench (11 models, reference GPT-4) for prices; learned routers
+    one training seed; robot gain +1.10 [-0.40, +2.55]
+  direction: mixed
+  measured: true
+  locator: Key findings; §3 Table 1; §4.1 Finding 2, Table 3; §5.1 Table 5, Finding 6; §5.2 Finding 7;
+    App. B.1
+- source: Melika Mobini, Andres Algaba, Vincent Ginis (Vrije Universiteit Brussel), "Higher Reasoning
+    Effort Improves Reference Verifiability and Changes Reasoning Summaries in GPT-5.5", https://arxiv.org/abs/2610.34212
+  date: '2026-10-25'
+  task: GPT-5.5 generates 20 scholarly references for each of 1,000 papers at low and at high reasoning
+    effort, with no retrieval tools; references are matched to OpenAlex, Crossref, Semantic Scholar and
+    arXiv records
+  effect: Verified references 78.3% (low) vs 84.8% (high); unresolved 12.40% vs 6.76%; mean paired increase
+    6.53 points (95% CI 5.78-7.28); high effort raised the verified rate in every field shown (+1.8 to
+    +12.0 points). Median reasoning summary 74 vs 248 words. Within each effort level, neither feature
+    set from the reasoning summaries showed a consistent increase in verification with higher scores.
+  conditions: GPT-5.5 via the Batch API, one response per paper and condition; no cost or token counts
+    reported; one model and one prompt; verification by title and author matching (an unmatched reference
+    is not proven fake)
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.1; §4.1 Figure 2; Discussion
+- source: 'Jiayi Chen, Guiling Wang (New Jersey Institute of Technology), "The Price of Thought: Does
+    Test-Time Reasoning Pay in LLM Trading?", https://arxiv.org/abs/2609.30705'
+  date: '2026-09-25'
+  task: Vary reasoning effort within each model while holding information, prompts, output schema, candidate
+    stocks and portfolio rules fixed; score net portfolio returns after trading costs over a year of U.S.
+    equities, with three-generation repeat audits
+  effect: '"None of the nine annual low versus baseline tests establishes a material return benefit" (all
+    nine inconclusive at 10 bps). In DeepSeek''s three-generation audit with masked news, low reasoning
+    cut return by 9.016 bps/day against none (95% CI -16.248 to -1.784). DeepSeek is nonmonotonic across
+    none, low, high and max; GPT and Gemini each change sign across three generations in at least one
+    news condition. Reasoning changed rankings, holdings and output-format reliability in different directions
+    across models.'
+  conditions: DeepSeek-Flash (none/low/high/max), GPT-5.6 Luna (none vs low), Gemini 3.1 Flash-Lite (minimal
+    vs low); 808,800 asset predictions; 241 paired daily return differences with HAC inference; 48 audit
+    dates; DeepSeek-Flash, GPT-5.6 Luna and Gemini 3.1 Flash-Lite only, mostly low effort
+  direction: supports
+  measured: true
+  locator: §1; §5 Table 2; §6.2 Table 3; Discussion
+- source: 'Yeabin Moon (Brandeis University), "The Price of Thinking: Reasoning Effort as a Model-Specific
+    API Contract", https://arxiv.org/abs/2608.16956'
+  date: '2026-08-16'
+  task: Preregistered paired contrast of Claude Sonnet 5 with effort set explicitly to high against the
+    same model with effort omitted (documented default high), plus a dated census and raw-response probes
+    of what an omitted effort means per model
+  effect: 'Explicit high cost $0.01031 more per call [+$0.00204, +$0.01974] ($0.08029 vs $0.06998); accuracy
+    0.927 vs 0.913, contrast +0.0133 [-0.0267, +0.0467], no difference detected; cost per correct $0.08665
+    vs $0.07662 (point estimates). Census: omitted effort documented as medium for GPT-5.6 Sol, Terra
+    and Luna (raw-verified) and high for Claude Fable 5, Opus 4.8 and Sonnet 5; omission semantics "differ
+    across models, including within one provider".'
+  conditions: 30 AIME 2026 items x 5 calls per contract; single-pass GPT-5.6 Terra and Claude Fable 5
+    omitted cells; one task type; claims bounded to the models, task and collection date; single author
+  direction: supports
+  measured: true
+  locator: Abstract; Results Table 2; Exhibit 1
 caveats: 'Most effort sweeps on agentic tasks run each setting once (the eight-model sweep and the SlopCodeBench
-  comparison), and a four-rollout check found lost lower-effort tasks at rates comparable to chance, so
-  compare settings on repeated runs and tasks gained and lost, not one aggregate score. Effort and model
-  do not move uniformly: higher effort raised strict passes for one of three coding models and its code
-  had less flagged slop for another, escalating after a failed check needs a reliable external check and
-  cost more than fixed top effort for four of eight models on Terminal-Bench, and none can cost more than
-  low when the agent compensates with extra calls. Routing per query or turn often matched but did not
-  beat the best single setting: a history-aware router stayed within a point of the expensive model at
-  no cost saving, a cheap model or low effort alone matched or beat it in two of three pairs, self-chosen
-  effort did no better than random allocation, and within-turn de-escalation trailed the fixed models
-  on average on spreadsheets while capable-first handoffs in coding saved 65.9% on average but lost 5%
-  or more relative accuracy in 10 of 22 settings (the authors'' own method). Newer generations can regress
-  on a narrow task (one fraud benchmark, point estimates only), and packing several items into one call
-  cuts reasoning per item, so re-run the site''s eval on every upgrade or batching change.'
+  comparison), a four-rollout check found lost lower-effort tasks at rates comparable to chance, and in one trading study effort effects changed sign across three repeated generations for two of three models (GPT-5.6 Luna, Gemini 3.1 Flash-Lite), while low effort consistently hurt DeepSeek-Flash on masked news (-9.016 bps/day, 95% CI -16.248 to -1.784), so compare settings
+  on repeated runs and tasks gained and lost, scored on the outcome the site serves. Effort and model
+  do not move uniformly: high effort raised verified references for GPT-5.5 citing from memory (78.3%
+  to 84.8%, one model, no cost reported), higher effort raised strict passes for one of three coding models,
+  escalating after a failed check needs a reliable external check and cost more than fixed top effort
+  for four of eight models on Terminal-Bench, and none can cost more than low when the agent compensates
+  with extra calls. Per-input routing rarely beats the best single setting: learned routers gained 0.3
+  points over the best fixed model across 16 benchmarks (one training seed), a history-aware per-turn
+  router stayed within a point of the expensive model at no cost saving, self-chosen effort did no better
+  than random allocation, capable-first handoffs in coding saved 65.9% on average but lost 5% or more
+  relative accuracy in 10 of 22 settings (the authors'' own method), and a fitted zero-loss router floor
+  held on held-out tasks in only 12.5% of splits. Newer generations can regress on a narrow task (one
+  fraud benchmark, point estimates only), effort defaults differ by model (one small study), and packing
+  several items into one call cuts reasoning per item, so pin settings and re-run the site''s eval on
+  every upgrade, effort or batching change.'
 related:
 - 6.a.i
 - 9.c.ii
 - 7.b.iii
 - 3.b.i
 - 6.b.iii
+- 9.a.i
 absorbs:
 - legacy_id: P03
   name: Chain-of-thought

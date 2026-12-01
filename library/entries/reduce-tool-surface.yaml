@@ -19,62 +19,88 @@ domains:
 evidence_domains:
 - tool-use
 - code-generation
+- conversation
+- incident-response
 categories:
 - tools.refactor
 - context.filter-input
 summary: 'Give an agent only the tools its tasks need, and put the rest behind tool search once the catalog
   is large. Remove tools no task uses, then merge overlapping ones into a few task-level tools (rewording
   cannot separate tools that genuinely overlap), but not into one catch-all tool: four task-level tools
-  beat both 8-10 single-purpose tools and a single tool for small local models. Every listed tool costs
-  tokens on every turn and costs some models accuracy: a related but unnecessary tool cut six models''
-  pooled answer rate on questions they could answer unaided from 98.2% to 63.5% (two were unaffected),
-  and growing the list from 8 to 128 tools cost 12.3 to 17.5 points across 21 current model configurations,
-  mostly in those where the longer list used up a tight output cap (their 43.7-point loss fell to 2.7
-  once the cap was raised sixteenfold). Deferral pays at scale with a capable model (12.6k against 233.3k
-  tokens per turn with 1,500 extra tools, success held level, fewer successful tool-injection attacks),
-  but a weaker model lost 14.9 to 27.8 points driving discovery, search is slower and dearer on small
-  catalogs (break-even about 25-28 tools in one vendor''s cost model) and when the agent searches three
-  or more times, and under prompt caching token savings overstate the bill (17.2% fewer input tokens,
-  5.5% lower bill), so consolidate first and measure per model.'
+  beat both 8-10 single-purpose tools and a single tool for small local models, and in one root-cause
+  study six diagnosis tools ranked the true cause first more often than all 24 (82.8% against 78.0%) on
+  a quarter of the tokens. Every listed tool costs tokens on every turn and costs some models accuracy:
+  a related but unnecessary tool cut six models'' pooled answer rate on questions they could answer unaided
+  from 98.2% to 63.5% (two were unaffected), and growing the list from 8 to 128 tools cost 12.3 to 17.5
+  points across 21 current model configurations, mostly in those where the longer list used up a tight
+  output cap (their 43.7-point loss fell to 2.7 once the cap was raised sixteenfold). Deferral pays at
+  scale with a capable model (12.6k against 233.3k tokens per turn with 1,500 extra tools, success held
+  level, fewer successful tool-injection attacks) only if search returns every tool a task needs, which
+  retrievers rarely did on chained requests (an agent given an incomplete set succeeded on 2 of 39 tasks,
+  against 26 with the needed tools); it can also cost accuracy (a weaker model lost 14.9 to 27.8 points
+  driving discovery, and GPT-5.4 lost 5.6 to 16.7 points when a retriever matching tool descriptions replaced
+  its full 128-tool list) and money (search is dearer below about 25-28 tools in one vendor''s cost model,
+  and under prompt caching 17.2% fewer input tokens became a 5.5% lower bill), so consolidate first and
+  measure per model against the full list.'
 how: '1. Start from the baseline, per model: from traces over the eval set, list each tool''s call count,
-  the cases where it was needed, wrong-tool calls, tokens of tool definitions per request, searches per
-  task, latency, billed cost with prompt caching on, and responses cut off at the output cap before any
-  call. 2. Remove tools with no calls and no needing case, and tools the agent''s credentials cannot use.
-  Do not leave a tool in tasks it does not serve: a related but unnecessary tool cut six models'' pooled
-  answer rate on questions they could answer unaided from 98.2% to 63.5% (two models were unaffected);
-  where it must stay, a one-sentence note on its scope raised the answer rate by up to 45.6 points in
-  that study (2.b.ii). 3. Consolidate: find overlapping pairs (similar names or descriptions, or cases
-  routed to the wrong one of the pair) and merge them; rewording cannot separate tools whose scopes genuinely
-  overlap (2.a.ii). Group by task class, with an action or method parameter for closely related operations,
-  but do not collapse a server into one catch-all tool: across nine small local models, four task-level
-  tools completed 0.49 of tasks against 0.42 for 8-10 single-purpose tools, 0.42 for one read and one
-  write tool, and 0.36 for a single tool, with which 28.2% of runs called no tool. 4. If what remains
-  is still large, keep a small core of frequently used tools loaded and defer the rest behind tool search,
-  per-server files or expandable groups of under about 10 tools each. Thresholds differ: Anthropic recommends
-  deferral from 10 tools or 10k tokens of definitions; one vendor''s cost model puts the break-even against
-  a static list at about 25-28 tools; in one benchmark GPT-5.4 lost 0.5 points with 1,000 unrelated tools
-  listed (87.2% to 86.7%) and 3.9 at 1,500, while tool search held level. First check that the model can
-  drive discovery: with GPT-5.1, gateways that exposed tools through discovery scored 14.9 to 27.8 points
-  below flat lists on the same tasks, while with GPT-5.4 they matched (85.1% against 87.2%). 5. Check
-  search on your own requests: build probes from real multi-step tasks, label the full set of tools each
-  needs (including the tools that produce the IDs later calls consume), and score completeness (every
-  needed tool returned), not recall. At 2,048 registered tools a flat lexical retriever returned the needed
+  the cases where it was needed, wrong-tool calls, calls to tools that were not loaded, tokens of tool
+  definitions per request, searches per task, latency, billed cost with prompt caching on, and responses
+  cut off at the output cap before any call. 2. Remove tools with no calls and no needing case, and tools
+  the agent''s credentials cannot use. Do not leave a tool in tasks it does not serve: a related but unnecessary
+  tool cut six models'' pooled answer rate on questions they could answer unaided from 98.2% to 63.5%
+  (two models were unaffected); where it must stay, a one-sentence note on its scope raised the answer
+  rate by up to 45.6 points in that study (2.b.ii). In a root-cause study, adding six diagnosis tools
+  that a small model (Qwen3-8B) called in 0.8% of runs cut its top-1 accuracy from 59.6% to 45.7%. 3.
+  Consolidate: find overlapping pairs (similar names or descriptions, or cases routed to the wrong one
+  of the pair) and merge them; rewording cannot separate tools whose scopes genuinely overlap (2.a.ii).
+  Group by task class, with an action or method parameter for closely related operations, but do not collapse
+  a server into one catch-all tool: across nine small local models, four task-level tools completed 0.49
+  of tasks against 0.42 for 8-10 single-purpose tools, 0.42 for one read and one write tool, and 0.36
+  for a single tool, with which 28.2% of runs called no tool. Prefer tools that do a whole step of the
+  task: with Qwen3.7-Plus, six diagnosis tools that return ranked root-cause candidates put the true cause
+  first in 82.8% of cases against 78.0% for all 24 tools, at 22.8k against 95.1k tokens and 35.8 s against
+  48.8 s per case (the full set identified failure types slightly better, 49.0% against 45.6%). 4. If
+  what remains is still large, keep a small core of frequently used tools loaded and defer the rest behind
+  tool search, per-server files or expandable groups of under about 10 tools each. Thresholds differ:
+  Anthropic recommends deferral from 10 tools or 10k tokens of definitions; one vendor''s cost model puts
+  the break-even against a static list at about 25-28 tools; in one benchmark GPT-5.4 lost 0.5 points
+  with 1,000 unrelated tools listed (87.2% to 86.7%) and 3.9 at 1,500, while tool search held level. First
+  check that the model can drive discovery: with GPT-5.1, gateways that exposed tools through discovery
+  scored 14.9 to 27.8 points below flat lists on the same tasks, while with GPT-5.4 they matched (85.1%
+  against 87.2%). Where the harness picks tools for the model, keep the full list as a baseline arm: on
+  customer-service tasks with 46 to 128 confusable tools, showing the 5 to 30 tools whose descriptions
+  best matched the conversation lowered task success in 20 of 24 settings (GPT-5.4 at 128 tools 41.5%
+  to 52.6% against 57.9% to 58.2%) and helped only GPT-5.4-mini at 128 tools (40.4% to 48.8% against 39.1%
+  to 39.4%); ranking candidates from logged successful tool sequences did better, matching GPT-5.4''s
+  full list at the largest budget (58.3% against 58.2%, with 61% fewer prompt tokens per step) and lifting
+  GPT-5.4-mini to 52.9% to 54.4%. 5. Check search on your own requests: build probes from real multi-step
+  tasks, label the full set of tools each needs (including the tools that produce the IDs later calls
+  consume), and score completeness (every needed tool returned), not recall, reported by how many tools
+  a request needs. On chained AppWorld requests, flat, decomposition, server-first and dependency-graph
+  retrievers returned the full set for at most 11.9% at 16 results, a set-level retriever trained on 75
+  to 90 labeled requests for 32.8% with no LLM calls, and an LLM-navigated hierarchy for 30.1% at a median
+  31 LLM calls and about five minutes per request; given an incomplete set, an agent succeeded on 2 of
+  39 tasks against 26 with the needed tools, and over 60 tasks the retrieved sets cost about twice the
+  prompt tokens of the needed ones. At 2,048 registered tools a flat lexical retriever returned the needed
   tools in 19.4% of its shortlists against 77.8% for a router that picked the server first; one vendor''s
   ranker covered every needed tool on the first search in 304 of 327 sessions, most misses coming from
-  how the agent split the task. Count searches per task: against a 100-tool list one search cut session
-  input a median 28.2%, while three or more raised it 32.3% to 43.8%. 6. Keep the prompt cache intact:
-  keep the loaded core and the order of definitions fixed, and add discovered tools by appending (deferred
-  loading, a tool-addition block) rather than rebuilding the list mid-session (3.b.ii, 3.b.i). Judge cost
-  in dollars with caching on: with 85% to 87% of input served from cache, 17.2% fewer input tokens became
-  a 5.5% lower bill (an interval that includes zero). 7. Measure with a paired eval per model, old tool
-  set against new (and flat list against search where deferring), several runs per arm: success, search
-  completeness, wrong-tool calls, calls and searches per task, tokens, billed cost, latency, and responses
+  how the agent split the task. Let the agent search again when a step needs a tool it lacks, and count
+  what that costs: over 1,897 tools, one retrieval of the top 50 from the task text solved none of 75
+  chained retail tasks on three current models (top 500: 18.7% to 30.7%; only the needed tools: 76% to
+  100%), while against a 100-tool list one search cut session input a median 28.2% and three or more raised
+  it 32.3% to 43.8%. 6. Keep the prompt cache intact: keep the loaded core and the order of definitions
+  fixed, and add discovered tools by appending (deferred loading, a tool-addition block) rather than rebuilding
+  the list mid-session (3.b.ii, 3.b.i). Judge cost in dollars with caching on: with 85% to 87% of input
+  served from cache, 17.2% fewer input tokens became a 5.5% lower bill (an interval that includes zero).
+  7. Measure with a paired eval per model, old tool set against new (and the full list against search
+  or a harness retriever where deferring), several runs per arm: success, search completeness on chained
+  requests, wrong-tool calls, calls and searches per task, tokens, billed cost, latency, and responses
   truncated at the output cap. Give reasoning models enough output budget for the tool list before blaming
   the tools: with a 1,024-token cap, going from 8 to 128 tools cost six truncation-heavy configurations
   43.7 points, against 2.7 at 16,384. Where MCP servers come from third parties, add tool-injection probes:
   in one benchmark, gateways that exposed tools through discovery held tool-injection attack success at
-  about 16% against 40.6% to 51.5% for flat lists with GPT-5.1, and about 31% against 45.1% to 53.9%
-  with GPT-5.4; with GPT-5.1 discovery also cost up to 5.5 points of task success.'
+  about 16% against 40.6% to 51.5% for flat lists with GPT-5.1, and about 31% against 45.1% to 53.9% with
+  GPT-5.4; with GPT-5.1 discovery also cost up to 5.5 points of task success.'
 detect:
   static: more than about 10 tools, or more than about 10k tokens of tool definitions, in every prompt;
     an MCP client or gateway that sends every connected server's tools on every request; duplicate or
@@ -86,8 +112,10 @@ detect:
     on one pair of tools; first responses cut off at the output cap on long tool lists; three or more
     tool searches per task, or needed tools that search never returned
   evals: accuracy falling as tools are added (an ablation over catalog size, with unrelated and with near-duplicate
-    tools); paired eval, current tool set against a reduced one; completeness of tool search on labeled
-    multi-tool requests
+    tools); paired eval, current tool set against a reduced one, and the full list against any search
+    or harness retriever; completeness of tool search on labeled multi-tool requests, reported by number
+    of needed tools (in one benchmark completeness at 10 was .58 to .67 with one needed tool and .08 to
+    .17 with four or more, so single-tool queries hide misses)
 impact:
   quality:
     effect: improves
@@ -96,27 +124,38 @@ impact:
       74% (Opus 4, Nov 2025); 8 to 128 listed tools -12.3 points across 21 configurations, -43.7 to -2.7
       in truncation-heavy ones once the output cap was raised sixteenfold, 0.0 for Claude Opus 5.5 and
       GPT-6.1 Sol (Xu, Oct 2026); flat lists -3.9 to -10.0 points at 1,500 extra tools while tool search
-      held level, but tool search 14.9-27.8 points below flat lists with GPT-5.1 (Zheng, Oct 2026); four
-      task-level tools 0.49 task completion against 0.42 for 8-10 tools and 0.36 for one tool on small
-      local models (Paschalides, Sep 2026); a related unnecessary tool cut the pooled answer rate from
+      held level, but tool search 14.9-27.8 points below flat lists with GPT-5.1 (Zheng, Oct 2026); a
+      harness retriever matching tool descriptions below the full list in 20 of 24 settings (GPT-5.4 at
+      128 tools 41.5-52.6% against 57.9-58.2%), above it only for GPT-5.4-mini at 128 tools (Kher, Oct
+      2026); an incomplete retrieved set 2 of 39 tasks against 26 with the needed tools (Zhang, Oct 2026);
+      one-shot top-50 retrieval from 1,897 tools 0% on chained tasks against 76-100% with only the needed
+      tools (Mazhar, Oct 2026); four task-level tools 0.49 task completion against 0.42 for 8-10 tools
+      and 0.36 for one tool on small local models (Paschalides, Sep 2026); six diagnosis tools 82.8% against
+      78.0% top-1 for all 24 (Luo, Oct 2026); a related unnecessary tool cut the pooled answer rate from
       98.2% to 63.5% (Paturi, Sep 2026)
     basis: evidence
   cost:
     effect: improves
     size: medium
     when: tool-definition tokens -85% (Anthropic, Nov 2025); agent tokens -46.9% in an A/B (Cursor, Jan
-      2026); 12.6k against 233.3k tokens per turn with 1,500 extra tools (Zheng, Oct 2026); against a
-      100-tool list, input -17.2% but bill only -5.5% under prompt caching with Codex (-39.6% and -21.8%
-      with Claude Code, which also offloaded large results), while short lookups over 8-37 tools used
-      22.0% more input and three or more searches 32.3-43.8% more (Partee, Oct 2026, vendor's own system)
+      2026); 12.6k against 233.3k tokens per turn with 1,500 extra tools (Zheng, Oct 2026); six diagnosis
+      tools 22.8k against 95.1k tokens per case for all 24 (Luo, Oct 2026); trajectory-ranked retrieval
+      31-90% fewer prompt tokens per step in selection tests (80% at 128 tools) and 61% at task-success
+      parity with the full list (Kher, Oct 2026); exposing a retrieved top 16 instead of the needed tools
+      about doubled agent prompt tokens (15.1M against 7.4M over 60 tasks), and the best untrained retriever
+      spent about 100k tokens per request (Zhang, Oct 2026); against a 100-tool list, input -17.2% but
+      bill only -5.5% under prompt caching with Codex (-39.6% and -21.8% with Claude Code, which also
+      offloaded large results), while short lookups over 8-37 tools used 22.0% more input and three or
+      more searches 32.3-43.8% more (Partee, Oct 2026, vendor's own system)
     basis: evidence
   performance:
     effect: mixed
     size: medium
-    when: consolidation faster (GitHub -400 ms response time, Nov 2025); tool search slower with no extra
-      tools (30.1 s against 20.8 s per task) and faster at 1,500 (38.7 s against 64.1 s), crossing between
-      500 and 1,000 (Zheng, Oct 2026); dynamic toolsets 2-3x calls and about 50% slower (Speakeasy, Nov
-      2025)
+    when: consolidation faster (GitHub -400 ms response time, Nov 2025; six diagnosis tools 35.8 s against
+      48.8 s per case for all 24, Luo, Oct 2026); tool search slower with no extra tools (30.1 s against
+      20.8 s per task) and faster at 1,500 (38.7 s against 64.1 s), crossing between 500 and 1,000 (Zheng,
+      Oct 2026); dynamic toolsets 2-3x calls and about 50% slower (Speakeasy, Nov 2025); an LLM-navigated
+      tool retriever about 300 s per request against 4.4-15.7 s for one-call retrievers (Zhang, Oct 2026)
     basis: evidence
   security:
     effect: improves
@@ -139,10 +178,10 @@ measure:
   how: replay the hand-labeled set after removing unused tools
 - method: experiment
   tier: 3
-  how: 'paired eval per model, old tool set against new and flat list against tool search where deferring,
-    several runs per arm: success, completeness of what search returns on labeled multi-tool probes, wrong-tool
-    calls, calls and searches per task, tokens, billed cost with caching on, latency, and responses cut
-    off at the output cap'
+  how: 'paired eval per model, old tool set against new, and the full list against tool search or a harness
+    retriever where deferring, several runs per arm: success, completeness of what search returns on labeled
+    chained probes (reported by number of needed tools), wrong-tool calls, calls and searches per task,
+    tokens, billed cost with caching on, latency, and responses cut off at the output cap'
 - method: monitor
   how: 'per model in production: tools loaded per request and their tokens, searches per task, needed
     tools that search did not return (calls to unloaded tools, failed lookups), tools never called over
@@ -540,6 +579,111 @@ evidence:
   direction: supports
   measured: true
   locator: §III-A; §V-B Table II, Table III; §V-C
+- source: Shuyang Zhang, "Completeness and Cost of Retrieval Structures for Multi-Tool Requests in LLM
+    Agents", https://arxiv.org/abs/2610.41905
+  date: '2026-10-30'
+  task: Compare six tool-retrieval structures (flat BM25 and dense retrieval, LLM query decomposition,
+    an LLM-navigated hierarchy (AnyTool), server-then-tool matching (MCP-Zero), a dependency graph (Graph-of-Skills)
+    and trained set-level retrievers (COLT, a simplified HYSET)) on chained multi-tool requests by completeness
+    (the whole required set in the top k) and retrieval-time cost, then run the AppWorld agent on a retrieved
+    set against the gold set
+  effect: 'Completeness at 16 on AppWorld (345 chained queries, median 6 required APIs) and MCP-Bench
+    (103 tasks over 257 real MCP tools): BM25 .000 and .126, bge .020 and .272, e5 .064 and .330, decomposition
+    .035 and .359, MCP-Zero .000 and .243, Graph-of-Skills .096 and .243 (.119 on AppWorld without its
+    LLM-built edges), COLT trained on 75 to 90 labeled queries .328 and .583, AnyTool .301 and .398; recall
+    at 16 ran far higher (decomposition .417 and .776, AnyTool .757 and .783). Median retrieval cost per
+    query: no LLM call for the flat, graph and trained arms; one call and 4.4 to 15.7 s for decomposition
+    and MCP-Zero; AnyTool 31 and 38 calls, about 100k and 90k tokens and 307 and 311 s. On all 7,961 ToolRet
+    queries, completeness at 10 was .583 to .672 with one target tool and .079 to .169 with four or more,
+    and the best single-target retriever was overtaken on multi-target queries. Downstream (AppWorld agent,
+    60 tasks): gold API set 46 of 60, COLT''s top 16 23 of 60; where COLT''s set was complete 21 of 21,
+    where incomplete 2 of 39 (gold 26 of 39); the retrieved exposure took more steps (median 32 against
+    19), hit unexposed-API errors in 30 episodes against 8 and used about twice the prompt tokens (15.1M
+    against 7.4M). The whole catalog would be 64,874 (AppWorld) and 59,278 (MCP-Bench) tokens of definitions.'
+  conditions: DeepSeek-V3.2 at temperature 0 for every LLM step and for the downstream agent; bge-base
+    and e5-base embedders; MCP-Bench required sets derived from the task generator's plans (reference
+    sets, not unique gold sets); paired bootstrap intervals; full exposure not run; the complete-against-incomplete
+    split is observational; single author; independent of the methods compared
+  direction: mixed
+  measured: true
+  locator: Abstract; §3 Table 1; §5.1 Table 2; §5.2 Table 3; §5.3 Table 4; §5.5; §7; App A Table A1
+- source: 'Tanish Kher, Sarvesh DK, Abedelkadir Asi, Sparsha Chennarayapatna Sundaresh, Dezhi Hong (Microsoft),
+    "TRACER: Trajectory-Aware Tool Retrieval for LLM Agents", https://arxiv.org/abs/2610.21267'
+  date: '2026-10-15'
+  task: Compare the full registry in context (LLM-only) with a per-step retriever that shows the top k
+    tools whose descriptions best match the conversation (Vector) and with Tracer, which ranks next tools
+    from a trie of logged successful tool-call sequences, on tool-selection accuracy (gold calls fed forward)
+    and free-running task success, at k from 3 to 30
+  effect: 'Selection accuracy on mixed retail and telecom tau2 tasks with 128 confusable tools, k = 5,
+    GPT-5.4: full registry 57.2%, Vector 27.7%, Tracer 61.9% at 2.8k against 14.2k prompt tokens per step
+    (80% fewer); a Tracer variant beat the full registry in 21 of 24 model and environment pairs (counting
+    the variant with a fixed global tool set on tau3 banking), but on tau3 banking, whose calls concentrate
+    in generic tools, the full registry beat every trie variant for GPT-5.4 and Grok-4.20 (GPT-5.4 55.0%
+    against 45.7% for plain Tracer). Free-running task success over 46, 91 and 128 tools at k = 5 to 30:
+    Vector fell below the full list in 20 of 24 cells (GPT-5.4 at 128 tools 41.5% to 52.6% against 57.9%
+    to 58.2%; at 91 tools 25.3% to 40.7% against 47.4% to 48.6%) and rose above it only for GPT-5.4-mini
+    at 128 tools (40.4% to 48.8% against 39.1% to 39.4%); Tracer matched GPT-5.4''s full list only at
+    k = 30 (58.3% against 58.2%, 61% fewer prompt tokens per step), trailed it at 8 of 12 budgets, and
+    lifted GPT-5.4-mini at 128 tools to 52.9% to 54.4%. The authors project that showing the full registry
+    on steps outside the trie would raise selection there by 38 points on average while keeping 84% of
+    the token savings.'
+  conditions: GPT-5.4, GPT-5.4-mini, Grok-4.20 reasoning and Mistral Large 3 for selection; free-running
+    with GPT-5.4 and GPT-5.4-mini only, 20-step cap, the grader ends episodes; text-embedding-3-small
+    embedder; five-fold cross-validation, some cells averaged over three runs, others single runs; the
+    128-tool environment adds synthetic, deliberately confusable APIs and trajectories to tau2 retail
+    and telecom; Tracer needs logged successful trajectories and falls back to Vector on unseen states;
+    the authors' own method
+  direction: mixed
+  measured: true
+  locator: Abstract; §4.5-4.6; §5.1 Table 2; §5.2; §5.3 Table 3; §6; App A.1 Table 7; App A.14 Table 16;
+    App A.17 Table 22
+- source: 'Anna Mazhar, Seiji Maekawa, Nikita Bhutani (Megagon Labs), "Explore Separately, Adopt Selectively:
+    Execution-Guided Tool Use over Large Tool Libraries", https://arxiv.org/abs/2610.22688'
+  date: '2026-10-15'
+  task: Over one pool of 1,897 tools (PlanBench-XL retail plus MCP-Atlas read-only tools), compare an
+    agent given only the gold tools, one-shot retrieval of the top 50, 250 or 500 tools from the task
+    text, adaptive discovery (MCP-Zero, FitText, ToolGate) and BRIA, which retrieves a tool whenever the
+    agent states a missing capability and explores rival candidates in isolated branches
+  effect: 'PlanBench-XL success (answer correct and every gold tool called) with GPT-6 Luna, Gemini 3.8
+    Flash and GLM-5.3 Flash: gold tools only 76.00%, 100.00%, 100.00%; one-shot top 50 0.00% for all three;
+    top 250 8.00% to 10.67%; top 500 18.67%, 30.67%, 22.67%; MCP-Zero 18.67%, 37.33%, 32.00%; BRIA 22.67%,
+    37.33%, 38.67%. MCP-Atlas claim score: gold only 66.48, 72.15, 78.14; top 50 48.27, 56.64, 64.10;
+    MCP-Zero 60.47, 75.40, 78.67; BRIA 62.35, 89.77, 81.54. With GPT-6 Luna on the full PlanBench-XL,
+    every method succeeded on at most 12% of the tasks where no complete route ever became visible; BRIA''s
+    need-driven queries surfaced 57.0% of gold tools against 44.0% for MCP-Zero, and once a complete route
+    was visible BRIA succeeded on 81.9% against 53.3% for one-shot top 500.'
+  conditions: 75 tasks sampled per benchmark (full benchmarks with GPT-6 Luna only); medium reasoning
+    effort; Qwen3-Embedding-8B retrieval with a retrieval unit of k = 50; MCP-Atlas scored by its claim-level
+    evaluator with GPT-6 Luna as judge; PlanBench-XL is synthetic; read-only tools only; the overall-scores
+    table is the same in v1 and v2 (Nov 6); the authors' own method
+  direction: mixed
+  measured: true
+  locator: Abstract; §4 overall-scores table (Table 2 in v1, Table 1 in v2); §4.1; §4.4; Limitations
+- source: 'Yu Luo, Rongchen Gao, Zhenhui Zhou, Changchang Liu, Yuliang You, Yongqian Sun, Shenglin Zhang,
+    Qiuai Fu, Shijie Wang, Dan Pei, "Rethinking Tool Design for Agentic RCA: A Controlled Empirical Study",
+    https://arxiv.org/abs/2610.05009'
+  date: '2026-10-04'
+  task: 'Give a root-cause-analysis agent eight tool configurations over the same metric data: Python
+    only (L0), 6 metric-access tools (L1), 12 evidence-analysis tools (L2), 6 diagnosis tools that return
+    ranked root-cause candidates (L3), and their combinations up to all 24, and compare localization,
+    failure-type accuracy, tokens and time'
+  effect: 'Qwen3.7-Plus over 375 failure cases, top-1 localization: L3 alone 82.8% at 22.8k tokens and
+    35.8 s per case; all 24 tools 78.0% at 95.1k tokens and 48.8 s; L2+L3 78.2% at 79.0k; L1+L3 83.6%
+    at 45.0k; Python only 85.4% at 50.4k tokens and 88.6 s. Failure-type accuracy rose with every added
+    level (L3 45.6%, all 24 49.0%). A combination rarely beat its strongest part: adding the 12 evidence
+    tools to L3 cut localization 4.6 points and raised tokens 3.5-fold. Across models, adding the 6 diagnosis
+    tools to the 18 lower-level ones helped Qwen3-32B (49.9% to 54.0%), Qwen3-235B-A22B (63.9% to 69.2%)
+    and Qwen3.7-Plus (64.0% to 78.0%) but cut Qwen3-8B from 59.6% to 45.7%: it called them in 0.8% of
+    runs, and its runs grew longer with more malformed calls. Configuration rankings changed across the
+    three microservice systems.'
+  conditions: 'RCAEval RE1: 375 cases from Online Boutique (12 services), Sock Shop (15) and Train Ticket
+    (64), five injected failure types; Qwen3.7-Plus on all eight configurations, Qwen3-8B, Qwen3-32B and
+    Qwen3-235B-A22B on four; one ReAct harness and shared prompt; runs per case not stated; Qwen family
+    only; tools built and unit-tested by the authors; independent'
+  direction: supports
+  measured: true
+  locator: Abstract; §3.2 Table 1; §4.1 Table 3, Findings 1-2; §4.2 Table 4, Findings 5-7; Threats to
+    Validity
 related:
 - 2.a.ii
 - 2.a.iii
@@ -669,14 +813,18 @@ provenance:
   harness_role: tool_surface
   action: restructure
 caveats: 'Most numbers come from one study each, often on synthetic tasks or mock servers with single
-  runs (the menu-size and gateway benchmarks), small local models (the granularity study) or older models
-  (the unnecessary-tool study), and many are vendors measuring their own products (Anthropic, GitHub,
-  Cursor, Speakeasy, Arcade). How much an extra tool costs depends on the model, its output budget and
-  how close the tool is to the needed ones: 1,500 unrelated tools cost GPT-5.4 3.9 points, 120 near-duplicate
-  tools cost Claude Opus 5.5 and GPT-6.1 Sol 0.0 points, and a related unnecessary tool left two of six
-  models unaffected while cutting another''s answer rate by 76 points. Deferral has failure modes of its
-  own: weaker models fail to drive discovery, retrievers miss needed tools (a flat lexical retriever had
-  them in 19.4% of its shortlists at 2,048 tools), each search re-sends the conversation, and token savings
-  shrink in dollars under caching. Exposing tools through discovery lowered tool-injection attack success
-  in one benchmark, but the spread between discovery designs (about 20% to 41%) was as wide as the gap
-  to flat lists, and it did nothing against injection through what tools return.'
+  runs (the menu-size, gateway and trajectory-retrieval benchmarks), one model family (the root-cause
+  study) or one model for every retrieval step (the completeness study, DeepSeek-V3.2), small local models
+  (the granularity study) or older models (the unnecessary-tool study), and many are vendors or authors
+  measuring their own products or methods (Anthropic, GitHub, Cursor, Speakeasy, Arcade, and the trajectory-retrieval
+  and branch-exploration papers). How much an extra tool costs depends on the model, its output budget
+  and how close the tool is to the needed ones: 1,500 unrelated tools cost GPT-5.4 3.9 points, 120 near-duplicate
+  tools cost Claude Opus 5.5 and GPT-6.1 Sol 0.0 points, a related unnecessary tool left two of six models
+  unaffected while cutting another''s answer rate by 76 points, and GPT-5.4 did better with its full 128-tool
+  list than with any shortlist of 5 to 30 tools matched on descriptions. Deferral has failure modes of
+  its own: weaker models fail to drive discovery, retrievers miss needed tools (four of six retrieval
+  structures returned the full set for under a tenth of chained AppWorld requests, and a flat lexical
+  retriever had them in 19.4% of its shortlists at 2,048 tools), each search re-sends the conversation,
+  and token savings shrink in dollars under caching. Exposing tools through discovery lowered tool-injection
+  attack success in one benchmark, but the spread between discovery designs (about 20% to 41%) was as
+  wide as the gap to flat lists, and it did nothing against injection through what tools return.'

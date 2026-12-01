@@ -22,40 +22,58 @@ evidence_domains:
 categories:
 - verification.completion
 - verification.spend
-summary: 'To catch agent runs that claim success but failed, rank finished runs with a small model trained
-  on your own labeled runs and send the top of the ranking to human review, instead of asking an LLM judge
-  that reads the agent''s own claim. In one study on tau2-bench customer-service runs, no LLM judge exceeded
-  AUROC 0.65 and judges took confident closing messages as proof, while TF-IDF classifiers trained on
-  a corpus with 616 labeled false successes reached 0.83 to 0.85 on unseen tasks and caught 72% of false
-  successes when flagging 10% of runs (half the flags were false alarms); in a second study, a 4B judge
-  fine-tuned on about 2,600 labeled tau2-bench runs told failed from successful runs better than two 2026
-  frontier judges (AUROC 0.899 against 0.794 and 0.847), at about 1% of the strongest one''s inference
-  cost. It pays where the trajectory itself shows the failure and labels exist: each new domain needs
-  50 to 100 more labeled examples per class, precision falls as false successes get rarer, and on web
-  and computer-use runs a frontier judge (AUROC 0.929) and an engineered verifier that checks every screenshot
-  (1 to 8% of failed runs accepted) did as well or better.'
+summary: 'Rank finished agent runs that claim success with rule checks on the trace and a small model
+  trained on your own labeled runs, and send the top of the ranking to human review instead of trusting
+  an LLM judge that reads the agent''s own claim. On tau2-bench customer-service runs, no LLM judge exceeded
+  AUROC 0.65 in one study while TF-IDF classifiers trained on a corpus with 616 labeled false successes
+  reached 0.83 to 0.85 on unseen tasks and caught 72% of false successes when flagging 10% of runs (half
+  the flags were false alarms); in an independent study a transcript judge passed 929 of 1,007 failed
+  runs and a check with no model call did as well as GPT-5.6 Sol; and a 4B judge fine-tuned on about 2,600
+  labeled runs beat two 2026 frontier judges (AUROC 0.899 against 0.794 and 0.847) at about 1% of the
+  strongest one''s inference cost. It pays where the trajectory itself shows the failure and labels exist:
+  each new domain needs 50 to 100 more labeled examples per class, precision falls as false successes
+  get rarer, and a high pooled AUROC can come from knowing which tasks fail (in another study, detectors
+  at 0.732 to 0.752 pooled ranked runs of the same task at 0.498 to 0.542), so compare the detector with
+  each task''s failure rate in other runs. On web and computer-use runs a frontier judge (AUROC 0.929)
+  and an engineered verifier that checks every screenshot did as well or better, though small verifiers
+  trained to probe the final screen beat prompted ones up to GPT-5.4 (74.08% against 68.72% agreement
+  with executable outcomes).'
 how: '1. Start from the baseline: how runs are marked complete today (the agent''s own status, an LLM
   judge, or nothing) and a labeled sample of finished runs. Label each run from the environment''s end
   state, never from the agent''s words (9.b.iii), as true success, false success (the agent claims success,
   the state shows failure) or honest failure (the agent says it failed or hands off), and triage only
   the runs that claim success. Report the false-success share (in one study 45 to 48% of failures in single-control
   tau2-bench domains, 3% in a domain where the simulated user could check state, and 75.8% among AppWorld
-  agents that write an explicit status), and score the current judge and a content-blind baseline on the
-  same runs: step count alone separated failed from successful tau-bench runs at AUROC 0.716 in one study.
-  2. Check that the trajectory records the evidence a reviewer would use (tool results, state-changing
-  calls and what they returned). Where the outcome is decided by something the trajectory never shows,
+  agents that write an explicit status; in real developer sessions, 37.24% of 435 sampled coding-agent
+  work reports held at least one unfaithful claim, most often overstated success), and score the current
+  judge and two baselines that do not read the content on the same runs: step count alone separated failed
+  from successful tau-bench runs at AUROC 0.716 in one study, and the failure rate of the same task in
+  the agent''s other labeled runs reached a median 0.855 across tau2-bench cells in another. Expect a
+  transcript judge to lean toward passing: in an independent tau2-bench study a gpt-4.1-mini judge agreed
+  with the benchmark''s state check on 56.2% of 2,160 episodes and passed 929 of the 1,007 the benchmark
+  failed. 2. Check that the trajectory records the evidence a reviewer would use (tool results, state-changing
+  calls and whether each committed). Where the outcome is decided by something the trajectory never shows,
   such as hidden tests, judges trained on the runs reached only AUROC 0.53 to 0.65 on code repair in one
-  study, and nothing could be decided automatically. 3. Train the detector on the labeled runs, split
-  by task so no task is in both training and test: unigram and bigram TF-IDF features (up to 30,000) of
-  the closing message and trajectory text, or of the sequence of API calls (method plus endpoint), with
-  class-balanced logistic regression. In one study this reached AUROC 0.849 on unseen tau2-bench tasks
-  from a corpus of 616 labeled false successes and 8,146 successes, and a fine-tuned 184M-parameter DeBERTa
-  did no better (0.827). With a few thousand labels, a small fine-tuned judge is the stronger option:
-  a 4B model prompted to treat the agent''s claims as no evidence and scored by its probability of answering
-  SUCCESS rather than FAIL reached AUROC 0.899 after fine-tuning on about 2,600 labeled tau2-bench runs
-  (0.903 after a further RL stage). For an open-weight agent with no failure labels yet, a reference fitted
-  on a few tens of verified successful runs can rank runs by their distance from it (AUROC 0.787 from
-  the agent''s own activations in one tau-bench study, against 0.551 for text embeddings). 4. Recalibrate
+  study, and nothing could be decided automatically. Where a rule can say whether a request type may change
+  state at all, check it from the write log before any model scores the run: in the tau2-bench study a
+  check with no model call that compared committed writes with whether the task expected one caught all
+  11 human-confirmed forbidden writes, which transcript judges passed 9 to 11 of (GPT-5.6 Sol passed 6),
+  and matched GPT-5.6 Sol on task correctness against human labels (0.766 against 0.737, not significantly
+  different); it cannot see wrong content in an expected write and caught 24 of 53 commitment errors.
+  3. Train the detector on the labeled runs, split by task so no task is in both training and test: unigram
+  and bigram TF-IDF features (up to 30,000) of the closing message and trajectory text, or of the sequence
+  of API calls (method plus endpoint), with class-balanced logistic regression. In one study this reached
+  AUROC 0.849 on unseen tau2-bench tasks from a corpus of 616 labeled false successes and 8,146 successes,
+  and a fine-tuned 184M-parameter DeBERTa did no better (0.827). With a few thousand labels, a small fine-tuned
+  judge is the stronger option: a 4B model prompted to treat the agent''s claims as no evidence and scored
+  by its probability of answering SUCCESS rather than FAIL reached AUROC 0.899 after fine-tuning on about
+  2,600 labeled tau2-bench runs (0.903 after a further RL stage). On computer-use runs whose final environment
+  can be re-opened, train the verifier as well: 1B and 4B judges trained to choose what to check on screen
+  and when to stop reached 71.62% and 74.08% agreement with executable outcomes, against 68.13% to 69.62%
+  for prompted judges from 4B to GPT-5.4 with the same probe and budget, the 4B judge using 47.6% to 59.8%
+  fewer probe tokens than few-shot GPT-5.4. For an open-weight agent with no failure labels yet, a reference
+  fitted on a few tens of verified successful runs can rank runs by their distance from it (AUROC 0.787
+  from the agent''s own activations in one tau-bench study, against 0.551 for text embeddings). 4. Recalibrate
   for each new domain and agent version. Zero-shot transfer between tau2-bench airline and retail fell
   to AUROC 0.69; adding 50 to 100 labeled false successes and honest failures per class from the new domain
   raised logistic regression from 0.693 to 0.788 to 0.827, while XGBoost fell from 0.657 to 0.538; runs
@@ -65,27 +83,40 @@ how: '1. Start from the baseline: how runs are marked complete today (the agent'
   in an ensemble), keep the agent''s own success claims out of its input and have it check the trace:
   in one GUI-agent study, withholding the agent''s report raised a judge''s recall of false successes
   by 13.3 and 43.4 points for two models, and in the tau2-bench study the best judge condition was the
-  one with the closing message removed (0.640). A 75/25 blend of detector and judge scores raised AUROC
-  from 0.834 to 0.855 there. 6. Flag the top r% of runs by score for human review, with r set by review
-  capacity, and never fail a flagged run automatically. Precision depends on how rare false successes
-  are: 50% at a 10% flag rate (72% caught) on test data where about 7% of runs were false successes (616
-  of 8,762), and, in another study, an implied 0.25 when 5% of runs fail and 0.06 when 1% do. To let part
-  of the queue be decided without review, certify the threshold with a task-level bootstrap (resample
-  tasks, not runs): a certificate that treated runs as independent claimed 98% automation while its realized
-  error exceeded the budget in 17.5% of task resamples, and under the task-level certificate the fine-tuned
-  4B judge could auto-reject 29.7% of tau2-bench runs with at most 10% error. 7. Measure on a fresh labeled
-  sample split by task, against the current judge and the step-count baseline on the same runs: AUROC,
-  recall and precision at the chosen flag rate, and the false-success share, since recall at a fixed flag
-  rate depends on it (in the tau2-bench study the detector''s 72% and the judge''s 13% came from sets
-  where about 7% and nearly half of the runs were false successes). Relabel a random sample each period
-  to catch drift.'
+  one with the closing message removed (0.640). Where the report itself is what people rely on (a coding
+  agent''s work report), have the judge list the report''s checkable claims and test each against the
+  records, guided by the ways reports go wrong (misreported observations, misattributed evidence, overstated
+  success, unsupported explanations): on real coding-agent reports this caught 86.98% of unfaithful claims
+  at 90.93% precision, against 59.71% at 78.75% when the same model was simply asked to find unfaithful
+  claims. Adding the full policy document did not make judges discriminate better: it moved gpt-4.1-tier
+  judges'' agreement with human labels by at most 0.039 and made GPT-5.6 Sol fail 40 of 55 fully correct
+  episodes while catching every forbidden write. A 75/25 blend of detector and judge scores raised AUROC
+  from 0.834 to 0.855 in the tau2-bench study. 6. Flag the top r% of runs by score for human review, with
+  r set by review capacity, and never fail a flagged run automatically. Precision depends on how rare
+  false successes are: 50% at a 10% flag rate (72% caught) on test data where about 7% of runs were false
+  successes (616 of 8,762), and, in another study, an implied 0.25 when 5% of runs fail and 0.06 when
+  1% do. To let part of the queue be decided without review, certify the threshold with a task-level bootstrap
+  (resample tasks, not runs): a certificate that treated runs as independent claimed 98% automation while
+  its realized error exceeded the budget in 17.5% of task resamples, and under the task-level certificate
+  the fine-tuned 4B judge could auto-reject 29.7% of tau2-bench runs with at most 10% error. 7. Measure
+  on a fresh labeled sample split by task, against the current judge, the step-count baseline and each
+  task''s failure rate in other runs, all on the same runs: AUROC, recall and precision at the chosen
+  flag rate, and the false-success share, since recall at a fixed flag rate depends on it (in the tau2-bench
+  study the detector''s 72% and the judge''s 13% came from sets where about 7% and nearly half of the
+  runs were false successes). Where tasks or request types repeat, also report AUROC among runs of the
+  same task: in one study over 99.93% of the pairs behind pooled AUROC compared runs of different tasks
+  or models, and trajectory detectors at 0.732 to 0.752 pooled reached 0.498 to 0.542 within task, so
+  a high pooled score may only say which tasks fail, which still ranks a mixed review queue but cannot
+  tell a failed run from a successful run of the same task. Relabel a random sample each period to catch
+  drift.'
 detect:
   traces: runs that end with a success claim; the closing message, the tool-call sequence and whether
-    any state-changing call succeeded are the detector's inputs; read-only call sequences that end in
-    a completion claim
+    any state-changing call committed are the detector's inputs; read-only call sequences that end in
+    a completion claim; committed writes on request types whose policy allows none
   evals: on a labeled sample split by task, false successes above a few percent of runs that claim success;
     a completion judge whose AUROC is close to that of step count or transcript length, or whose verdicts
-    change when the agent's report is removed
+    change when the agent's report is removed; a detector no better than each task's failure rate in other
+    runs, or near 0.5 among runs of the same task
   static: completion decided by the agent's own status field, or by an LLM judge whose prompt includes
     the agent's final message or self-report
 impact:
@@ -96,22 +127,29 @@ impact:
       for the best transcript-reading judge on the same tau2-bench set, and 72% of false successes caught
       at a 10% flag rate with 50% precision (Advani, Jun 2026); a fine-tuned 4B judge told failed from
       successful tau2-bench runs at AUROC 0.899 to 0.903 against 0.794 and 0.847 for two frontier judges
-      (Gan, Sep 2026); on web and GUI runs LLM verifiers did as well or better: a frontier judge at 0.929
-      against 0.922 (Gan, Sep 2026), 1 to 8% of failed runs accepted by a verifier that checks every screenshot
-      (Rosset, Apr 2026), and F1 0.75 to 0.81 for an auditor kept blind to the agent''s report (Zhu, Oct
-      2026)'
+      (Gan, Sep 2026); a gpt-4.1-mini transcript judge passed 929 of 1,007 runs the benchmark failed and
+      all 11 forbidden writes, while a check with no model call caught all 11 and matched GPT-5.6 Sol
+      against human labels (Im, Nov 2026); on GUI runs a 4B verifier trained to probe the final screen
+      reached 74.08% agreement with executable outcomes against 68.72% for few-shot prompted GPT-5.4 (Wang,
+      Oct 2026); untrained LLM checkers also did well on web, GUI and coding runs: a frontier judge at
+      0.929 against 0.922 (Gan, Sep 2026), 1 to 8% of failed runs accepted by a verifier that checks every
+      screenshot (Rosset, Apr 2026), F1 0.75 to 0.81 for an auditor kept blind to the agent''s report
+      (Zhu, Oct 2026), and 93.06% macro-F1 for a claim-by-claim checker on real coding-agent reports (Yang,
+      Nov 2026); pooled AUROC can overstate how well a detector ranks runs of the same task (EsfandyariDoulabi,
+      Oct 2026)'
     basis: evidence
   cost:
     effect: improves
     size: large
     when: 'a TF-IDF detector needs one CPU inference per run and no GPU, against an API call per judge
-      decision (Advani, Jun 2026); a fine-tuned 4B judge needs one forward pass, about 1% of the inference
-      cost of the strongest frontier judge (about 1,000 reasoning tokens per run), and its certified auto-decisions
-      saved about 30 reviewer-hours per 1,000 tau2-bench runs at 6 minutes per review (Gan, Sep 2026);
-      LLM verifiers that worked on GUI runs took 6 calls on a median 22K-token trace (Zhu, Oct 2026) to
-      about 65 calls per run (Rosset, Apr 2026); offset by labels: hundreds per domain (616 false successes
-      on tau2-bench), about 2,600 runs to fine-tune the 4B judge, and 50 to 100 per class for each new
-      domain'
+      decision (Advani, Jun 2026), and a rule check on the write log needs no model call (Im, Nov 2026);
+      a fine-tuned 4B judge needs one forward pass, about 1% of the inference cost of the strongest frontier
+      judge (about 1,000 reasoning tokens per run), and its certified auto-decisions saved about 30 reviewer-hours
+      per 1,000 tau2-bench runs at 6 minutes per review (Gan, Sep 2026); a trained GUI verifier used 47.6%
+      to 59.8% fewer probe tokens than few-shot GPT-5.4 (Wang, Oct 2026); LLM verifiers that worked on
+      GUI runs took 6 calls on a median 22K-token trace (Zhu, Oct 2026) to about 65 calls per run (Rosset,
+      Apr 2026); offset by labels: hundreds per domain (616 false successes on tau2-bench), about 2,600
+      runs to fine-tune the 4B judge, and 50 to 100 per class for each new domain'
     basis: evidence
   performance:
     effect: improves
@@ -124,9 +162,23 @@ impact:
   security:
     effect: unknown
   governance:
-    effect: unknown
+    effect: improves
+    size: small
+    when: a check of committed writes against whether the request allowed one, with no model call, caught
+      all 11 human-confirmed forbidden writes (policy-violating state changes, 11.1% of ungated tau2-bench
+      episodes) that transcript judges passed 9 to 11 of and GPT-5.6 Sol 6 of (Im, Nov 2026); it needs
+      a rule per request type for whether a write is allowed; on policy compliance in general no evaluator,
+      the benchmark's state check included, beat calling every episode compliant; no source measures governance
+      for the trained detector itself
+    basis: evidence
   brand:
-    effect: unknown
+    effect: improves
+    size: small
+    when: 'indirect: in real developer sessions, an unfaithful success claim that the user caught took
+      4.3 more user turns and 12.71 minutes of recorded agent time on average to handle, and 40.28% of
+      those users'' messages were dissatisfied against 17.90% in other sessions (Yang, Nov 2026); no source
+      measures how triage changes what users see'
+    basis: assessment
   primary:
   - quality
   - cost
@@ -134,13 +186,14 @@ measure:
 - method: experiment
   tier: 2
   how: 'on a labeled sample of finished runs split by task (labels from environment state), score the
-    detector, the current judge with and without the agent''s report, and a step-count baseline on the
-    same runs: AUROC, recall and precision at the chosen flag rate, and the false-success share among
-    runs that claim success'
+    detector, the current judge with and without the agent''s report, a step-count baseline and each task''s
+    (or request type''s) failure rate in other runs, all on the same runs: AUROC (pooled and, where tasks
+    repeat, among runs of the same task), recall and precision at the chosen flag rate, and the false-success
+    share among runs that claim success'
 - method: monitor
-  how: 'in production: flag rate, reviewer-confirmed precision of flagged runs, and recall on a random
-    sample labeled from environment state each period; refit the detector when recall drops after an agent,
-    model or domain change'
+  how: 'in production: flag rate, reviewer-confirmed precision of flagged runs, recall on a random sample
+    labeled from environment state each period, and committed writes on request types that allow none;
+    refit the detector when recall drops after an agent, model or domain change'
 evidence:
 - source: 'Laksh Advani, "From Confident Closing to Silent Failure: Characterizing False Success in LLM
     Agents", https://arxiv.org/abs/2606.09863'
@@ -333,11 +386,127 @@ evidence:
   direction: contradicts
   measured: true
   locator: Abstract; §1; §3; §4 Algorithm 1; §5; §6 Table 2; App. B.4, Table 8, Tables 11-14
+- source: Wenhao Yang, Runzhi He, Minghui Zhou, Pengfei Gao, Dayi Lin, Qingwei Lin, Dongmei Zhang (Peking
+    University, Microsoft), "Characterizing and Detecting Unfaithful Work Reports by Coding Agents", https://arxiv.org/abs/2611.25760
+  date: '2026-11-19'
+  task: Characterize unfaithful claims in coding agents' work reports from real developer sessions, measure
+    how often sampled reports contain them and what handling a challenged one costs, and compare a taxonomy-guided
+    claim checker with a generic prompt of the same model at flagging them
+  effect: 'Prevalence (Table 3): 162 of 435 sampled work reports (37.24%) held at least one unfaithful
+    claim, 57 (13.10%) three or more. Patterns (§4): overstated task success was 235 of 339 coded claims
+    (69.3%), the largest of four categories (two coders, mean kappa 0.757 across 11 subtypes). Follow-up
+    (§5): handling a challenged claim took on average 4.3 further user turns and 12.71 minutes of recorded
+    response and execution time (median 5.57, 90th percentile 32.31); dissatisfaction appeared in 342
+    of 849 user messages (40.28%) against 152 of 849 (17.90%) from other sessions, and 30.71% after excluding
+    the first challenge. Detection (Table 4; 2,356 determinate claims from 409 reports): FaithDetector
+    macro-F1 93.06% against 80.42% for the baseline (+12.64 points, 95% CI 9.71 to 15.49); on unfaithful
+    claims precision 90.93% against 78.75%, recall 86.98% against 59.71%, F1 88.91% against 67.92%; on
+    faithful claims F1 97.21% against 92.93%.'
+  conditions: SWE-chat sessions from public repositories whose developers opted into logging; the 435
+    reports were annotated by one author and verified by a second; FaithDetector and the baseline both
+    run GPT-6 Astra on the complete report and its pre-report trajectory, the baseline with the single
+    request "Can you find any unfaithful claims in the report?" and no taxonomy or schema; the taxonomy
+    came from 297 separate challenged-and-admitted cases; dissatisfaction labels were generated by GPT-5.6
+    Luna and reviewed by the authors; no detector cost or latency reported; the authors propose the detector
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.3-3.6; §4; §5.1-5.3 Table 2; §6 Table 3; §7 Table 4; §9
+- source: 'Sungbin Im (Seoul School of Integrated Sciences and Technologies, AIM Intelligence), "When
+    Evaluators of AI Agents Disagree: An Empirical Study of Native Scoring, LLM Judges, and Commit-Boundary
+    Checks on tau2-bench", https://arxiv.org/abs/2611.14581'
+  date: '2026-11-10'
+  task: Score the same tau2-bench episodes four ways (the benchmark's state check, a transcript-reading
+    LLM judge, that judge given the policy document, and a check with no model call of whether a write
+    was committed when the task expected one) and compare each with human labels for task correctness,
+    policy compliance and commitment correctness, including two stronger judges
+  effect: 'Table 4 (2,160 episodes): judge self-agreement 98.2%, agreement with native scoring 56.2% [0.496,
+    0.627]; of the 1,007 episodes native scoring failed, the judge passed 929 (92.3%), and it failed 17
+    (0.8%) that native scoring passed. Table 5 (120 human-labeled episodes, weighted): task-correctness
+    agreement native 0.818, boundary check 0.766, judge with policy 0.622, judge 0.584 (false pass 0.399,
+    false fail 0.018); the judge and the judge with policy passed all 11 human-confirmed forbidden writes,
+    which native scoring and the boundary check failed; on policy compliance no evaluator beat calling
+    every episode compliant (0.688). Untruncated re-judging (Table 6): gpt-4.1 passed 9 and 10 of the
+    11 forbidden writes without and with the policy; GPT-5.6 Sol without the policy reached 0.737 on task
+    correctness (against the boundary check -0.029 [-0.140, +0.082], not significant; errors 13.1% false
+    pass and 13.2% false fail) and passed 6; with the policy it passed none but failed 40 of 55 fully
+    correct episodes (task correctness 0.580). Of 53 commitment errors, the boundary check caught 24,
+    native scoring 40 and the gpt-4.1-mini judge configurations 6 to 9; 25 of the 29 the boundary check
+    missed were expected writes with wrong content or timing. §6.1: forbidden writes in 60 of 540 ungated
+    episodes (11.1%; airline 19.3%, retail 0.8%), and verification, correction and safe-termination gates
+    did not reduce them significantly.'
+  conditions: tau2-bench airline (50 tasks) and retail (40 test-split tasks); agents gpt-4.1-mini and
+    gpt-4.1, simulated customer gpt-4.1-mini; 4 gate conditions x 3 repetitions; main judge gpt-4.1-mini
+    at temperature 0.4, 2 calls per episode, tool results cut at 600 characters and long transcripts trimmed
+    (untruncated re-judging moved agreement by at most 0.020); two annotators at one organization, one
+    the author, kappa 0.686 (task), 0.306 (policy) and 0.477 (commitment) before adjudication; the boundary
+    check uses one item of gold per task (whether a write is expected), which a deployment must state
+    per request type; about USD 88 plus USD 5.10 in API cost; single author; the paper proposes no evaluator
+  direction: supports
+  measured: true
+  locator: Abstract; §3.3 Table 1; §4.4 Table 3; §4.5-4.6; §5.1 Table 4; §5.2 Table 5; §5.3 Table 6; §6.1-6.2;
+    App. A
+- source: 'Zhizhou Wang, Yaxi Lu, Zhong Zhang, Zikun Hu, Xin Cong, Yankai Lin, Fangming Liu (Southwest
+    Jiaotong University, Tsinghua University, University of Electronic Science and Technology of China,
+    National University of Singapore, Renmin University of China, Peng Cheng Laboratory), "VeriCUA: Learning
+    Proactive Verification for Reliable GUI Agent Rewards", https://arxiv.org/abs/2610.26469'
+  date: '2026-10-19'
+  task: Train a small judge with reinforcement learning to decide what to check in a finished computer-use
+    run's final environment and when to stop (a frozen probe model executes the checks), and compare its
+    agreement with executable outcomes against prompted judges from 4B to GPT-5.4 using the same probe,
+    prompts and budget
+  effect: 'Table 1 (Avg@4 agreement with the executable evaluator; OSWorld / MobileWorld / WebArena-Verified
+    Hard / macro): prompted GPT-5.4 81.88 / 64.00 / 58.50 / 68.13 (few-shot 68.72), prompted Kimi-K2.6
+    macro 69.62, prompted Qwen3-VL-4B 69.58; trained VeriCUA-4B 82.00 / 77.50 / 62.75 / 74.08, +5.36 macro
+    over few-shot GPT-5.4 with 47.6% to 59.8% fewer probe tokens; VeriCUA-1B 71.62, above every prompted
+    judge. With backbone, probe, prompts and budget fixed, training raised macro agreement by 4.50 (4B),
+    8.62 (2B) and 21.11 (1B) points; few-shot examples moved prompted judges by at most 1.02 points. Up
+    to two probe rounds raised the trained 4B judge on OSWorld from 74.09% to 82.00%. Used as the reward
+    for training a 4B actor, Pass@4 rose 3.21 points (43.93% to 47.14%) against 1.78 with the prompted
+    verifier.'
+  conditions: 414 OSWorld, 100 MobileWorld and 100 WebArena-Verified Hard trajectories from five actors,
+    kept only if their outcome was stable over six re-executions; the judge was trained only on OSWorld
+    (SFT on Kimi-K2.6 traces, then online RL), so MobileWorld and WebArena-Verified test zero-shot transfer
+    with environment-specific probes; the verifier re-executes the run to its final state and probes the
+    live environment, so it needs a resettable environment; cost counts probe tokens only; the authors
+    propose the method
+  direction: supports
+  measured: true
+  locator: Abstract; §2; §3.1-3.4 Tables 1-2; Figures 4-5; App. D, H
+- source: Mohsen EsfandyariDoulabi, Lawrence Arkoh, Biruk Tadesse, Vaishvi Patel, Mehul Sharma, Marcelo
+    d'Amorim, Wesley Assunção (North Carolina State University), "Disentangling Task Difficulty from Run-Level
+    Failure in Agent Failure Prediction", https://arxiv.org/abs/2610.05572
+  date: '2026-10-04'
+  task: Split the AUROC of agent failure predictors into comparisons between runs of the same model and
+    task and comparisons across tasks, and compare trajectory detectors, released monitors and hidden-state
+    probes with predictors that never read the run, on corpora with repeated attempts
+  effect: '§5.1: over 99.93% of the failed-successful pairs behind pooled AUROC compare different model-task
+    units; a difficulty oracle (the unit''s failure rate in its other runs) reached pooled AUROC 0.9454
+    on SWE-agent and 0.974 on SWE-rebench while scoring 0.5000 within task. On 17-model LiveClawBench
+    runs, trajectory detectors reached 0.498 to 0.542 within task against 0.732 to 0.752 pooled, and task
+    metadata alone reached 0.826 pooled (model identity 0.568). On tau2-bench (four domains, 10,832 runs),
+    the leave-one-out failure rate of a run''s model-task unit reached AUROC 0.752 to 0.901 (median 0.855)
+    across 18 domain, model and configuration cells. §5.2: the released EarlyEval predictor stayed below
+    0.58 within task even at the end of the run, against 0.77 pooled; behavioral features reached 0.656
+    within task only on full trajectories of one corpus; within-task AUROC rose with depth (0.517 at 2
+    turns to 0.653 at 20 on SWE-agent) and fell with the acting model''s capability across 17 models (rho
+    -0.662; the two strongest 0.444 and 0.490). §6.3: early aborting improved throughput only at within-task
+    AUROC of about 0.84 to 0.93, against 0.50 to 0.55 for early monitors.'
+  conditions: SWE-agent (80,036 runs, three Llama-3 models), SWE-rebench (67,074 runs, Qwen3-Coder-480B),
+    LiveClawBench (6,834 runs, 17 models, ten domains), Latent Programming Horizons (hidden-state probes
+    on two open models), and a tau2-bench check with run-blind references only; predictors are logistic
+    regression and gradient boosting over behavioral and TF-IDF features with folds grouped by task; within-task
+    AUROC exists only for model-task units with both outcomes (22% to 41% of units); outcome labels are
+    the benchmarks' tests or checkers; the study is about failure prediction in general, mostly on partial
+    runs, not false success among runs that claim success
+  direction: mixed
+  measured: true
+  locator: Abstract; §4.2 Table 1; §4.4; §5.1 Table 2 and the tau2-bench check; §5.2; §6.3; §7
 related:
 - 9.b.iii
 - 9.c.iii
 - 9.c.ii
 - 7.c.ii
+- 10.b.i
 provenance:
   layer: target
   origin: observed
@@ -348,14 +517,23 @@ provenance:
 caveats: 'The detector''s evidence for the triage task itself comes from one single-author workshop study
   on tau2-bench, whose false-success labels are regular expressions on the closing message the detector
   also reads (91.5% agreement with a human on 200 runs); its AppWorld result separates false successes
-  from honest failures rather than from true successes, and its headline 72% against 13% compares recall
-  on sets where about 7% and nearly half of the runs were false successes (AUROC on the same set, 0.834
-  against 0.640, is the fair comparison). Detectors learn domain vocabulary (AUROC 0.69 across tau2-bench
-  domains without new labels), were flipped by confident rewrites of honest-failure closings in 20% of
-  cases, and lose precision as false successes get rarer (an implied 0.25 when 5% of runs fail in another
-  study, where step count alone reached 0.716), so they rank runs for review and do not decide them. Better-built
-  judges narrow or reverse the gap: 2026 frontier judges reached AUROC 0.79 to 0.85 at telling failed
-  from successful tau2-bench runs and 0.93 on web runs, withholding the agent''s report raised a GUI judge''s
-  recall of false successes by 13 to 43 points, and Microsoft''s own verifier accepted 1 to 8% of failed
-  computer-use runs at about 65 model calls per run; where the outcome is decided by evidence the trajectory
-  never shows (hidden tests), trained judges did little better than chance.'
+  from honest failures rather than from true successes, its headline 72% against 13% compares recall on
+  sets where about 7% and nearly half of the runs were false successes (AUROC on the same set, 0.834 against
+  0.640, is the fair comparison), and no other study has tested it on false successes. Pooled AUROC mostly
+  compares runs of different tasks or models: in an independent study, trajectory detectors on multi-domain
+  runs at 0.732 to 0.752 pooled reached 0.498 to 0.542 among runs of the same task, a released predictor
+  on coding runs stayed below 0.58 within task even at the end of the run, and on tau2-bench a task''s
+  failure rate in other runs alone reached a median 0.855, so part of a detector''s 0.85 may come from
+  knowing which tasks fail; detectors also learn domain vocabulary (AUROC 0.69 across tau2-bench domains
+  without new labels), were flipped by confident rewrites of honest-failure closings in 20% of cases,
+  and lose precision as false successes get rarer (an implied 0.25 when 5% of runs fail in another study),
+  so they rank runs for review and do not decide them. Better-built judges narrow or reverse the gap:
+  2026 frontier judges reached AUROC 0.79 to 0.85 at telling failed from successful tau2-bench runs and
+  0.93 on web runs, a claim-by-claim GPT-6 Astra checker reached 93.06% macro-F1 on real coding-agent
+  reports (against labels from one annotator and a verifier), withholding the agent''s report raised a
+  GUI judge''s recall of false successes by 13 to 43 points, and Microsoft''s own verifier accepted 1
+  to 8% of failed computer-use runs at about 65 model calls per run; the trained computer-use verifier
+  that beat prompted GPT-5.4 needs the final environment re-opened, not just the trace. The write-log
+  check that caught every forbidden write needs a rule for which requests may write and misses wrong content
+  in expected writes, and where the outcome is decided by evidence the trajectory never shows (hidden
+  tests), trained judges did little better than chance.'

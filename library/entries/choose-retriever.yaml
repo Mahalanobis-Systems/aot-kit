@@ -24,17 +24,20 @@ categories:
 - retrieval.sources
 - retrieval.query
 - orchestration.route
-summary: 'Match the retriever to the corpus: let the agent grep and read the raw files while the corpus
-  is bounded, and put a retriever in front of grep once it grows. On about 100K long web documents, grep
-  and file reads beat an 8B embedding retriever (80.0% against 69.0%) at 29% lower cost, but grep over
-  the whole corpus fell to 37.5% and 32% of questions at 400K documents in two studies, while an agent
-  that pulled retrieved candidates into a working folder and grepped there held 80 to 70 of 100 from 100K
-  to 10M documents at a fraction of the time and cost. The index behind it matters less than older baselines
-  suggested: dense beat default, shallow BM25, but BM25 tuned for long documents and retrieved 1,000 deep
-  matched the dense agent, and on code, embedding search nearly doubled an 8B model''s localization over
-  grep but added 3.7 points at 32B. Use a knowledge-graph retriever only for multi-hop and synthesis questions,
-  routed per query; keep chunk retrieval for single-fact lookup, return source text with any graph triplets,
-  and avoid global community-summary search for detail questions.'
+summary: 'Let the agent grep and read the raw files while the corpus is bounded, and put a ranked retriever
+  in front of grep once it grows. On about 100K long web documents grep and file reads beat an 8B embedding
+  retriever (80.0% against 69.0%) at 29% lower cost, but grep over the whole corpus fell to 37.5% and
+  32% of questions at 400K documents in two studies, while an agent that pulled retrieved candidates into
+  a working folder and grepped there held 80 to 70 of 100 from 100K to 10M documents at a fraction of
+  the time and cost. The index behind it matters less than older baselines suggested: BM25 tuned for long
+  documents and retrieved 1,000 deep matched the dense agent, in code search most of the dense lead over
+  BM25 vanished against whole-file BM25 and a fixed fusion of the two beat either while no router could
+  pick the winner per query, and embedding search raised localization for small open coding models (Qwen3-8B
+  15.7% to 22.9%) far more than at 32B (28.9% to 32.1%). Use a graph retriever only for multi-hop and
+  multi-constraint questions, preferably as a tool that feeds the agent''s working folder (91.08% against
+  78.07% for grep with one current model in the authors'' own study), keep chunk retrieval for single-fact
+  lookup, return source text with any graph output, and avoid global community-summary search for detail
+  questions.'
 how: '1. Start from the baseline: record the retriever the agent uses today, the corpus size in documents
   and average document length, how often it changes, and a sample of real questions labeled single-fact
   lookup, multi-hop or multi-constraint, synthesis, or code localization; run the current agent on that
@@ -63,32 +66,51 @@ how: '1. Start from the baseline: record the retriever the agent uses today, the
   1,000 deep behind a paged, cached ranking reached 74.6% with gpt-5 against 73.0% for the published dense
   agent (a different harness) and 83.1% with gpt-5.5; inside the same workspace dense led BM25 by 82 to
   80 of 100. Adding a retriever to an agent that already greps did not reliably help (88.5% with none,
-  84.0% with embeddings, 78.5% with BM25 in one study), and the agent grepped less when it had one. 5.
-  For coding agents, start with grep, glob and file reads, and add embedding search or a code graph where
-  the model is small or the repository large. Semantic search beside grep raised offline accuracy 12.5%
-  on average (6.5 to 23.5% by model) and code retention 2.6% on 1,000+ file repositories in one vendor''s
-  tests; on SWE-bench Verified localization, embedding search nearly doubled grep-only function accuracy
-  for an 8B open model (16.7% to 30.3%) but added 3.7 points at 32B (32.0% to 35.7%), where the model
-  called it in a third of episodes. Graph tools helped mainly by looking up named functions and expanding
-  one hop. Keep any code index fresh: none of eleven open coding-agent harnesses studied uses embeddings
-  for code retrieval, and the study''s authors point to embeddings going stale as code changes. 6. Add
-  a knowledge-graph retriever only for multi-hop and synthesis questions, routed per query, and keep chunk
-  retrieval for single-fact lookup (plain RAG led on single-hop NQ, F1 64.78 against 63.01 for the best
-  graph method). Return source text with any triplets (F1 50.27 against 34.28 for triplets alone) and
-  avoid global community-summary search for detail questions (null-query accuracy 19.27 against 96.01).
-  Routing gained 1.1% over the best single path and concatenating both 6.4% on one benchmark, while graph
-  construction took 5,560 to 7,702 s against 135 s for chunk RAG. A builder trained with RL to reorganize
-  documents into a linked workspace beat embedding and reranker retrieval for small answering agents (0.75
-  against 0.44 at best), but the same builder untrained scored 0.28, below GraphRAG''s 0.36. 7. Measure
-  with a paired eval, retriever A against B, on the agent''s own corpus and question sample, same model
-  and judge, split by question type and by corpus size (pad the corpus with unrelated documents at 2,
-  4 and 8 times to see where grep breaks): answer accuracy, evidence localization and gold-document recall
-  (surfaced and actually read), tool calls, tool errors and timeouts, wall time and cost per question,
-  and index build and refresh time.'
+  84.0% with embeddings, 78.5% with BM25 in one study), and the agent grepped less when it had one. Where
+  both a dense and a lexical index exist, fuse their rankings with a fixed rule before building a per-query
+  router (in code search a fixed fusion beat both, and the router picked from about 30 candidates gained
+  0.005 nDCG@10 over it on held-out queries). 5. For coding agents, start with grep, glob and file reads,
+  and add embedding search where the model is small or the repository large; judge any code index against
+  BM25 over whole files, with edited test files kept out of the gold set. Semantic search beside grep
+  raised offline accuracy 12.5% on average (6.5 to 23.5% by model) and code retention 2.6% on 1,000+ file
+  repositories in one vendor''s tests. In a preregistered study on 500 held-out SWE-bench tasks with five
+  seeds, embedding search beside grep raised function localization by 3.7 to 10.4 points for Qwen3 models
+  up to 14B (Qwen3-8B 15.7% to 22.9%) and 3.2 points at 32B (28.9% to 32.1%), code-graph tools added nothing
+  detectable on top of it for eight of nine models, and the tool gain halved with thinking on at 4B. In
+  code search, chunked BM25 and test-file labels inflate the dense lead: against whole-file BM25 it fell
+  from 0.121 to 0.034 nDCG@10 on curated issue text, adding LLM-written identifiers to the query (generate-then-grep)
+  let BM25 match dense retrieval in every Python pool, and a fixed fusion of dense and BM25 scored 0.609
+  against 0.550 (dense) and 0.507 (BM25). At a fixed LLM, an agent''s file localization stayed within
+  about 0.04 exact match across shell grep, a BM25 index, a dense index and a router (96 tasks), so check
+  the model before the search tool. Keep any code index fresh: none of eleven open coding-agent harnesses
+  studied uses embeddings for code retrieval, and the study''s authors point to embeddings going stale
+  as code changes. 6. Add a graph retriever only for multi-hop and multi-constraint questions, and keep
+  chunk retrieval for single-fact lookup (plain RAG led on single-hop NQ, F1 64.78 against 63.01 for the
+  best graph method). Expose the graph as a retrieval tool that feeds the agent''s workspace rather than
+  as a fixed pipeline: on a 1,545-document BrowseComp-Plus subset HippoRAG2 scored 42% as a native pipeline
+  and 89% as a tool in an agent, and a graph built with a small entity tagger, ranked by calibrated paths
+  and paired with reads and grep over the pulled workspace, scored 91.08% on 830 questions against 78.07%
+  for grep-based corpus interaction and 77.35% for the workspace-expansion agent, at $11.82 against $52.83
+  and $13.58 with GPT-6-Luna (the authors'' own method). Return source text with any triplets (F1 50.27
+  against 34.28 for triplets alone) and avoid global community-summary search for detail questions (null-query
+  accuracy 19.27 against 96.01). Routing gained 1.1% over the best single path and concatenating both
+  6.4% on one benchmark, while graph construction took 5,560 to 7,702 s against 135 s for chunk RAG, and
+  LLM-extracted graphs over 100K documents were estimated at several weeks on eight A100s. A builder trained
+  with RL to reorganize documents into a linked workspace beat embedding and reranker retrieval for small
+  answering agents (0.75 against 0.44 at best), but the same builder untrained scored 0.28, below GraphRAG''s
+  0.36. 7. Measure with a paired eval, retriever A against B, on the agent''s own corpus and question
+  sample, same model and judge, split by question type and by corpus size (pad the corpus with unrelated
+  documents at 2, 4 and 8 times to see where grep breaks): answer accuracy, evidence localization and
+  gold-document recall (surfaced and actually read), tool calls, tool errors and timeouts, wall time and
+  cost per question, and index build and refresh time. Include a fair lexical arm (tuned BM25 over whole
+  documents) and a fixed fusion before crediting a dense index or a router, and fix the gold labels before
+  comparing.'
 detect:
   static: the retriever in use and the corpus size; a single retrieval path for all question types; grep
     over the full corpus with no retriever in front past a few hundred thousand long documents; BM25 at
-    default parameters returning only the top few results on long documents
+    default parameters returning only the top few results on long documents; a code index justified against
+    chunked BM25 or with edited tests counted as relevant; a per-query retriever router with no fixed-fusion
+    baseline
   traces: repeated searches that fail to narrow; grep commands that time out or return thousands of matches;
     documents found but never read in full; failure rows labeled missed-read on multi-hop questions
   evals: retrieval recall (surfaced and read) and answer accuracy split by corpus size and question type
@@ -100,17 +122,23 @@ impact:
       May 2026), and a coding agent with no retriever 88.5% against 72.5% for an embedding-search agent
       (Cao, Mar 2026); past 400K documents a retriever-steered workspace held 70-80 of 100 where grep
       alone fell to 29-32 (Lu, Jun 2026); tuned BM25 at depth 1,000 matched the published dense agent,
-      74.6% against 73.0% (Hsu, May 2026); Cursor +12.5% from semantic search plus grep (Nov 2025), and
-      embedding search nearly doubled an 8B model's code localization (16.7% to 30.3%) but added 3.7 points
-      at 32B (Bellam, Oct 2026); GraphRAG routing +1.1%, concatenating both +6.4% (Han, Feb 2025)
+      74.6% against 73.0% (Hsu, May 2026); a graph-ranked workspace 91.08% against 78.07% for grep with
+      GPT-6-Luna (Li, Oct 2026); Cursor +12.5% from semantic search plus grep (Nov 2025); embedding search
+      raised code localization 3.7-10.4 points for Qwen3 up to 14B but 3.2 at 32B (Bellam, Oct 2026);
+      in code search a fixed dense-plus-BM25 fusion 0.609 against 0.550 nDCG@10 for dense, while at a
+      fixed LLM the agent's search tool moved localization by about 0.04 (Xue, Nov 2026); GraphRAG routing
+      +1.1%, concatenating both +6.4% (Han, Feb 2025)
     basis: evidence
   cost:
     effect: improves
     size: medium
     when: grep 29% cheaper at ~100K documents (Li, May 2026); a retriever-steered workspace $34.91 against
       $88.13 for grep over the full corpus on 830 questions (Lu, Jun 2026); a tuned-BM25 agent $94.9 against
-      $360.7 for the published dense agent with gpt-5, in a cache-friendly harness (Hsu, May 2026); open
-      bash 2.9 times read plus grep per question (Li, May 2026); a graph index costs to build
+      $360.7 for the published dense agent with gpt-5, in a cache-friendly harness (Hsu, May 2026); a
+      graph-ranked workspace $11.82 against $52.83 for grep with GPT-6-Luna (Li, Oct 2026); open bash
+      2.9 times read plus grep per question (Li, May 2026); an LLM query rewrite for BM25 takes less compute
+      time than encoding a code embedding index below about 158 queries per repository (Xue, Nov 2026);
+      a graph index costs to build, LLM extraction over 100K documents estimated at weeks (Li, Oct 2026)
     basis: evidence
   performance:
     effect: mixed
@@ -118,8 +146,9 @@ impact:
     when: 'the wrong choice costs an order of magnitude in latency both ways: grep over the full corpus
       doubled latency from 100K to 200K documents (Li, May 2026) and averaged 3,139 s per question against
       146 s with a retriever-steered workspace, with 54.7% tool errors at 800K documents (Lu, Jun 2026);
-      graph construction took 5,560-7,702 s against 135 s for chunk RAG and KG-GraphRAG retrieval 14,434
-      s against 1,724 s (Han, Feb 2025)'
+      a graph-ranked workspace 45.18 s per question against 133.45 s for grep with GPT-6-Luna (Li, Oct
+      2026); graph construction took 5,560-7,702 s against 135 s for chunk RAG and KG-GraphRAG retrieval
+      14,434 s against 1,724 s (Han, Feb 2025)'
     basis: evidence
   security:
     effect: unknown
@@ -136,7 +165,9 @@ measure:
   how: 'paired eval, retriever A against B, on the agent''s own corpus and question sample with the same
     model and judge, split by question type and by corpus size (pad with unrelated documents at 2, 4 and
     8 times): accuracy, evidence localization and gold-document recall (surfaced and read), tool calls,
-    tool errors and timeouts, wall time and cost per question'
+    tool errors and timeouts, wall time and cost per question; include tuned BM25 over whole documents
+    and a fixed dense-plus-lexical fusion as arms, and fix gold labels (e.g. edited tests in or out) before
+    comparing'
 - method: production-test
   tier: 4
   how: 'when a new index is introduced (embeddings, a graph, a retriever in front of grep): A/B on live
@@ -428,27 +459,34 @@ evidence:
   direction: supports
   measured: true
   locator: Han Sec 5.3, Fig 4
-- source: Saurav Bellam, "How Do Small Coding Agents Use Code Graphs and Embeddings?", https://arxiv.org/abs/2610.33958
+- source: Saurav Bellam, "How Much Do Structural Tools Help Small Coding Agents? A Pre-Registered Scale
+    Study of Code Localization", https://arxiv.org/abs/2610.33958
   date: '2026-10-25'
-  task: 'Ablate a code-localization agent''s tools on SWE-bench Verified: grep, read_file and list_dir
+  task: 'Ablate a code-localization agent''s tools on held-out SWE-bench tasks: grep, read_file and list_dir
     only (G), plus embedding search over function and class texts (E), plus code-graph name lookup and
-    neighborhood tools (T), or all (ET), across model sizes'
-  effect: 'All 500 tasks, one greedy run, function Acc@10 G / E / T / ET: Qwen3-4B 26.8 / 29.1 / 37.1
-    / 36.5; Qwen3-8B 16.7 / 30.3 / 27.4 / 33.2; Gemma 4 E4B 16.7 / 28.5 / 26.8 / 29.7; Qwen3-32B 32.0
-    / 35.7 / 34.0 / 35.9. The 32B model with grep alone (32.0) matches the 8B model with every tool (33.2).
-    Over the six-size curve the structured tools'' gain rises from 7-9 points at 0.6B to 17-21 at 1.7-4B
-    and falls to 4-5 at 32B (odds ratio 0.77-0.82 per doubling of parameters), because larger models call
-    the tools less: semantic_search in 34% of E episodes at 32B against 85% at 8B. Grep-only Qwen3-8B
-    loops (40% of episodes hit the step cap, 41% never submit). Each extra hop from code the issue names
-    to code the patch changes multiplies the odds of correct localization by 0.47-0.55 and no tool set
-    flattens that; graph tools help mainly by name lookup (hop 0) and one expansion (hop 1). From the
-    8B model''s localizations a fixed repair model resolves 6 / 13 / 12 / 13 of 160 tasks (oracle 26).'
-  conditions: SWE-bench Verified, localization only (submit up to ten locations, no patch); 160-task depth-balanced
-    subset (three runs for 4B, 8B, Gemma) and all 500 tasks (one greedy run); six Qwen3 sizes 0.6B-32B
-    plus three Gemma 4 sizes, 79k episodes; embedder Qwen3-Embedding-0.6B; one author
+    neighborhood tools (T), all (ET), and a placebo whose structural tools return random entities, across
+    model sizes'
+  effect: 'v2 (Nov 9, 2026), canonical function Acc@10, 500 held-out tasks, mean of five seeds, G against
+    ET: Qwen3-0.6B 0.013 / 0.072; 1.7B 0.089 / 0.166; 4B 0.114 / 0.214; 8B 0.157 / 0.225; 14B 0.282 /
+    0.354; 32B 0.289 / 0.314 (+0.026 [+0.007, +0.045], not supported after Holm correction); Gemma 4 E2B
+    0.146 / 0.226, E4B 0.188 / 0.254, 12B 0.216 / 0.227 (fails to submit in 55% of episodes). Embedding
+    arm alone (E - G): +0.069, +0.100, +0.104, +0.072, +0.037, +0.032 from 0.6B to 32B (E at 8B 0.229,
+    at 32B 0.321); graph arm alone (T - G) not supported at 1.7B, 14B and 32B; graph tools on top of embeddings
+    (ET - E) significant only at 14B (+0.036). Placebo matched grep alone for most models and hurt Qwen3-1.7B
+    (-0.020) and Gemma 4 E2B (-0.044). A 4B model with tools did not match 32B without them (-0.046 [-0.063,
+    -0.030]). With thinking on the gain fell from +0.101 to +0.052 at 4B and from +0.073 to +0.048 at
+    14B. Through a plain shell harness the structural commands added +0.128 at 4B and +0.102 at 32B, as
+    the shell halved the 32B model''s own exposure (0.116 against 0.254). Grep-only exposure to every
+    gold definition rises from 0.27 (1.7B) to 0.63 (32B); the gain is mostly exposure. v1''s single greedy
+    run (8B 16.7% to 30.3%, 32B 32.0% to 35.7% with embeddings) is superseded.'
+  conditions: Localization only (submit up to ten locations, no patch); 500 held-out SWE-bench tasks outside
+    Verified plus 750 extension tasks, not human-screened; nine open models (Qwen3 0.6B-32B, Gemma 4 E2B-12B),
+    five seeds, 170,500 main episodes, hypotheses frozen before outputs were opened; thinking off in main
+    runs; embedder Qwen3-Embedding-0.6B; 300 post-release tasks (June-October 2026) replicate the gain;
+    one author
   direction: mixed
   measured: true
-  locator: Abstract; §5.1 Tables 3-4; §5.3 Table 6; §5.4; §5.5
+  locator: 'v2: Abstract; §4 Table 1, Fig 1-2; §4.1; Table 2, Fig 3; Tables 8, 13, 16'
 - source: 'Yi Lu, Zhuofeng Li, Ping Nie et al., "Dr-DCI: Scaling Direct Corpus Interaction via Dynamic
     Workspace Expansion", https://arxiv.org/abs/2606.14885'
   date: '2026-06-12'
@@ -527,12 +565,101 @@ evidence:
   direction: mixed
   measured: true
   locator: Abstract; Fig 4; Tables 1-2; App. A.2, A.4
+- source: 'Siqiao Xue, Ziyin Zhang, Zihan Liao, Jin Qin, Yixiang Mu, Hang Yu (Ant Group), "Embeddings
+    vs. Grep: Rethinking the Dense Advantage in Code Search", https://arxiv.org/abs/2611.20455'
+  date: '2026-11-16'
+  task: Rank files for a described change in real repositories with BM25 (chunked or whole files), thirteen
+    dense encoders, SPLADE and ColBERTv2, LLM query expansion (generate-then-grep), rank fusion, a reranker
+    and per-query routers; then give a coding agent shell grep, a BM25 tool, a dense tool or a router
+    at a fixed LLM
+  effect: 'nDCG@10, source-file labels. Dense (jina-code-embeddings-0.5b) premium over BM25 at 1,000-character
+    chunks: +0.121 on curated SWE-bench statements, +0.128 to +0.191 on raw PR pools; against whole-file
+    BM25 +0.034 and +0.059 to +0.125; counting edited tests as relevant raises it to +0.165 (curated)
+    and +0.136 (2026 PRs); no encoder of thirteen keeps a significant premium on curated or 2026 queries.
+    Generate-then-grep (qwen35-122B writes identifiers; BM25 on the expanded query): ahead of dense by
+    0.081 on curated (significant) and 0.054-0.062 on raw pools (intervals cover zero); the same expansion
+    gives the encoder +0.03 to +0.07 against +0.12 to +0.21 for BM25. Table 3, development pool / preregistered
+    lockbox: BM25 0.507 / 0.432, dense 0.550 / 0.533, RRF(dense, BM25) 0.609 / 0.551, reranker 0.574 /
+    not run, frozen router not fit / 0.557, generate-then-grep 0.625 / 0.534, RRF(dense, generated) 0.638
+    / 0.578. The router gained +0.005 over fusion against +0.077 for an oracle (about 30 candidates built);
+    classifiers and LLM judges reach AUROC 0.47-0.54. BM25 strictly wins 24% (curated) and 21% (2026 PRs)
+    of queries, 38-52% on DeepSWE task specs, where the premium is not distinguishable from zero. Agent
+    (mini-swe-agent, qwen35-122B thinking, 96 tasks) exact match: raw shell 0.135, BM25 tool 0.167, dense
+    tool 0.146, router 0.177, no paired difference resolved; across LLMs 0.033 to 0.300 on 30 tasks. Generation
+    is cheaper than building the dense index below about 158 queries per repository.'
+  conditions: 'RepoPremium: 1,265 core queries over ten SWE-bench Verified Python repositories (curated
+    statements and raw PRs from 2022, 2023 and 2026), extension pools in five more languages, and a 539-query
+    lockbox over 91 repositories scored once; ''grep'' in the retrieval results is ranked BM25, literal
+    grep only in the agent test; BM25 setting chosen on the evaluation queries; the generator may know
+    the repositories; agent test localization-only, 30 steps, one run, first version invalidated by a
+    git leak and rerun'
+  direction: mixed
+  measured: true
+  locator: Abstract; §1 F1-F3, G1-G3; §5.1-5.3 Tables 2-3; §5.6; §5.7; App. E; App. Q Tables 20-21; App.
+    R Table 22
+- source: 'Junchen Li, Liang Xu, Rongzheng Wang, Qizhi Chen, Junhao Wen, Shuang Liang, "When Connectivity
+    Misleads: Guiding Agentic Search with Contrastive Evidence Paths", https://arxiv.org/abs/2610.36134'
+  date: '2026-10-26'
+  task: Build a cross-document entity graph with a small entity tagger (no LLM extraction), rank candidates
+    by their strongest calibrated graph paths, pull them into the agent's workspace with a structured
+    map and a one-anchor expansion tool, and let the agent read and grep there (SCI), against grep-based
+    and workspace corpus-interaction agents and conventional retrieval agents on the same backbone
+  effect: 'BrowseComp-Plus, 830 questions, accuracy / tool calls / total cost with GPT-6-Luna: SCI 91.08%
+    / 16.14 / $11.82; DCI (grep) 78.07% / 29.85 / $52.83; Dr-DCI 77.35% / 23.98 / $13.58; Retrieval-Agent
+    80.00% / 35.97 / $33.15; RARG++ 88.92% / 18.97 / $14.73; AtlasNav 79.40%. DeepSeek-V4.1-Flash: SCI
+    95.30% against DCI 83.86%, Dr-DCI 85.78%, Retrieval-Agent 87.95%; Qwen3.8-Flash: 94.94% against 84.58%,
+    86.99%, 82.41%. Mean time per question (GPT-6-Luna): SCI 45.18 s, DCI 133.45 s, Dr-DCI 62.04 s. Initial-workspace
+    gold recall at 1,000 documents per query: BM25 58.31, dense (Qwen3-Embedding-0.6B) 77.16, hybrid 71.28,
+    PPR 74.12, CEP 78.15; top-10 preview 19.85 / 20.83 / 20.33 / 21.88 / 26.50. Corpus padded to 1M documents
+    (100 questions): SCI 85%. On a 1,545-document subset (100 questions): native HippoRAG2 42%, PathRAG
+    28%, LinearRAG 28%; the same retrievers as agent tools 89%, 83%, 85%; SCI 97% at $0.55. LLM graph
+    extraction for HippoRAG2 and PathRAG over the full corpus estimated at several weeks on eight A100s.
+    TREC-COVID nDCG@10 81.77, 5.80 above RARG++.'
+  conditions: 'GPT-6-Luna, DeepSeek-V4.1-Flash, Qwen3.8-Flash; 100 turns and 3,600 s per question; baselines
+    rerun by the authors; one run each; scaling, map ablation and graph-RAG comparison on 100-question
+    subsets; Qwen3.8-27B on 100 questions: SCI 84 against DCI 77 and Dr-DCI 71; the authors propose SCI'
+  direction: mixed
+  measured: true
+  locator: Abstract; §5.1; §5.2 Tables 1-2, Fig 3; §5.3 Table 3; App. C Tables 10-11; App. F Table 12
+- source: 'Zhichang Yu, Baining Cao, Sbaaoui Idriss et al. (RAGFlow), "Context as Infrastructure: Knowledge
+    Compilation for Retrieval in Agentic Systems with Harnesses", https://arxiv.org/abs/2610.41172'
+  date: '2026-10-30'
+  task: Run a search harness with BM25 and grep only (no dense leg) and audit whether compiled artifacts
+    (summary tree, PageIndex-style outline, LLM wiki, entity-relation graph, claim-evidence tree) add
+    accuracy
+  effect: 'Harness only, MiniMax M3: 85.0% on BrowseComp-Plus at about 3.0M tokens per question; 91% on
+    FRAMES at about 325K. Accuracy audit on FRAMES, one run per variant, directions only: summary tree
+    neutral, PageIndex outline neutral at small scale and negative at FRAMES scale, wiki neutral, entity-relation
+    graph neutral (''few questions required a join''), claim-leaf tree neutral accuracy with -38% tokens
+    (-91% when the gate accepts, +1.9% when it does not; 200 questions). A dense leg ''lowered accuracy
+    in our runs'', with no numbers given.'
+  conditions: MiniMax M3 answering model; glm-4-flash extractor; no confidence intervals or repeated seeds;
+    FRAMES is English Wikipedia; BrowseComp-Plus question count not stated; the vendor's own pipeline
+  direction: supports
+  measured: true
+  locator: Abstract; §1-2; §8 Tables 3-4, Fig 2; §8 BrowseComp-Plus scale check; Limitations
+- source: 'Rui Qi, Yunlong Liang, Yufeng Chen, Jinan Xu, Fandong Meng, Kaiyu Huang, "MARS: Training Multilingual
+    Search Agents for Retriever-Free Evidence Acquisition", https://arxiv.org/abs/2611.09090'
+  date: '2026-11-06'
+  task: Give a small agent shell commands over per-language Wikipedia corpora (direct corpus interaction)
+    instead of multilingual dense retrieval, untrained and after RL training
+  effect: 'Table 2, EM / flexible EM, Qwen3.5-4B: MKQA seen languages naive RAG 24.0 / 30.8, multilingual
+    agentic RAG (LcRL) 24.0 / 28.9, training-free DCI 24.0 / 38.0, GrepSeek 33.9 / 47.5, MARS 36.3 / 51.2;
+    MKQA unseen languages 21.9 / 27.6 (RAG), 26.3 / 39.2 (DCI), 33.2 / 49.1 (MARS); MLQA 10.4 / 12.7,
+    10.0 / 17.4, 16.0 / 33.6. Qwen3.5-9B MKQA seen: RAG 25.4 / 33.3, DCI 26.8 / 46.3, MARS 40.6 / 55.5;
+    MLQA 11.1 / 14.1, 11.2 / 21.4, 16.5 / 34.9. Corpus-derived entity names as search keys cut empty hits
+    from 32.2% to 24.3% against the model''s own translations, while an external translation API raised them to 39.0%. The strongest retrieval baseline, D-RAG, scored 27.1 on seen languages, which the untrained agent did not tie; its tie with naive RAG hides language differences (ahead on English and French, behind on Chinese, Japanese and Arabic), and that surface forms cause the gap is the authors'' explanation, not a measured breakdown.'
+  conditions: Qwen3.5-4B and 9B only; multilingual Wikipedia split by language; the D-RAG and LcRL baselines use a multilingual retriever (mE5 index); MKQA and MLQA; the authors propose MARS
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.1; §3.2 Table 2; §4.1 Table 4; App. A
 related:
 - 8.b.i
 - 8.a.ii
 - 5.b.i
 - 2.c.i
 - 2.a.iii
+- 1.b.i
 provenance:
   layer: target
   origin: observed
@@ -542,14 +669,17 @@ provenance:
   action: restructure
 caveats: 'Almost all the corpus-size evidence comes from one benchmark (BrowseComp-Plus: hard multi-constraint
   questions over 100,195 long web pages, padded with random web pages to scale), mostly on 100-question
-  subsets in single runs, and the two scaling studies share an author, so the crossover may sit elsewhere
-  for paraphrase-heavy, multilingual or private corpora; short passages tolerated grep at 21M documents.
-  BM25 against dense is confounded by the harness: the tuned-BM25 result compares a new agent with published
-  dense runs, inside one harness dense still led slightly (82 against 80 of 100), and one study found
-  that adding either retriever beside grep lowered accuracy on 200 questions (88.5% to 84.0% and 78.5%),
-  though embeddings edged ahead on a 100-question rerun (90.0 against 89.0). The code evidence is a vendor''s
-  own benchmark and one study of 0.6B to 32B open models scored on localization only with a 0.6B embedder,
-  so the gain for frontier coding models is untested outside the vendor''s claim. The graph results come
-  from two 2025 papers with small routing gains, and the long-context comparison gave the full-context
-  model only a random 100K-token sample on corpus tasks, so it does not test reading a whole corpus in
-  context.'
+  subsets in single runs, and the scaling studies share an author or test their own method, so the crossover
+  may sit elsewhere for paraphrase-heavy, multilingual or private corpora; short passages tolerated grep
+  at 21M documents. BM25 against dense is confounded by harness and baseline: the tuned-BM25 result compares
+  a new agent with published dense runs, inside one harness dense still led slightly (82 against 80 of
+  100), one study found that adding either retriever beside grep lowered accuracy on 200 questions (88.5%
+  to 84.0% and 78.5%), and in code search most of the dense lead came from chunking BM25 and counting
+  edited tests as relevant, yet BM25 still won about a quarter of queries and no router could find them.
+  The code evidence is a vendor''s own benchmark, one preregistered study of 0.6B to 32B open models scored
+  on localization only with a 0.6B embedder (the gain halved with thinking on at 4B and grew at 32B through
+  a plain shell), and one code-search study whose agent test had 96 tasks, so the gain for frontier coding
+  models is untested outside the vendor''s claim. The newest graph result is the authors'' own method
+  in single runs, the older graph results are two 2025 papers with small routing gains, and the long-context
+  comparison gave the full-context model only a random 100K-token sample on corpus tasks, so reading a
+  whole corpus in context is still untested.'

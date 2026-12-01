@@ -78,6 +78,9 @@ Fail-soft handling is necessary but not sufficient: in VeRO removing all 11 cras
 - `aot-kit:constrain-agent-reach` (10.a.i, Constrain what the agent can touch)
 - `aot-kit:tune-search-tool` (8.b.i, Tune the search tool: snippets, enough results, retries, reformulation, filters, source quality)
 - `aot-kit:bound-tool-output` (2.c.i, Bound tool output: cap it, or write it to a file the agent can read)
+- `aot-kit:verify-citations` (9.a.ii, Verify citations claim by claim for factual support)
+- `aot-kit:semantic-layer-routing` (7.a.i, Route metric questions through a deterministic semantic layer; fall back to text-to-SQL)
+- `aot-kit:react-loop` (7.d.iii, ReAct loop)
 - `aot-kit:mask-tools-not-remove` (3.b.ii, Mask tools instead of removing them)
 - `aot-kit:parallel-read-only-tools` (6.b.i, Parallel tool execution for read-only calls)
 

@@ -15,68 +15,110 @@ domains:
 - code-generation
 evidence_domains:
 - code-generation
+- tool-use
 categories:
 - verification.spend
-summary: 'Telling a coding agent to write its own tests mostly buys cost, not fixes, so drop the instruction
-  and tell test-heavy models not to. In one prompt study on SWE-bench Verified, asking GPT-5.2 for tests added
-  19.8% output tokens and resolved the same 359 of 500 tasks, and telling two test-heavy models not to write
-  tests cut input tokens 33 to 49% for a non-significant loss of 1.8 to 2.6 points. The checks agents run for
-  themselves are weak: in another study 46.0% of the passing checks one agent ran also passed on the unpatched
-  code. Keep a test the patch must ship with. A test written before the fix, shown to fail and hardened against
-  wrong fixes is a different change, with its own gains and costs.'
+summary: 'Drop prompts that ask a coding agent to write its own tests, and tell test-heavy models not
+  to: on bug fixing it buys cost, not fixes. In one prompt study on SWE-bench Verified, asking GPT-5.2
+  for tests added 19.8% output tokens and resolved the same 359 of 500 tasks, and telling two test-heavy
+  models not to write tests cut input tokens 33 to 49% for a non-significant 1.8 to 2.6 points; with test
+  and script runs forbidden, Claude Code and Codex resolved 1.25 points fewer on average (not significant),
+  Claude Code at 56 to 62% fewer tokens, and an independent rerun on SWE-bench Pro, SWE-bench Verified
+  and a C/C++ benchmark found no significant change at 0.56 to 0.81x the tokens. The checks agents run
+  for themselves are weak (46.0% of one agent''s passing checks also passed on the unpatched code), but
+  outside bug fixing they carry weight: on terminal tasks, ten agents'' accuracy rose 25.4 points on average
+  between their first complete solution and the end of the run, as they checked and repaired it. Keep
+  a test the patch must ship with; a test written first, shown to fail and hardened against wrong fixes
+  is a different change (9.c.iv).'
 how: '1. Start from the current agent''s traces as the baseline: measure the share of API calls and tokens
-  spent writing tests and, separately, running them; whether new test files hold assertions or only print values;
-  and, for each check that passed after the agent''s first edit, whether it also passes when replayed on the
-  unpatched code. In one study of GPT-5.6-sol on 110 tasks, 46.0% of replayable passing checks also passed
-  on the unpatched code, and 23.8% of runs submitted with no other kind of passing evidence. 2. Remove instructions
-  that ask for tests or reproduction scripts, including testing cues in the scaffold''s default prompt. 3.
-  For models that write tests in most tasks (four of six models in one study did so in 83.0% to 98.6% of tasks),
-  add an instruction not to write new test files or scripts: on SWE-bench Verified this cut input tokens 49.0%
-  and 32.9% and API calls 35.4% and 24.5% for Kimi K2 Thinking and DeepSeek v3.2 Reasoner, for a non-significant
-  loss of 2.6 and 1.8 points. Don''t add a test request to a model that rarely writes tests: GPT-5.2 then wrote
-  tests on 322 more of 500 tasks, used 19.8% more output tokens and resolved the same 359. 4. Keep a test where
-  it is part of the deliverable rather than a self-check: if reviewers expect a fix to ship with a fail-to-pass
-  test, ask for it in the patch. Code owners reviewing Google''s AI-generated fixes strongly preferred that,
-  and asking Gemini 2.5 Pro for a fix plus a reproduction test gave plausible fixes for a similar number of
-  bugs as asking for the fix alone. 5. Measure with paired runs on the same tasks, with and without the instruction,
-  and several runs per arm, because single runs move many tasks both ways (83.2% of tasks kept their outcome
-  in one study while net changes were at most 13 of 500): resolve rate with an exact McNemar test, input and
-  output tokens, API calls and wall-clock per task.'
+  spent writing tests and, separately, running them (in one study, about two-thirds of vanilla Claude
+  Code''s tokens with Haiku 4.5 on SWE-bench Pro and Verified came after the first substantive edit, spent
+  re-reading, inspecting the diff and testing); whether new test files hold assertions or only print values;
+  and, for each check that passed after the agent''s first edit, whether it also passes when replayed
+  on the unpatched code. In one study of GPT-5.6-sol on 110 tasks, 46.0% of replayable passing checks
+  also passed on the unpatched code, and 23.8% of runs submitted with no other kind of passing evidence;
+  in another, of the tasks Claude Code and Codex failed with and without test runs, 81.2% and 100% of
+  those with a check had passed the agent''s own check at least once. 2. Remove instructions that ask
+  for tests, reproduction scripts or a final verification step, including testing cues in the scaffold''s
+  default prompt (mini-SWE-agent''s says "Test edge cases to ensure your fix is robust."). Anthropic advises
+  removing explicit verification instructions and harness verification steps for Claude Opus 5, which
+  it says verifies its own work unprompted; it reports that they cause over-verification and that removing
+  them saves tokens with no loss in quality (no numbers published). 3. For models that write test files
+  in most tasks (four of six models in one study did so in 83.6% to 98.6% of tasks), add an instruction
+  not to write new test files or scripts: on SWE-bench Verified this cut input tokens 49.0% and 32.9%
+  and API calls 35.4% and 24.5% for Kimi K2 Thinking and DeepSeek v3.2 Reasoner, for a non-significant
+  loss of 2.6 and 1.8 points (the 95% intervals reach -6.4 and -5.8 points, so equivalence is not shown).
+  Don''t add a test request to a model that rarely writes tests: GPT-5.2 then wrote test files on 466
+  of 500 tasks, used 19.8% more output tokens and resolved the same 359. 4. For bug fixing graded by tests
+  the agent does not see, where cost or latency matters, also try forbidding the agent''s own test and
+  script runs, enforced by tool policy (deny test commands, for example with Claude Code''s --disallowedTools,
+  and leave project dependencies uninstalled) rather than by prompt alone. In one study this cost Claude
+  Code (Sonnet 4.5) and Codex (GPT-5.2 at xhigh effort) 1.25 points on average on 200 SWE-bench tasks,
+  none significant (with test commands denied, Claude Code resolved 63 against 67 of 100), while Claude
+  Code used 56 to 62% fewer tokens and 48 to 54% less wall-clock and Codex saved only 0.9 to 13.5% of
+  tokens; an independent rerun with Claude Haiku 4.5 and Sonnet 5 in Claude Code used 0.56 to 0.81x the
+  tokens on SWE-bench Pro, SWE-bench Verified and a C/C++ vulnerability-repair benchmark, with no significant
+  change in resolve rate. A budget of one or three test runs was often worse than none for the commercial
+  agents (Codex resolved 68 and 69 against 74 of 100 on SWE-bench Lite), though a 32B open model did best
+  with one run. This removes only the agent''s own checks, not a check the harness runs before accepting
+  the result (9.b.iii). 5. Don''t carry the ban or the no-test instruction, without measuring, to tasks
+  where the agent''s own checks are how it finishes the work, such as terminal tasks: on TerminalBench
+  2.1, ten agents checked after 99.53% of first complete solutions and accuracy rose from 31.93% at that
+  point to 57.34% at the end (GPT-5.5 from 49.24% to 78.65%), although their checks flagged only 61.43%
+  of wrong candidates. 6. Keep a test where it is part of the deliverable rather than a self-check: if
+  reviewers expect a fix to ship with a fail-to-pass test, ask for it in the patch. Code owners reviewing
+  Google''s AI-generated fixes strongly preferred that, and asking Gemini 2.5 Pro for a fix plus a reproduction
+  test gave plausible fixes for a similar number of bugs as asking for the fix alone. 7. Measure with
+  paired runs on the same tasks, with and without the instruction or the run ban, and several runs per
+  arm, because single runs move many tasks both ways (in one study 1,147 of 1,363 task-model pairs whose
+  test writing changed as asked kept their outcome while net changes were at most 13 of 500; in another,
+  24 of 600 agent-task pairs resolved only without test runs and 29 only with them): resolve rate with
+  an exact McNemar test and an equivalence margin fixed in advance (one study used 5 points), input, output
+  and cache-read tokens, API calls and wall-clock per task.'
 detect:
-  static: a prompt or scaffold default (such as a reproduce-the-issue step) that tells the agent to write tests
-    or scripts as a self-check
-  traces: test files written with print statements and no assertions; test writing and running over about 20%
-    of tokens; passing checks that also pass when replayed on the unpatched code; runs that submit right after
-    their own new test passes
+  static: a prompt or scaffold default (such as a reproduce-the-issue step, an edge-case testing cue or
+    a final verification step) that tells the agent to write tests or scripts, or to re-verify its work,
+    as a self-check
+  traces: test files written with print statements and no assertions; test writing and running over about
+    20% of tokens; a long tail of re-reading, diff inspection and test runs after the first edit (about
+    two-thirds of tokens in one study of Claude Code); passing checks that also pass when replayed on
+    the unpatched code; runs that submit right after their own new test passes
   evals: resolve rate unchanged between runs with and without agent tests
 impact:
   quality:
     effect: none
     size: small
     when: prompting for or against agent tests changed resolve rate by 0 to 2.6 points on SWE-bench Verified,
-      none significant (Chen, Feb 2026)
+      none significant (Chen, Feb 2026); forbidding test and script runs moved it -3.0 to +1.0 points
+      for Claude Code and Codex (Lin, Jun 2026) and -3.7 to +5.1 points on SWE-bench Pro, Verified and
+      a C/C++ benchmark (Sepidband, Nov 2026), none significant; on terminal tasks, accuracy rose 25.4
+      points on average while agents checked and repaired their first complete solution (Luo, Sep 2026),
+      so it may not hold outside bug fixing
     basis: evidence
   cost:
     effect: improves
     size: medium
     when: told not to write tests, two test-heavy models used 32.9% and 49.0% fewer input tokens and 14.0%
-      and 43.1% fewer output tokens; asked to, GPT-5.2 used 9.0% more input and 19.8% more output tokens (Chen,
-      Feb 2026)
+      and 43.1% fewer output tokens; asked to, GPT-5.2 used 9.0% more input and 19.8% more output tokens
+      (Chen, Feb 2026); with test runs forbidden Claude Code used 56 to 62% fewer tokens but Codex only
+      0.9 to 13.5% fewer (Lin, Jun 2026), and Claude Code with Haiku 4.5 or Sonnet 5 used 0.56 to 0.81x
+      the tokens (Sepidband, Nov 2026)
     basis: evidence
   performance:
     effect: improves
-    size: small
-    when: API calls fell 24.5% and 35.4% when test-heavy models were told not to write tests and rose 5.5%
-      when GPT-5.2 was asked to (Chen, Feb 2026); no study timed the change itself
+    size: medium
+    when: with test runs forbidden Claude Code took 48 to 54% less wall-clock per task, while Codex took
+      7.8% less to 0.1% more (Lin, Jun 2026); API calls fell 24.5% and 35.4% when test-heavy models were
+      told not to write tests and rose 5.5% when GPT-5.2 was asked to (Chen, Feb 2026)
     basis: evidence
   security:
     effect: unknown
   governance:
     effect: degrades
     size: small
-    when: 'if suppression also drops the test a fix should ship with: code owners reviewing Google''s AI-generated
-      fixes strongly preferred fixes with a fail-to-pass reproduction test, and 39% of human-written null-pointer
-      fixes there changed a test (Cheng, Jan 2026); keep such tests in the patch'
+    when: 'if suppression also drops the test a fix should ship with: code owners reviewing Google''s
+      AI-generated fixes strongly preferred fixes with a fail-to-pass reproduction test, and 39% of human-written
+      null-pointer fixes there changed a test (Cheng, Jan 2026); keep such tests in the patch'
     basis: evidence
   brand:
     effect: unknown
@@ -85,77 +127,100 @@ impact:
 measure:
 - method: experiment
   tier: 3
-  how: 'paired runs on the same tasks with and without the test instruction, several runs per arm: resolve
-    rate with an exact McNemar test, input and output tokens, API calls and wall-clock per task'
+  how: 'paired runs on the same tasks with and without the test instruction (and, for bug fixing, with
+    the agent''s test runs denied by tool policy), several runs per arm: resolve rate with an exact McNemar
+    test and an equivalence margin fixed in advance, input, output and cache-read tokens, API calls and
+    wall-clock per task'
 - method: monitor
-  how: 'in production traces: the share of tokens and API calls spent writing and running tests, logged separately;
-    new test files with prints and no assertions; the share of passing checks that also pass when replayed
-    on the unpatched code; runs that submit right after their own new test passes'
+  how: 'in production traces: the share of tokens and API calls spent writing and running tests, logged
+    separately, and the tokens spent after the first edit; new test files with prints and no assertions;
+    the share of passing checks that also pass when replayed on the unpatched code; runs that submit right
+    after their own new test passes'
 evidence:
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900
   date: '2026-02-08'
   task: Prompting the agent to write its own tests does not help
-  effect: 'Encourage prompt: GPT-5.2 flips No test -> Has test on 322/500 tasks (64.4%) with net 0 change in
-    resolved (359 -> 359, McNemar p=1.000) while API calls +5.5%, input tokens +9.0%, output tokens +19.8%
-    (all Wilcoxon p<0.001). Gemini 3 Pro flips 185 tasks (37%), resolved 371 -> 366 (p=0.522), cost change
-    not significant. Observationally, GPT-5.2 writes tests in 3/500 tasks yet resolves 71.8% vs Claude Opus
-    4.5''s 74.4% with tests in 83% of tasks; within each model, resolved and unresolved tasks have similar
-    test-writing rates.'
+  effect: 'Encourage prompt: GPT-5.2 moves from No test to Has test on 466/500 tasks (93.2%) with net
+    0 change in resolved (359 -> 359; 27 tasks flip each way; exact McNemar, Holm-adjusted p=1.000; 95%
+    CI of the difference -2.8 to 2.8 points) while API calls rise 5.5%, input tokens 9.0% and output tokens
+    19.8% (Holm-adjusted Wilcoxon p=0.002, <0.001, <0.001). Gemini 3 Pro moves on 184 tasks (36.8%), resolved
+    371 -> 366 (p=1.000), no significant cost change. Observationally, GPT-5.2 writes test files in 12/500
+    tasks (2.4%) yet resolves 71.8% against Claude Opus 4.5''s 74.4% with test files in 83.6% of tasks;
+    within each model, resolved and unresolved tasks differ less in test-writing rate than models differ
+    from each other.'
   direction: supports
   measured: true
-  locator: 'v2 (Apr 2026): §3.1 Table 1, §5.1 Table 7, §5.2 Table 8'
-  conditions: mini-SWE-agent with no testing tools; SWE-bench Verified (500 tasks); one baseline and one intervention
-    run per model; encourage prompt on GPT-5.2 and Gemini 3 Pro, discourage prompt (default testing cue removed,
-    no new test files or scripts) on Kimi K2 Thinking and DeepSeek v3.2 Reasoner; tests counted only as new
-    files named test_*, *_test.py or tests.py
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+  locator: 'v3 (Nov 2026): §II-B; §III-A Table I; §V-A Table VII; §V-B Table VIII'
+  conditions: mini-SWE-agent with a single bash tool and no testing tools; its default prompt says "Test
+    edge cases to ensure your fix is robust."; SWE-bench Verified (500 tasks); one baseline and one revised
+    run per model; baselines are the public leaderboard trajectories (mini-SWE-agent 1.15.0 to 1.17.2)
+    and revised runs used 1.17.2, via OpenRouter for GPT-5.2 and Gemini 3 Pro, so scaffold release and
+    API route differ for some pairs; encourage prompt on GPT-5.2 and Gemini 3 Pro, discourage prompt (default
+    testing cue removed, no new test files or scripts) on Kimi K2 Thinking and DeepSeek v3.2 Reasoner;
+    tests counted only as new Python files named test*, *_test.py or tests.py; v3 (Nov 2026) replaces
+    v2 (Apr 2026), whose GPT-5.2 flip count (322) and unadjusted p-values it revises
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900
   date: '2026-02-08'
   task: Suppress ad-hoc test writing for test-heavy models
-  effect: 'Discourage prompt, SWE-bench Verified: Kimi K2 Thinking resolved 317 -> 304 (-2.6pp, McNemar p=0.228),
-    API calls -35.4%, input tokens -49.0%, output tokens -43.1%; DeepSeek v3.2 Reasoner resolved 300 -> 291
-    (-1.8pp, p=0.435), API calls -24.5%, input -32.9%, output -14.0% (all cost changes Wilcoxon p<0.001, bootstrap
-    CIs exclude zero). 83.2% of tasks keep the same outcome across interventions.'
+  effect: 'Discourage prompt, SWE-bench Verified: Kimi K2 Thinking moves from Has test to No test on 340/500
+    tasks (68.0%); resolved 317 -> 304 (-2.6 points; exact McNemar, Holm-adjusted p=0.911; 95% CI -6.4
+    to 1.2), API calls -35.4%, input tokens -49.0%, output tokens -43.1%. DeepSeek v3.2 Reasoner moves
+    on 373 tasks (74.6%); resolved 300 -> 291 (-1.8 points, p=1.000; CI -5.8 to 2.2), API calls -24.5%,
+    input -32.9%, output -14.0% (all cost changes Holm-adjusted Wilcoxon p<0.001, bootstrap CIs exclude
+    zero). Of the 1,363 task-model pairs across the four comparisons whose test status changed as asked,
+    1,147 (84.2%) keep the same outcome. Authors: the resolution-rate intervals "still include potentially
+    meaningful decreases, so these comparisons do not establish equivalent effectiveness."'
   direction: supports
   measured: true
-  locator: 'v2 (Apr 2026): §5.1 Table 7, §5.2 Table 8'
-  conditions: mini-SWE-agent with no testing tools; SWE-bench Verified (500 tasks); one baseline and one intervention
-    run per model; encourage prompt on GPT-5.2 and Gemini 3 Pro, discourage prompt (default testing cue removed,
-    no new test files or scripts) on Kimi K2 Thinking and DeepSeek v3.2 Reasoner; tests counted only as new
-    files named test_*, *_test.py or tests.py
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+  locator: 'v3 (Nov 2026): §V-A Table VII, Figure 2; §V-B Table VIII'
+  conditions: mini-SWE-agent with a single bash tool and no testing tools; its default prompt says "Test
+    edge cases to ensure your fix is robust."; SWE-bench Verified (500 tasks); one baseline and one revised
+    run per model; baselines are the public leaderboard trajectories (mini-SWE-agent 1.15.0 to 1.17.2)
+    and revised runs used 1.17.2, via OpenRouter for GPT-5.2 and Gemini 3 Pro, so scaffold release and
+    API route differ for some pairs; encourage prompt on GPT-5.2 and Gemini 3 Pro, discourage prompt (default
+    testing cue removed, no new test files or scripts) on Kimi K2 Thinking and DeepSeek v3.2 Reasoner;
+    tests counted only as new Python files named test*, *_test.py or tests.py; v3 (Nov 2026) replaces
+    v2 (Apr 2026), whose GPT-5.2 flip count (322) and unadjusted p-values it revises
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900
   date: '2026-02-08'
-  task: Turn print-probe tests into assertion-based oracles
-  effect: 'Recommendation from the discussion, untested. Motivating data: value-revealing prints outnumber
-    assertions for every model (e.g. Claude Opus 4.5 25.00 prints vs 5.16 assertions per resolved task; MiniMax
-    M2 34.06 vs 7.37); 69.7-77.5% of prints inspect raw values; assertions are mostly property (33.6-41.4%)
-    or exact-value (34.5-42.9%) checks, relational checks 3.0-7.9%.'
+  task: Count assertions and value-revealing prints in agent-written test files
+  effect: 'Descriptive (v3 drops v2''s untested advice to convert prints into assertions): value-revealing
+    prints outnumber assertions for all five models analyzed, on resolved and unresolved tasks (e.g. Claude
+    Opus 4.5 19.96 prints vs 5.12 assertions per resolved task with tests; MiniMax M2 30.73 vs 7.36);
+    70.1-77.9% of prints show function results, intermediate values or object fields; 51.5-59.7% of assertions
+    require an exact expected value, while range, approximate and expected-exception checks are 3.5-9.2%
+    combined. Authors: "Evaluations should distinguish these two forms of test content."'
   direction: supports
-  measured: false
-  locator: 'v2 (Apr 2026): §4 Tables 4-6, §6.1, §8'
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+  measured: true
+  locator: 'v3 (Nov 2026): §IV Tables IV-VI; §VI-A'
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900v2
   date: '2026-02-08'
   task: Package targeted testing as a focused subagent or skill
-  effect: 'Recommendation, untested: "the goal should not be to simply make agents write more tests, but to
-    make testing more targeted and budget-aware ... generating one minimal regression test, strengthening a
-    weak oracle ..., or running only the smallest relevant test slice."'
+  effect: 'Recommendation, untested: "the goal should not be to simply make agents write more tests, but
+    to make testing more targeted and budget-aware ... generating one minimal regression test, strengthening
+    a weak oracle ..., or running only the smallest relevant test slice."'
   direction: supports
   measured: false
-  locator: 'v2 (Apr 2026): §6.1 Implications'
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+  locator: 'v2 (Apr 2026): §6.1 Implications; this recommendation is not in v3 (Nov 2026)'
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900
   date: '2026-02-08'
-  task: Log test-writing and test-running cost separately
-  effect: Recommendation, untested. Motivated by unresolved tasks running tests more (ExecCount 6.52 vs 4.89,
-    ExecPerTest 1.70 vs 1.46, Mann-Whitney significant) and interventions moving cost far more than outcomes.
+  task: Report test writing, test execution and resource use alongside resolution rate
+  effect: 'Recommendation, untested: "Evaluations should therefore report testing instructions, assertion
+    and print content, test execution, task-level outcomes, and resource use alongside resolution rates."
+    Motivated by unresolved tasks running their new test files more (pooled 6.45 vs 4.82 execution actions
+    per task, Holm-adjusted permutation p<0.001; 1.69 vs 1.44 per test file, not significant after Holm
+    correction) and by prompt changes moving cost far more than outcomes. v2 (Apr 2026) also advised logging
+    test-writing, test-running and failure-analysis costs separately; v3 drops that sentence.'
   direction: supports
   measured: false
-  locator: 'v2 (Apr 2026): §3.3 Table 3, §6.1'
-- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering Agents",
-    https://arxiv.org/abs/2602.07900
+  locator: 'v3 (Nov 2026): §III-C Table III; §VI-A; §VIII. v2 (Apr 2026): §6.1'
+- source: Chen et al., "Rethinking the Value of Agent-Generated Tests for LLM-Based Software Engineering
+    Agents", https://arxiv.org/abs/2602.07900v2
   date: '2026-02-08'
   task: Reserve test writing for bugs with explicit repro conditions
   effect: 'Exploratory only: 8 SWE-bench Verified issues appear both in encourage-prompt Fail->Success-with-new-tests
@@ -163,54 +228,150 @@ evidence:
     themes summarized with GPT-5.4 help. Authors: "necessarily limited", no issue taxonomy tested.'
   direction: supports
   measured: false
-  locator: 'v2 (Apr 2026): §5.1.1'
-- source: 'Xiaonan Xu, Wenjing Wu (Georgia Tech, University of Colorado Boulder), "Validation Evidence in LLM
-    Repair Agents: How Much of What Passes Actually Tests the Bug?", https://arxiv.org/abs/2607.28871'
+  locator: 'v2 (Apr 2026): §5.1.1; this exploratory analysis is not in v3 (Nov 2026)'
+- source: 'Xiaonan Xu, Wenjing Wu (Georgia Tech, University of Colorado Boulder), "Validation Evidence
+    in LLM Repair Agents: How Much of What Passes Actually Tests the Bug?", https://arxiv.org/abs/2607.28871'
   date: '2026-07-30'
-  task: Replay every check a repair agent ran after its first edit (repository tests it chose, its own scripted
-    oracles and print probes) on the unpatched code, its candidate and the developer fix, and test whether
-    telling the agent when a passing check also passes on the unpatched code changes how it closes
-  effect: 'Table 3: of 2,548 passing checks with evaluable replays (3,730 events in 643 runs), 1,141 were regression-only
-    and 30 misleading, so 46.0% also passed on the unpatched code; 26.9% of the checks that failed on the unpatched
-    code and passed on the candidate also failed on the developer fix. 23.8% of baseline runs submitted with
-    only such non-discriminating passing evidence. Table 4 (preregistered, 110 tasks, 2 runs per arm): evidence-inadequate
-    closure 23.8% baseline, 21.4% with a matched generic reminder, 13.6% with bug-contrast feedback (feedback
-    minus reminder -7.8 points, 95% CI -12.9 to -2.7, p=0.0029); official resolution 65.9%, 66.0% and 66.8%
-    (feedback minus reminder +0.48 points, CI -3.73 to 4.69). Table 5: the replay added a median 11.0 s per
-    run; mean wall time 390, 381 and 440 s. Exploratory 20-task replications: baseline evidence-inadequate
-    closure 40.5% for gpt-5.6-terra against 18.9% for gpt-5.6-sol, and 8.3% under a plan-execute-verify scaffold;
-    on terra the reminder alone matched the full effect.'
+  task: Replay every check a repair agent ran after its first edit (repository tests it chose, its own
+    scripted oracles and print probes) on the unpatched code, its candidate and the developer fix, and
+    test whether telling the agent when a passing check also passes on the unpatched code changes how
+    it closes
+  effect: 'Table 3: of 2,548 passing checks with evaluable replays (3,730 events in 643 runs), 1,141 were
+    regression-only and 30 misleading, so 46.0% also passed on the unpatched code; 26.9% of the checks
+    that failed on the unpatched code and passed on the candidate also failed on the developer fix. 23.8%
+    of baseline runs submitted with only such non-discriminating passing evidence. Table 4 (preregistered,
+    110 tasks, 2 runs per arm): evidence-inadequate closure 23.8% baseline, 21.4% with a matched generic
+    reminder, 13.6% with bug-contrast feedback (feedback minus reminder -7.8 points, 95% CI -12.9 to -2.7,
+    p=0.0029); official resolution 65.9%, 66.0% and 66.8% (feedback minus reminder +0.48 points, CI -3.73
+    to 4.69). Table 5: the replay added a median 11.0 s per run; mean wall time 390, 381 and 440 s. Exploratory
+    20-task replications: baseline evidence-inadequate closure 40.5% for gpt-5.6-terra against 18.9% for
+    gpt-5.6-sol, and 8.3% under a plan-execute-verify scaffold; on terra the reminder alone matched the
+    full effect.'
   conditions: gpt-5.6-sol at high effort in an unconstrained tool loop capped at 200 responses; 55 SWE-bench
-    Verified and 55 SWE-rebench tasks across 64 repositories; agent-written test files stripped before official
-    evaluation; both point estimates fall below the prespecified 10-point smallest effect of interest; one
-    model family; replay code available on request only
+    Verified and 55 SWE-rebench tasks across 64 repositories; agent-written test files stripped before
+    official evaluation; both point estimates fall below the prespecified 10-point smallest effect of
+    interest; one model family; replay code available on request only
   direction: supports
   measured: true
   locator: Abstract; §3.1-3.4; §4.2-4.3 Tables 1-2; §5.1 Table 3; §5.3-5.5 Tables 4-5; §5.6 Table 6; §6.3
-- source: Runxiang Cheng, Michele Tufano, José Cambronero, et al. (Google), "Dynamic Cogeneration of Bug Reproduction
-    Test in Agentic Program Repair", https://arxiv.org/abs/2601.19066
+- source: Runxiang Cheng, Michele Tufano, José Cambronero, et al. (Google), "Dynamic Cogeneration of Bug
+    Reproduction Test in Agentic Program Repair", https://arxiv.org/abs/2601.19066
   date: '2026-01-27'
   task: Instruct Google's production repair agent to return a reproduction test with its fix (in any order,
     test first, or test last) against fix only or test only, on internal bugs
-  effect: '§5.1: all three cogeneration prompts "produce at least one plausible fix for a similar number of
-    bugs compared to Fix-only" (pass@k plotted in Figure 2, not tabulated); the agent took more steps when
-    told to prioritize the test. Table 2: told to write the test first, the agent edited a test first in 78.66%
-    of runs (test-last 4.16%, freeform 24.54%, fix only 2.27%). Table 3: probability of a plausible fix given
-    a test that fails on the bug and passes on the agent''s fix, 0.53 test-first against 0.45 freeform and
-    test-last. Table 4 (freeform): plausible fix in 0.14 of patches with no test, 0.24 with a test, 0.44 when
-    the test fails on the bug and passes on the fix. §2.2: code owners reviewing the agent''s fixes "strongly
-    prefer fix patches to also have an accompanying fail-to-pass BRT"; 39% of human-written null-pointer fixes
-    in 2024 changed a test.'
-  conditions: Gemini 2.5 Pro at temperature 0.2; 120 human-reported Google bugs from May to September 2025
-    (C++ 36, Java 34, Go 17, Python 17, Kotlin 14, Dart 2); 20 runs per bug and configuration with a 25-step
-    limit; plausibility judged by the developer's reproduction test; v1 (Jan 2026) and v3 (Aug 2026) report
-    the same tables; the code-owner preference is qualitative
+  effect: '§5.1: all three cogeneration prompts "produce at least one plausible fix for a similar number
+    of bugs compared to Fix-only" (pass@k plotted in Figure 2, not tabulated); the agent took more steps
+    when told to prioritize the test. Table 2: told to write the test first, the agent edited a test first
+    in 78.66% of runs (test-last 4.16%, freeform 24.54%, fix only 2.27%). Table 3: probability of a plausible
+    fix given a test that fails on the bug and passes on the agent''s fix, 0.53 test-first against 0.45
+    freeform and test-last. Table 4 (freeform): plausible fix in 0.14 of patches with no test, 0.24 with
+    a test, 0.44 when the test fails on the bug and passes on the fix. §2.2: code owners reviewing the
+    agent''s fixes "strongly prefer fix patches to also have an accompanying fail-to-pass BRT"; 39% of
+    human-written null-pointer fixes in 2024 changed a test.'
+  conditions: Gemini 2.5 Pro at temperature 0.2; 120 human-reported Google bugs from May to September
+    2025 (C++ 36, Java 34, Go 17, Python 17, Kotlin 14, Dart 2); 20 runs per bug and configuration with
+    a 25-step limit; plausibility judged by the developer's reproduction test; v1 (Jan 2026) and v3 (Aug
+    2026) report the same tables; the code-owner preference is qualitative
   direction: mixed
   measured: true
   locator: §2.2.1-2.2.2; §3.1 Listings 1-3; §4.1-4.2; §5.1; §5.2 Tables 2-3; §5.3.1 Table 4
+- source: 'Melika Sepidband, Jiho Shin, Song Wang, Hadi Hemmati (York University), "FlowPlan: Reducing
+    the Token Cost of Coding Agents with Abstraction-Guided Planning and Verification", https://arxiv.org/abs/2611.13241'
+  date: '2026-11-09'
+  task: As one of five reproduced cost-cutting baselines, rerun the no-execution condition of Lin et al.
+    (their released instruction added to the task prompt, project dependencies withheld) against vanilla
+    Claude Code on two Python benchmarks and a C/C++ vulnerability-repair benchmark
+  effect: 'Table 3, resolve rate vanilla vs no-execution, with no-execution''s total tokens as a share
+    of vanilla: SWE-bench Pro (n=158) Claude Haiku 4.5 43.0% vs 48.1% (0.81x), Claude Sonnet 5 52.5% vs
+    50.6% (0.79x); SecBench C/C++ (n=169) 29.0% vs 31.4% (0.68x) and 37.9% vs 39.1% (0.81x); SWE-bench
+    Verified (n=218) 61.0% vs 57.3% (0.71x) and 73.9% vs 75.2% (0.56x). No resolve-rate difference is
+    significant (exact McNemar); the token reduction is significant in all six settings (paired permutation
+    test, Holm-corrected over 40 comparisons). §5.2: "No-execution is the strongest prior method", using
+    fewer tokens than the authors'' own method with Sonnet 5 on Verified and SecBench. §5.3: in vanilla
+    Claude Code with Haiku 4.5, about two-thirds of tokens on SWE-bench Pro and Verified (2.42M and 2.19M
+    per session) came after the first substantive edit, in about 31 further calls spent re-reading files,
+    inspecting the diff and running tests.'
+  conditions: Claude Code at low reasoning effort with Claude Haiku 4.5 and Claude Sonnet 5; one run per
+    instance; samples of SWE-bench Pro (158), SWE-bench Verified (218) and SecBench (169 of 300; C/C++
+    projects with OSS-Fuzz sanitizer reports, resolved when the proof-of-concept input no longer triggers
+    the sanitizer); caps of 80 turns, $2 and 25 minutes (40 turns and $1.50 on SecBench); tokens include
+    cache reads (96-98% of the vanilla total); authors independent of Lin et al. and Chen et al.; the
+    no-execution arm is a baseline for the authors' own method
+  direction: supports
+  measured: true
+  locator: §1; §4.2 Table 1; §4.3-4.4; §5.1-5.2 Table 3, Figure 3; §5.3 Figure 5; §6
+- source: Yingfeng Luo, Shaowei Wei, Daixin Wang, Dingyang Lin, Kaiyan Chang, Weiqiao Shan, Tong Zheng,
+    Zhiqiang Zhang, Jingbo Zhu, Tong Xiao (Northeastern University, Ant Group, University of Maryland),
+    "Can Terminal Agents Trust Their Own Verification? Diagnosing and Improving Self-Verification", https://arxiv.org/abs/2609.38812
+  date: '2026-09-30'
+  task: 'Find the first complete solution in each terminal-agent run, replay it in a fresh environment
+    and grade it with the official checker, then score the agent''s own checks after that point: whether
+    it checks, whether the check flags a wrong candidate, and whether the agent repairs it'
+  effect: '§2.3 and Table 5 (macro-averages over ten agents, three runs each): agents checked after 99.53%
+    of first complete candidates; their checks flagged 61.43% of wrong candidates (48.92-71.52% per model),
+    an error signal was right 92.65% of the time, and a candidate that passed the agent''s check was correct
+    51.52% of the time; 49.36% of detected errors were repaired. Accuracy rose from 31.93% at the first
+    complete candidate to 57.34% at the end of the run (14.6 to 36.5 points per model, 25.4 on average):
+    GPT-5.5 49.24% to 78.65%, Opus-4.8 49.24% to 77.53%, DeepSeek-V4-Flash 40.61% to 77.15%, GLM-5.2 44.79%
+    to 78.65%. Repair success correlated with final accuracy across models (Pearson r=0.98).'
+  conditions: Terminus-2 scaffold, whose base prompt does not ask for verification, so checks are model-initiated;
+    TerminalBench 2.1, 89 tasks, three runs per model (267 runs); ten models from Qwen3.5-9B to GPT-5.5
+    and Opus-4.8; candidate boundaries and check outcomes labeled by three LLM judges (76.67-86.67% joint
+    accuracy against human labels); 98.00% of candidates replayed; no arm without checking, so the rise
+    after the first candidate covers all later work, not checks alone; the paper's training method (SCVD)
+    is not used here
+  direction: mixed
+  measured: true
+  locator: §2.1-2.3, Figure 2; Appendix B.1-B.3, Tables 4-5
+- source: Anthropic, "Prompting Claude Opus 5" (Claude API docs), https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5
+  date: 2026-07
+  task: Vendor guidance on verification and re-check instructions for Claude Opus 5
+  effect: '"Claude Opus 5 verifies its own work without being told to. If your prompt contains explicit
+    verification instructions (“include a final verification step for any non-trivial task,” “use a subagent
+    to verify”), remove them: instructions like these cause over-verification on Claude Opus 5, and removing
+    them reduces wasted tokens with no loss in quality. The same applies to legacy harness scaffolding
+    that adds separate verification steps." Also: avoid instructing re-checks it already performs (“double-check
+    your answer,” “re-verify before responding”), which "add cost without improving results." No numbers
+    given.'
+  conditions: Anthropic's unquantified claim about its own model; the page does not say how the claim was established; Claude Opus 5 only; no
+    benchmark, n or effect size published; covers verification instructions in general, not test files
+    specifically; the page is undated (Claude Opus 5 was announced 2026-07-24)
+  direction: supports
+  measured: false
+  locator: '"Task scope and over-verification"; "Self-correction"'
+- source: 'Zhihao Lin, Junhua Zhu, Mingyi Zhou, Xin Wang, Zhensu Sun, Renyu Yang, David Lo, Li Li (Beihang
+    University, Wuhan University, Singapore Management University), "To Run or Not to Run: Analyzing the
+    Cost-Effectiveness of Code Execution in LLM-Based Program Repair", https://arxiv.org/abs/2606.26978'
+  date: '2026-06-25'
+  task: 'Hold three CLI coding agents fixed and vary only their access to running tests and scripts: Prohibited
+    (the prompt says not to run pytest, unittest or project test scripts, and project dependencies are
+    not installed), a budget of one or three test runs, a cost-awareness prompt, or Unrestricted'
+  effect: 'Tables 2-3, Prohibited vs Unrestricted resolve rate: Claude Code 63.0 vs 64.0 (SWE-bench Lite)
+    and 64.0 vs 67.0 (Verified); Codex 74.0 vs 73.0 and 73.0 vs 75.0; OpenCode 7.0 vs 6.0 and 13.0 vs
+    14.0; gap 1.25 points on average over the four commercial cells, no McNemar test significant; equivalence
+    within 5 points shown formally only for Codex on Verified. Table 7: Prohibited used 56.4% and 62.3%
+    fewer tokens and 48.4% and 53.6% less wall-clock for Claude Code, 13.5% and 0.9% fewer tokens for
+    Codex (wall-clock -7.8% and +0.1%), and 26.3% and 67.7% fewer for OpenCode. Table 5: with test commands
+    denied at the CLI (Claude Code, Verified), 63% vs 67% resolved, 62% fewer tokens, 54% less wall-clock.
+    Table 2: budgets of one or three runs were often worse than Prohibited (Codex on Lite 68.0 and 69.0
+    vs 74.0), while OpenCode did best with one run (14.0 and 17.0). §4.3: 81.2% (Claude Code) and 100%
+    (Codex) of the tasks failed in both modes, among those with a check, had passed the agent''s own check
+    at least once; 48.8% of Claude Code''s reproduction runs gave actionable feedback; of 600 agent-task
+    pairs, 24 were resolved only without execution and 29 only with it.'
+  conditions: Claude Code v1.0.16 with Claude Sonnet 4.5, Codex CLI with GPT-5.2 at xhigh reasoning effort,
+    OpenCode with Qwen2.5-Coder-32B-Instruct; first 100 tasks of SWE-bench Lite and first 100 of SWE-bench
+    Verified (Python); one run per task and mode (3,000 runs); Prohibited enforced by prompt and missing
+    dependencies (Claude Code still attempted 0.76-0.79 test runs per task, mostly unusable), plus a CLI-denylist
+    rerun; bug fixing only; shares two authors (Zhensu Sun, David Lo) with Chen et al.; accepted at ISSTA
+    2026
+  direction: supports
+  measured: true
+  locator: §3.1; §4.1 Table 1; §4.2.1 Tables 2-3; §4.2.2 Tables 4-5; §4.2.3 Tables 6-7; §4.3 Tables 8-12;
+    §5.2
 related:
-- 9.a.i
+- 9.c.iv
 - 9.b.iii
+- 9.a.i
 - 9.c.ii
 - 7.c.iii
 - 5.c.ii
@@ -221,9 +382,16 @@ provenance:
   sub_type: instructions
   harness_role: prompt
   action: remove
-caveats: 'The case for dropping tests rests on one prompt study (mini-SWE-agent on SWE-bench Verified, one
-  run per arm, two models per direction, counting only files named like tests), and the share of weak checks
-  comes from one model family on 110 tasks. It covers ad-hoc self-checks only: in 2026 studies, tests made
-  into real checks (written before the fix, shown to fail on the unpatched code, then hardened against wrong
-  fixes or written by a separate strong model and frozen) raised resolve rate, at about twice the cost per
-  issue. Apart from 120 internal bugs at Google, all results come from Python issue-resolution benchmarks.'
+caveats: 'The case for dropping tests rests on bug-fixing benchmarks with one run per arm: a prompt study
+  on SWE-bench Verified (two models per direction; its intervals still allow losses of up to 6.4 points,
+  and baseline and revised runs used different scaffold releases) and an execution study on 200 SWE-bench
+  tasks that shares two authors with it and showed equivalence within 5 points formally in only one of
+  six agent-benchmark cells; an independent rerun added SWE-bench Pro and C/C++ vulnerability repair,
+  but only with Claude models at low effort, and no study measured the change in production. Savings depend
+  on the agent: barring test runs saved Claude Code 56 to 62% of tokens but Codex 0.9 to 13.5%. Outside
+  bug fixing graded by hidden tests the agent''s own checks carry weight: on TerminalBench 2.1 accuracy
+  rose 25.4 points on average after the first complete solution, though with no arm that skipped checking
+  the rise cannot be credited to the checks alone. It covers ad-hoc self-checks only: tests made into
+  real checks (written before the fix, shown to fail on the unpatched code, then hardened against wrong
+  fixes or written by a separate strong model and frozen) raised resolve rate in 2026 studies, at a higher
+  cost per issue (9.c.iv).'

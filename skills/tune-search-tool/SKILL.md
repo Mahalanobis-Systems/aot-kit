@@ -76,6 +76,7 @@ Each design result comes from one study, most by the method's authors or vendor:
 - `aot-kit:ground-queries-in-schema` (5.b.i, Give the model the schema it queries, in context: descriptions, keys, codes, sample values)
 - `aot-kit:contain-untrusted-input` (10.c.i, Contain sensitive data and untrusted input)
 - `aot-kit:choose-action-interface` (2.a.iii, Choose how the agent acts: typed tools, code execution, or shell, matched to the model and task)
+- `aot-kit:keep-errors-in-context` (7.b.ii, Keep errors in context)
 
 <!-- End of the generated part. Everything below is written by hand. -->
 

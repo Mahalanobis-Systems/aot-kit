@@ -18,106 +18,164 @@ domains:
 evidence_domains:
 - code-generation
 - web-research
+- tool-use
 categories:
 - prompts.caching
-summary: Build each agent request as a byte-identical static prefix followed by an append-only history,
-  so every turn reads the prompt cache instead of reprocessing it. Put identity, rules and tool definitions
-  before the cache boundary and anything that changes (date, state, memory, mode, settings) after it as
-  appended messages; serialize deterministically; send earlier turns back verbatim, thinking blocks included
-  where the model keeps them; check the provider's caching minimum (a prefix below it never caches); and
-  track per-turn cache misses, since 108 of 120 fixed caching defects in ten open-source agents raised
+summary: Make each agent request the previous one's exact bytes with new turns appended, so the prompt
+  cache serves everything already sent. Put identity, rules and tool definitions before the cache boundary
+  and anything that changes (date, state, memory, mode, settings) after it as appended messages; serialize
+  deterministically; send earlier turns and reasoning back verbatim; change effort, tools or output format
+  through appended updates where the API allows it; check the provider's caching minimum and lifetime;
+  and track per-turn cache misses, since 108 of 120 fixed caching defects in ten open-source agents raised
   no error. Against a prefix broken on every call, caching cut cost 41-80% and time to first token 6-31%
-  on one research benchmark, and in one inference provider's traffic a change to the tool list or reasoning
-  effort made a cache break more than 20 times as likely. The evidence is small and covers cost and latency,
-  not quality; caching the whole context raised latency on one model, and a cache shared across customers
-  lets them test whether a known prompt was sent.
+  on one research benchmark; in more than 20,000 open-model coding-agent runs, masking old tool outputs
+  in place every turn raised cost 38-116% at a tenth-price cache, and in one inference provider's traffic
+  a change to the tool list or reasoning effort made a cache break more than 20 times as likely. Quality
+  held where measured (no detectable resolution change on the two main models of that coding study), but
+  on self-hosted engines cached and recomputed paths took different trajectories on more than a third
+  of agent episodes, OpenAI says its newer models drop the reasoning that follows an edited prefix, caching
+  the whole context raised latency on one model, and a cache shared across customers lets them test whether
+  a known prompt was sent.
 how: '1. Start from the baseline: log per request the cache read, cache write and uncached input tokens
-  (on Claude: cache_read_input_tokens, cache_creation_input_tokens, input_tokens), a hash of the tools,
-  system prompt and messages, and where the request first differs from the previous one, or the provider''s
-  cache-miss reason (Anthropic''s cache diagnostics names whether the model, system prompt, tools or messages
-  diverged). Compute the token-weighted hit rate per session and the cost of each avoidable miss, and
-  check the meter itself: 23 of 120 fixed caching defects in ten open-source agents miscounted cache tokens.
-  2. Read the prompt assembly code and order content by how often it changes: tool definitions and static
-  instructions first, then project or session content, then the growing history. Keep the system prompt
-  byte-stable, with no timestamp, request or session id, git status or memory in it (a live timestamp
-  there meant the cache never hit); put per-turn values after the history as an appended message that
-  supersedes earlier ones, keep the date to the day and fixed for the session, and announce a date change
-  with an appended note. 3. Make the bytes deterministic: rebuild each request from an append-only session
-  log so retries and resumes are byte-identical; sort keys in tool schemas and tool-call JSON (some languages
-  randomize key order) and avoid random per-request ids; keep the tool list sorted and identical in every
-  mode, appending new tools at the end, since a tool inserted mid-list re-reads everything after it (to
-  restrict tools without editing the list, see 3.b.ii); send assistant turns and tool results back verbatim.
-  Keep thinking out of persisted history only where the provider does not expect it back (as Gemini CLI
-  does); on Claude models that keep prior thinking (Opus 4.5 and later, Sonnet 4.6 and later, Haiku 5.5),
-  pass thinking blocks back unmodified, because a dropped block changes the cached prefix from that point
-  on. 4. Mark the boundary to fit the provider. Put the cache breakpoint on the last block that is identical
+  (on Claude: cache_read_input_tokens, cache_creation_input_tokens, input_tokens; on OpenAI: input_tokens_details.cached_tokens
+  and cache_write_tokens), a hash of the tools, system prompt and messages, and where the request first
+  differs from the previous one, or the provider''s cache-miss reason (Anthropic''s and OpenAI''s cache
+  diagnostics name the model, tools, system prompt, messages or setting that diverged). Compute the token-weighted
+  hit rate per session and the cost of each avoidable miss, and check the meter itself: 23 of 120 fixed
+  caching defects in ten open-source agents miscounted cache tokens, and vLLM 0.11.0 returned no cached-token
+  count on its completions endpoint while its log showed hit rates of 87.1 to 99.1%. 2. Read the prompt
+  assembly code and order content by how often it changes: tool definitions and static instructions first,
+  then project or session content, then the growing history. Keep the system prompt byte-stable, with
+  no timestamp, request or session id, git status or memory in it (a live timestamp there meant the cache
+  never hit); put per-turn values after the history as an appended message that supersedes earlier ones,
+  keep the date to the day and fixed for the session, and announce a date change with an appended note.
+  On OpenAI, put reusable instructions in the first developer message: from GPT-6.2 the top-level instructions
+  are appended after the input and billed uncached on every request, so keep them for turn-scoped text.
+  3. Make the bytes deterministic: rebuild each request from an append-only session log so retries and
+  resumes are byte-identical; sort keys in tool schemas and tool-call JSON (some languages randomize key
+  order) and avoid random per-request ids; keep the tool list sorted and identical in every mode, appending
+  new tools at the end, since a tool inserted mid-list re-reads everything after it (to restrict tools
+  without editing the list, see 3.b.ii); send assistant turns and tool results back verbatim, adding new
+  content as new messages rather than extending the last one (an OpenAI implicit breakpoint sits at a
+  message''s end, so text added to that message loses it); on self-hosted models, check that the chat
+  template keeps earlier turns verbatim (one that re-rendered the history meant the server never reused
+  the previous reply). Keep thinking out of persisted history only where the provider does not expect
+  it back (as Gemini CLI does); on models that keep prior reasoning (Claude Opus 4.5 and later, Sonnet
+  4.6 and later, Haiku 5.5, and OpenAI''s newer models), pass reasoning blocks back unmodified, because
+  a dropped block changes the cached prefix from that point on, and after any prefix change OpenAI drops
+  the reasoning items that follow, which by its account can raise tokens, cost and latency and lower quality.
+  4. Mark the boundary to fit the provider. Put the cache breakpoint on the last block that is identical
   across requests, never on the block that varies: on Claude, writes happen only at breakpoints, reads
   look back at most 20 blocks and up to 4 breakpoints are allowed, so add an intermediate one when a turn
-  appends 20 or more blocks, or use automatic caching on an append-only history. Do not assume caching
-  everything is best: in one study with a 10,000-token system prompt, caching the full context raised
-  GPT-4o''s time to first token 8.8% where caching only the stable system prompt cut it 30.9% (cost differed
-  by 2-4 points across placements), so compare placements on your own provider and session lengths. Enable
-  caching through a capability lookup, not model-name checks (37 of the 120 defects silently lost caching
-  when a model was renamed or added). Confirm the static prefix clears the model''s minimum (512 to 4,096
-  tokens across current Claude models; below it nothing caches and no error is returned). Choose the lifetime
-  from the gap between turns: Claude''s default is 5 minutes from the start of the request, refreshed
-  on each hit, with writes at 1.25x input; 1-hour writes cost 2x and pay when turns or side agents run
-  5 to 60 minutes apart. Keep the model fixed within a cached conversation (caches are per model; see
-  1.b.i), and send one stable cache key or session id per conversation where the API routes by one. 5.
-  Keep settings, modes and compaction from rewriting the prefix. Settle reasoning effort and thinking
-  settings per session, or carry a change in an appended message where the API allows it: two open-model
+  appends 20 or more blocks, or use automatic caching on an append-only history; on OpenAI''s GPT-5.6
+  and later, implicit mode breaks at the latest eligible message and explicit-only mode leaves a changing
+  suffix unwritten. Do not assume caching everything is best: in one study with a 10,000-token system
+  prompt, caching the full context raised GPT-4o''s time to first token 8.8% where caching only the stable
+  system prompt cut it 30.9% (cost differed by 2-4 points across placements), so compare placements on
+  your own provider and session lengths. Enable caching through a capability lookup, not model-name checks
+  (37 of the 120 defects silently lost caching when a model was renamed or added). Confirm the static
+  prefix clears the model''s minimum (512 to 4,096 tokens across current Claude models, 1,024 on GPT-5.6
+  and later; below it nothing caches and no error is returned). Choose the lifetime from the gap between
+  turns and plan on the documented lifetime only (in one four-provider study Anthropic''s 5-minute cache
+  was gone by 6 minutes, and Google''s implicit cache was warm in 33 to 83% of samples at every gap):
+  Claude''s default is 5 minutes from the start of the request, refreshed on each hit, with writes at
+  1.25x input and 1-hour writes at 2x; OpenAI''s GPT-5.6 and later write at 1.25x for 30 minutes or 2.5x
+  for 12 hours (Responses API). For a tool run or approval wait that outlasts the lifetime, buy a longer
+  lifetime or resend the prefix with a minimal request just inside it (about every 4 minutes on a 5-minute
+  cache) while the pause stays under the break-even (about 46 minutes on Claude''s 5-minute tier): that
+  was 1.56 times cheaper than letting a Claude cache expire over a 30-minute pause, but pings spaced past
+  the lifetime cost 4 times more than none. Keep the model fixed within a cached conversation (caches
+  are per model; see 1.b.i), and send one stable cache key or session id per conversation where the API
+  routes by one (OpenAI before GPT-5.6, at about 15 requests a minute per key; from GPT-5.6 routing is
+  automatic and the key only separates accounting). 5. Keep settings, modes, history edits and compaction
+  from rewriting the prefix. Settle reasoning effort, thinking, verbosity, output schema and service tier
+  per session, or carry a change as an appended update where the API allows it (a per-message effort change
+  on Claude; a configuration_update item for effort or output format on OpenAI''s GPT-6 models): two open-model
   chat templates write effort at token 8, and on Claude a thinking or top-level effort change restarts
-  the cache while a per-message effort change does not. Put mode reminders in their own appended message
-  (a plan-mode reminder edited into and out of the user message re-read 330 to 2,340 tokens a turn) and
-  do not prune or replace earlier history in place each turn (one replacement re-read 5,846 of 15,520
-  tokens). Compact late, running the summarizer on the conversation''s exact prefix with the instruction
-  appended rather than over a re-serialized transcript (22% cached in the largest such workload one provider
-  saw). Run forks and sub-agents that share the parent''s context the same way, and for parallel calls
-  on a shared prefix send the rest after the first response starts, since a Claude cache entry exists
-  only from then. 6. If several customers share one provider credential (a relay, gateway or shared workspace),
-  keep their cache state apart: carry a namespace derived from the authenticated customer into every cache
-  lookup and write, or split after a verified public prefix. Under a shared credential five of five open-source
-  gateways exposed cross-customer cache reads; the split kept most reuse at a modeled 1.7 to 2.5% cost
-  increase, against 2.29 to 3.14 times for full separation. 7. Measure: replay the hand-labeled set (or
-  recorded sessions with the date fixed) before and after, plus scripted sessions that switch mode, change
-  effort and back, connect and disconnect a tool server, add a skill, cross midnight, idle past the cache
-  lifetime, restart and resume, spawn a sub-agent and compact; confirm outputs and task success are unchanged,
-  and compare token-weighted cache read share, cost per task, time to first token by context depth and
-  the first divergence position, per model and provider. In production, alert on hit-rate drops and on
-  deep turns that re-read most of the prompt: 108 of the 120 defects raised no error.'
+  the cache. Put mode reminders in their own appended message (a plan-mode reminder edited into and out
+  of the user message re-read 330 to 2,340 tokens a turn). Do not prune, mask or replace earlier tool
+  outputs in place each turn (one replacement re-read 5,846 of 15,520 tokens): in more than 20,000 open-model
+  coding-agent runs, masking all but the latest ten observations raised cost 38 to 116% when cached input
+  cost a tenth of fresh input, most of it the direct cost of re-reading the suffix, though it saved 19
+  to 36% without a cache discount. Where context must shrink, remove large blocks early and in batches,
+  only when the cached-price saving over the remaining requests exceeds the cost of re-reading everything
+  after the change (that rule halved the premium), bound outputs when they first enter the context (see
+  2.c.i), and count the re-reads and extra steps the agent takes instead. Compact late, running the summarizer
+  on the conversation''s exact prefix with the instruction appended rather than over a re-serialized transcript
+  (22% cached in the largest such workload one provider saw), and place a custom compaction item at the
+  end of the context rather than before recent turns. Run forks and sub-agents that share the parent''s
+  context the same way, and for parallel calls on a shared prefix send the rest after the first response
+  starts, since a Claude cache entry exists only from then. 6. If several customers share one provider
+  credential (a relay, gateway or shared workspace), keep their cache state apart: carry a namespace derived
+  from the authenticated customer into every cache lookup and write, or split after a verified public
+  prefix (on OpenAI, a stable prompt_cache_key per customer separates cache accounting, which OpenAI says
+  helps prevent cache-hit probing). Under a shared credential five of five open-source gateways exposed
+  cross-customer cache reads; the split kept most reuse at a modeled 1.7 to 2.5% cost increase, against
+  2.29 to 3.14 times for full separation. 7. Measure: replay the hand-labeled set (or recorded sessions
+  with the date fixed) before and after, plus scripted sessions that switch mode, change effort or output
+  format and back, connect and disconnect a tool server, add a skill, cross midnight, idle past the cache
+  lifetime, restart and resume, spawn a sub-agent and compact; confirm outputs and task success are unchanged
+  (on a self-hosted engine with prefix caching on, compare task outcomes or turn prefix reuse off: cached
+  and recomputed paths diverged on more than a third of agent episodes), and compare token-weighted cache
+  read share, cost per task, time to first token by context depth and the first divergence position, per
+  model and provider. Report uncached, cached and output tokens separately, price them across the current
+  range of cache-read prices (0.025x to 0.1x input; cost rankings of context methods changed with the
+  price), count only hits a run''s own earlier requests could supply, and do not run conditions that share
+  a prefix side by side (sibling runs warming each other''s caches turned a 36% cost premium into 8%).
+  In production, alert on hit-rate drops and on deep turns that re-read most of the prompt: 108 of the
+  120 defects raised no error.'
 detect:
   static: a timestamp, session id or per-turn state before the static block; non-deterministic serialization
     (unsorted keys, random call ids, tools rebuilt in a different order or inserted mid-list); a cache
     marker on a block that changes every request; caching enabled by hard-coded model-name checks rather
-    than a capability lookup; history items edited, pruned or replaced in place, or mode reminders and
-    setting changes written into earlier messages or the system prompt; a compaction or side call with
-    its own system prompt over a re-serialized transcript; a marked-for-caching prefix shorter than the
-    provider's minimum (in one image-labeling agent, 504 tokens against Haiku 4.5's 4,096)
+    than a capability lookup; history items edited, pruned, masked or replaced in place, text added to
+    the last message instead of a new one, or mode reminders and setting changes written into earlier
+    messages or the system prompt; request-level reasoning effort, verbosity, output schema or service
+    tier changed mid-session instead of an appended update; a compaction or side call with its own system
+    prompt over a re-serialized transcript; a marked-for-caching prefix shorter than the provider's minimum
+    (in one image-labeling agent, 504 tokens against Haiku 4.5's 4,096); on GPT-6.2 and later, reusable
+    instructions in the top-level instructions field, which is billed uncached on every request
   traces: cache_read tokens near zero across calls that share a prefix; cache-hit rate below about 50%
-    on multi-turn runs; cache breaks on turns where the tool list, reasoning effort or mode changed, or
-    after compaction; turns deep in a session that re-read most of the prompt; cache-token counts that
-    read zero while the bill shows caching
+    on multi-turn runs; cache breaks on turns where the tool list, reasoning effort, output format or
+    mode changed, after compaction, or on the first request after a tool run or approval wait longer than
+    the cache lifetime; turns deep in a session that re-read most of the prompt; reasoning items the API
+    removed after a prefix change (OpenAI's input_transformations with prefix_mismatch); cache-token counts
+    that read zero while the bill or engine log shows caching
   probes:
     what: Scripted sessions that change settings and modes midway.
-    construct: Run one session through plan and build modes, an effort switch and back, a sub-agent, idle
-      time, a restart and resume, connecting and disconnecting a tool server, adding a skill and a compaction;
-      record every request and flag any that is not a pure append to the one before.
+    construct: Run one session through plan and build modes, an effort switch and back, an output-format
+      change, a sub-agent, idle time past the cache lifetime, a restart and resume, connecting and disconnecting
+      a tool server, adding a skill and a compaction; record every request and flag any that is not a
+      pure append to the one before.
 impact:
   quality:
     effect: none
-    when: the provider states the response is identical with and without caching (Anthropic docs, Nov
-      2026), and the caching defects studied left model output correct (Zhang, Oct 2026); no source here
-      measures task quality, so moving instructions to suit the cache is a separate change (see 3.a.iv)
+    when: in more than 20,000 open-model coding-agent runs no context-management method changed resolution
+      detectably on the two main models and break-even masking matched keeping the full history (+1.3
+      points, inside a 5-point margin), though on long GLM-4.7-Flash runs it raised local resolution 7.8
+      points by avoiding context-limit failures (Yang, Nov 2026); on self-hosted llama.cpp and vLLM, cached
+      and recomputed paths took different trajectories on 37.4-82.5% and 53.8-62.5% of agent episodes,
+      with no net accuracy change in a single-turn check (+0.46 points, 95% CI -0.15 to +1.15) (Patodiya,
+      Sep 2026); Anthropic states the response is identical with and without caching (Anthropic docs,
+      Nov 2026), while OpenAI says its newer models drop the reasoning items that follow an edited prefix
+      and output quality may drop (OpenAI docs, Nov 2026); the caching defects studied left model output
+      correct (Zhang, Oct 2026); moving instructions to suit the cache is a separate change (see 3.a.iv)
     basis: evidence
   cost:
     effect: improves
     size: large
     when: against a prefix broken on every call, caching cut agent cost 41.4-79.6% across four models
-      and 88-89% at 50,000-token prompts on GPT-5.2 and Claude Sonnet 4.5 (Lumer, Jan 2026); RETRACE's
-      cache hits rose 45.6% to 90.8% as a side effect (Li, Aug 2026); a gateway that rebuilt its system
-      prompt every turn raised cost about 75% (Zhang, Oct 2026); on Claude, reads bill at 0.1x input (0.05x
-      on Opus 5.5 and Sonnet 5.5) but 5-minute writes at 1.25x, so a prefix written and never read costs
-      25% more than no caching (Anthropic docs, Nov 2026)
+      and 88-89% at 50,000-token prompts on GPT-5.2 and Claude Sonnet 4.5 (Lumer, Jan 2026); masking old
+      tool outputs in place every turn raised open-model coding-agent cost 38-116% at a tenth-price cache
+      but saved 19-36% without a discount, and none of 33 context-management setups beat keeping the full
+      history across current API prices (Yang, Nov 2026); RETRACE's cache hits rose 45.6% to 90.8% as
+      a side effect (Li, Aug 2026); a gateway that rebuilt its system prompt every turn raised cost about
+      75% (Zhang, Oct 2026); on Claude, reads bill at 0.1x input (0.05x on Opus 5.5 and Sonnet 5.5) but
+      5-minute writes at 1.25x, so a prefix written and never read costs 25% more than no caching (Anthropic
+      docs, Nov 2026), as on OpenAI's GPT-5.6 and later (1.25x for 30 minutes, 2.5x for 12 hours, reads
+      0.1x or 0.05x; OpenAI docs, Nov 2026); keeping a Claude prefix warm through a 30-minute pause was
+      1.56 times cheaper than letting it expire, but pings spaced past the lifetime cost 4 times more
+      (Khailo, Jul 2026)
     basis: evidence
   performance:
     effect: improves
@@ -125,7 +183,10 @@ impact:
     when: time to first token 6.1-30.9% better with the best cache placement per model and 60% better
       on GPT-4o at 50,000-token prompts, but 8.8% worse on GPT-4o when the full context was cached (Lumer,
       Jan 2026); deep in a session, turns that re-read most of the prompt took 5 to 41 s to a first token
-      against 0.8 to 2.8 s for normal turns (Neuralwatt, Oct 2026)
+      against 0.8 to 2.8 s for normal turns (Neuralwatt, Oct 2026); after a 30-minute pause, a prefix
+      kept warm cut time to first token from 2.9 to 1.5 s on Anthropic and 4.4 to 1.3 s on OpenAI (Khailo,
+      Jul 2026); OpenAI's lifetime sets read pricing without guaranteeing lower latency, and cached tokens
+      still count toward rate limits (OpenAI docs, Nov 2026)
     basis: evidence
   security:
     effect: degrades
@@ -134,14 +195,18 @@ impact:
       gateways exposed cross-customer cache reads and 12 of 28 high-volume model labels on one relay had
       a cross-account route; public agent prefixes (15 of 17 with no per-run value) let a probe confirm
       a known prompt, while recovering unknown text succeeded once, for 16 bits (Sun, Aug 2026); direct
-      Claude API caches are isolated per organization and workspace (Anthropic docs, Nov 2026)'
+      Claude API caches are isolated per organization and workspace (Anthropic docs, Nov 2026), OpenAI
+      caches are not shared across organizations, and a per-customer prompt_cache_key, OpenAI says, helps
+      prevent cache-hit probing across users (OpenAI docs, Nov 2026)'
     basis: evidence
   governance:
     effect: none
     when: on Claude, cache entries are held in memory only, not at rest, for their 5-minute or 1-hour
-      lifetime and prompt caching is eligible for zero data retention (Anthropic docs, Nov 2026); other
-      providers' terms differ; 23 of 120 fixed caching defects misreported cache tokens, so reconcile
-      cost reports with the bill (Zhang, Oct 2026)
+      lifetime and prompt caching is eligible for zero data retention (Anthropic docs, Nov 2026); OpenAI
+      may keep the cached key-value tensors encrypted in GPU-local storage for up to 24 hours and calls
+      all caching features compatible with zero data retention (OpenAI docs, Nov 2026); 23 of 120 fixed
+      caching defects misreported cache tokens (Zhang, Oct 2026) and vLLM 0.11.0 reported none while caching
+      (Patodiya, Sep 2026), so reconcile cost reports with the bill
     basis: evidence
   brand:
     effect: unknown
@@ -152,17 +217,21 @@ measure:
 - method: verify-fix
   tier: 1
   how: replay the hand-labeled set (or recorded sessions with the date fixed) before and after the change,
-    plus scripted sessions that switch mode, change reasoning effort and switch back, connect and disconnect
-    a tool server, add a skill, cross midnight, idle past the cache lifetime, restart and resume, spawn
-    a sub-agent and compact; confirm outputs and task success are unchanged, and compare token-weighted
-    cache read share, cost per task, time to first token by context depth and the first position where
-    each request differs from the previous one, per model and provider
+    plus scripted sessions that switch mode, change reasoning effort or output format and switch back,
+    connect and disconnect a tool server, add a skill, cross midnight, idle past the cache lifetime, restart
+    and resume, spawn a sub-agent and compact; confirm outputs and task success are unchanged (comparing
+    task outcomes rather than tokens on a self-hosted engine with prefix caching on), and compare token-weighted
+    cache read share, cost per task priced across the current range of cache-read prices, time to first
+    token by context depth and the first position where each request differs from the previous one, per
+    model and provider; count only cache hits a run's own earlier requests could supply, and run conditions
+    that share a prefix one at a time, not side by side
 - method: monitor
   how: 'per turn: cache read, write and uncached input tokens, the first divergence position or the provider''s
-    cache-miss reason, time to first token and the cost of each avoidable miss; alert on drops in session
-    hit rate and on deep turns that re-read most of the prompt; reconcile reported cache tokens with the
-    bill; where a relay serves several customers, test periodically that one customer''s cached prefix
-    is not readable from another account'
+    cache-miss reason, time to first token and the cost of each avoidable miss; per tool or approval pause,
+    its length and whether the next request was still cached; alert on drops in session hit rate and on
+    deep turns that re-read most of the prompt; reconcile reported cache tokens with the bill or engine
+    log (some engines report none); where a relay serves several customers, test periodically that one
+    customer''s cached prefix is not readable from another account'
 evidence:
 - source: 'Barbaste et al., "Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents
     -- A Source-Code Study of Eleven Systems", https://arxiv.org/abs/2609.00006'
@@ -385,6 +454,146 @@ evidence:
     checking works); Cache limitations; What invalidates the cache; Cache storage and sharing; Troubleshooting;
     Data retention. Cache diagnostics: Cache miss reason types. Thinking: Thinking and prompt caching;
     Preserved thinking'
+- source: 'Zerui Yang, Miaomiao Dong, Quan Xue, Chaorui Zhang, Xuanyu Zheng, Xiyuan Wang, Haolin Ruan,
+    Xueyan Niu, Guangcheng Song, Weixi Zhang, Wei Han, Bo Bai, "Context Has a Price: Adding and Removing
+    Context for LLM Coding Agents under Prefix Caching", https://arxiv.org/abs/2611.22238'
+  date: '2026-11-17'
+  task: Measure, with uncached, cached and output tokens counted separately and priced at several cache-read
+    prices, whether removing old tool outputs (rolling, batched and break-even masking, summarization,
+    reflection) or adding retrieved code lowers the cost of coding-agent runs under prefix caching, with
+    preregistered tests and fixed-action replays that split a removal's cost into the cache break and
+    the agent's reaction
+  effect: 'Table 1 and §5, cost against keeping the full history at a cached-input price of 0.1 / 1.0
+    of fresh input: masking all but the latest ten observations +116% / -19% (Qwen3.6-27B) and +87% /
+    -25% (Qwen3-Coder-30B-A3B) on 201 fresh SWE-bench Verified tasks in mini-SWE-agent, +101% / -29% in
+    SWE-agent, +38% / -36% (GLM-4.7-Flash) and +56% / -19% (Gemma-4-26B-A4B); measured crossovers 0.38
+    to 0.55 of the fresh price (0.21 for GLM-4.7-Flash). With actions held fixed, +90 of the +116 points
+    (Qwen3.6-27B) and +86 of +87 (Qwen3-Coder) are the direct cost of the cache break, about half (+52
+    of +101) in SWE-agent. A break-even rule (mask only when the cached-price saving over the remaining
+    requests exceeds re-reading the changed suffix) cost 52% and 46% less than rolling masking at 0.1
+    and +2.8% and +1.8% against no masking (upper bounds +8.3% and +11.4% miss the 5% non-inferiority
+    margin), 10 to 26% less once cached input costs a quarter or more; in SWE-agent it still cost 9.6%
+    more as runs grew from 92 to 116 steps. Across current API prices (cached reads 0.025 to 0.1, output
+    4 to 6 times fresh input), "none of 33 combinations of method, model and scaffold is cheaper than
+    doing nothing". Summarization +21.6% and +28.3% at 0.1 (-19.4% for Qwen3.8-27B); truncating long outputs
+    once on entry kept the cache intact but cost 4% more as runs grew from 52 to 60 commands. Quality:
+    break-even masking equivalent to no masking in resolution (+1.3 points, inside the preregistered 5
+    points); no method changed resolution detectably for the two main models, while summarization lowered
+    Qwen3.8-27B''s by 7.8 points and break-even masking raised GLM-4.7-Flash''s local resolution 7.8 points
+    by avoiding context-limit failures. Measurement: sibling conditions run side by side shared cached
+    prefixes (3.7 to 6.7% of prompt tokens), turning the evidence package''s +36% own-cache premium into
+    +8%; Qwen3.6-27B''s chat template re-renders the history, so the previous reply was never reused (0
+    of 27,389 requests without siblings), while Qwen3-Coder''s server reused it on 83% of requests.'
+  conditions: More than 20,000 runs of seven open models served locally on vLLM with prefix caching (Qwen3.6-27B
+    main; Qwen3-Coder-30B-A3B, Qwen3.5-4B and 9B, Qwen3.8-27B, Gemma-4-26B-A4B, GLM-4.7-Flash; five of
+    seven Qwen), thinking disabled, at most 2,048 output tokens a turn; a minimal bash agent, mini-SWE-agent
+    2.4.6 and SWE-agent 1.1.0; SWE-bench Verified, 80 SWE-bench test tasks and 224 Loc-Bench tasks; list
+    prices applied to recorded token streams, not invoices, with cache hits counted from each run's own
+    previous request and no expiry, write charge or eviction modeled; preregistration in internal records;
+    the six-method re-evaluation has one run per cell
+  direction: supports
+  measured: true
+  locator: Abstract; Table 1; §2 (Own-cache accounting; Concurrent conditions share caches; Eq. 2); §5;
+    §6; Limitations; Appendices J, K, O (Table 7), P, Q
+- source: OpenAI, "Prompt caching", "Prompt cache diagnostics" and "Keep the prefix unchanged" (API docs),
+    https://developers.openai.com/api/docs/guides/prompt-caching ; https://developers.openai.com/api/docs/guides/prompt-caching/diagnostics
+    ; https://developers.openai.com/api/docs/guides/keep-prefix-unchanged ; and "Better prompt caching
+    for GPT-6", https://openai.com/index/better-prompt-caching-for-gpt-6/
+  date: '2026-11-25'
+  task: 'Provider mechanics for a cache-stable prefix on GPT-5.6 and later: minimum, lifetimes and prices,
+    breakpoints and routing, which settings change the prefix, appended updates, instruction placement,
+    compaction, reasoning items after a prefix change, cache keys, isolation and retention'
+  effect: '"Cache reuse requires the entire rendered prefix to match." On GPT-5.6 and later the minimum
+    is 1,024 tokens; writes cost 1.25x uncached input for the default 30-minute lifetime and 2.5x for
+    a 12-hour lifetime (Responses API); reads 0.1x (0.05x on GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Sol and
+    GPT-6.1 Terra); writing a prefix once and fully reusing it once costs 1.35x its ordinary input cost,
+    against 2x uncached. The implicit breakpoint sits "at the end of the latest eligible message", so
+    a message extended in place cannot reuse the prefix saved at its old end; explicit-only mode leaves
+    content after the last breakpoint unwritten. Settings that change the prefix: model, tools, parallel_tool_calls,
+    text.format, reasoning.effort, text.verbosity and compaction; on GPT-6 models, "append a configuration_update
+    input item to change reasoning effort between responses while keeping request-level reasoning.effort
+    unchanged" (and likewise for output format). From GPT-6.2, top-level instructions are appended after
+    the input and billed "at the uncached input-token rate on every request". "Cached states live on individual
+    machines, where traffic above 15 requests per minute can lead to overflow routing"; before GPT-5.6
+    a stable prompt_cache_key routes related requests (about 15 requests per minute per key), and from
+    GPT-5.6 routing is automatic and keys give separate cache accounting that "helps prevent cache-hit
+    probing across customers". Compaction can reset reuse, but "fewer input tokens can still save money
+    even when the cache-hit rate falls". "Starting with newer frontier models, the API will drop reasoning
+    items that follow a prefix change", which "can increase token usage, cost, and latency. If the model
+    can''t recover the lost reasoning, output quality may also drop"; custom compaction should "place
+    the compacted item at the end of the model''s context, instead of before recent turns". Diagnostics
+    (Responses API, GPT-5.6 and later) report model_changed, prompt_cache_key_changed, service_tier_changed,
+    tools_changed, text_format_changed, reasoning_effort_changed, verbosity_changed, context_compacted
+    or input_changed. The minimum lifetime "does not guarantee that every request reuses stored KV tensors
+    or has lower latency"; cached tokens count toward tokens-per-minute limits; tensors "may be stored
+    as encrypted application state in GPU-local storage, with a maximum retention period of 24 hours";
+    caches are not shared across organizations; all caching features are compatible with zero data retention.
+    Example deployments "reported" a token hit rate of about 70% (single-turn judge) and above 90% (multi-turn
+    agent), labeled illustrative. Launch post (September 22, 2026), customer quotes: Manus''s OpenAI hit
+    rate "went from roughly 85% to consistently above 90%" after breakpoint changes; one customer''s session
+    agents rose "from 83% to 91%" on its evaluations with explicit breakpoints, with cache writes down
+    about two-thirds and inference costs down 36%; GitHub "reduced by more than 50% the share of prompt
+    tokens requiring fresh processing" against an unstated baseline. No measurements by OpenAI.'
+  conditions: 'Living docs; date is the access date (the launch post is dated 2026-09-22). GPT-5.6 and
+    later unless stated: GPT-5.5 and earlier had no write charge, used prompt_cache_retention (in_memory
+    or 24h) and placed implicit breakpoints at fixed intervals; vendor documentation and customer quotes
+    on the vendor''s page, no measurements'
+  direction: supports
+  measured: false
+  locator: 'Prompt caching: Which settings affect the cached prefix; Cache lifetime; How prefix matching
+    works; Prompt cache keys; Summary of model differences; Change reasoning effort without rewriting
+    the prefix; Manage tools with append-only updates; Separate cache accounting with keys; Monitor cache
+    performance; Compaction can reduce cache reuse; FAQ. Prompt cache diagnostics: Fix a cache miss. Keep
+    the prefix unchanged: How to update integrations to avoid prefix changes. Launch post: customer quotes'
+- source: 'Aditi Patodiya, "Same Request, Different Answer: Quantization Amplifies Cache-Induced Divergence
+    in LLM Serving", https://arxiv.org/abs/2609.04748'
+  date: '2026-09-04'
+  task: Run an 80-episode multi-turn tool-use workload with prefix reuse on and off, holding model, greedy
+    decoding, seed and request order fixed at batch size one, on llama.cpp and vLLM across four weight
+    formats, and test whether the cache-hit and recompute paths give the same trajectories and answers
+  effect: 'Without prefix reuse, repeated runs reproduced every token and log-probability in all ten configurations.
+    With it, cache-hit and recompute paths diverged on both engines: vLLM 0.11.0 at BF16 on 62.5% (Qwen2.5-7B)
+    and 53.8% (Llama-3.1-8B) of episodes; llama.cpp with Qwen2.5-7B over ten server histories on 37.4%
+    at 16-bit and 82.5% at 4-bit (Q4_K_M), and 91.2% for Qwen2.5-14B at Q4_K_M in one history. llama.cpp''s
+    default server-level prompt cache moved run-to-run divergence by 37.5 points (20.0 to 28.7% under
+    five random orders); restoring cache state made each path reproduce exactly. Single-turn GSM8K bridge:
+    correctness flipped both ways (13 of 20 flips favoring the cache-hit path), net +0.46 points (95%
+    CI -0.15 to +1.15): "Cached serving is not measurably worse. It is not repeatable from the request
+    alone." vLLM 0.11.0 left the cached-token field empty on its completions endpoint while its log showed
+    hit rates rising from 87.1 to 99.1%.'
+  conditions: Small, older open models (Qwen2.5-7B and 14B, Llama-3.1-8B) in GGUF F16, Q8_0, Q4_K_M and
+    Q3_K_M on llama.cpp and BF16 on vLLM 0.11.0; the first 80 BFCL multi-turn base episodes, greedy decoding,
+    serial requests; accuracy measured only on the single-turn bridge; one author; published in IEEE Access
+    (arXiv v3 2026-11-05); self-hosted engines only, not hosted APIs
+  direction: mixed
+  measured: true
+  locator: Abstract; §I; §IV-D Table VI; §IV-E Table V; §IV-F Table VII; §V-A; §V-B; Conclusion
+- source: 'Maxim Khailo, "Keeping the Cache Warm Pays: Keepalive Economics for Agentic Workloads", https://arxiv.org/abs/2607.19214'
+  date: '2026-07-21'
+  task: Measure how long an idle prompt cache survives on Anthropic, OpenAI, Google (implicit caching)
+    and DeepSeek (through OpenRouter), and whether resending the prefix on a timer during a tool or approval
+    pause (a keepalive) pays, at 40k- and 100k-token prefixes and idle gaps up to 40 minutes
+  effect: 'A 30 s keepalive held a median of at least 98% of prompt tokens cached in every provider, size
+    and idle group; at a 600 s idle Anthropic''s baseline was warm in 0 of 48 samples against 40 of 40
+    with the keepalive. Retention without keepalive (100k prefix): Anthropic warm through 300 s and gone
+    by 360 s; DeepSeek collapsed by 540 to 600 s; OpenAI about 50% warm at 15 to 20 minutes and fully
+    cold by 1,800 s; Google warm in 33 to 83% of samples at every gap ("a routing probability rather than
+    a retention state"). At a 30-minute pause (Table 4, marginal cost) pinging every 240 s cost $0.214
+    against $0.333 for letting the cache die on Anthropic (1.56x saving) and pinging every 480 s $0.042
+    against $0.104 on OpenAI (2.45x); on Anthropic pinging every 480 s or more cost $1.334, 4 times letting
+    it die, and DeepSeek''s re-prefill ($0.022) was cheaper than the pings. 30 s pings spend 7.8 times
+    more than 240 s ($3.60 against $0.45 an hour for a 100k-token Anthropic prefix). Derived break-even
+    pause tau(w/r - 1): about 46 minutes on Anthropic''s 5-minute tier, 36 on OpenAI and DeepSeek, 12
+    on Google. Time to first token after 30 minutes, cold against kept warm: 2.9 to 1.5 s (Anthropic),
+    4.4 to 1.3 s (OpenAI), 5.4 to 2.0 s (DeepSeek).'
+  conditions: Synthetic salted prefixes from one measurement client; n = 8 per cell per run over three
+    runs (Google n = 3 to 7, quota-limited); the models used are not named; July 2026 list prices, with
+    OpenAI modeled with no write charge and a 5 to 10 minute lifetime, as before GPT-5.6; DeepSeek through
+    one OpenRouter backend; single author who ships the keepalive in the pi harness; the abstract's "up
+    to 12.5x" appears in no table and matches Anthropic's write-to-read price ratio
+  direction: supports
+  measured: true
+  locator: Abstract; §2 Table 1; §5.1 Table 2, Fig. 1; §5.2 Fig. 2; §5.3 Tables 3-4; §5.4; §7
 related:
 - 3.b.ii
 - 3.a.iii
@@ -458,15 +667,17 @@ provenance:
   sub_type: formatting
   harness_role: prompt
   action: restructure
-caveats: 'The measured evidence is small: one controlled study on one research benchmark (40 sessions
-  per model and cache mode, a 10,000-token system prompt that dominated the prompt), one inference provider''s
-  report on its own traffic with open models (its server-side figures mix harness edits with cache eviction),
-  and counts of fixed defects; none measures task quality. Caching more is not always better: in that
-  study caching only the stable system prompt gave the most consistent latency gains while caching the
-  full context raised GPT-4o''s time to first token 8.8%, and a Claude 5-minute write costs 1.25x input
-  and expires 5 minutes after the last request that used it started, so short sessions, long gaps or low
-  reuse can cost more than no caching. Mechanics differ and change (current Claude minimums alone span
-  512 to 4,096 tokens, caches are per model, effort settings are rendered into the prompt), so a layout
-  tuned to one provider can miss on another. In one relay study a shared cache leaked membership of known
-  prompts across customers on several production routes but yielded unknown text only once (16 bits),
-  and its tenant-split cost is modeled, not billed.'
+caveats: 'The measured evidence is still narrow: one controlled cache-placement study on one research
+  benchmark, one large coding-agent cost study on open models served locally with thinking disabled and
+  list prices applied to token counts, one inference provider''s report on its own traffic, one keepalive
+  study that does not name its models and predates OpenAI''s current lifetimes and write charges, and
+  counts of fixed defects; quality is measured only as resolution on open models and as reproducibility
+  on two self-hosted engines with small models. Caching more is not always cheaper: caching the full context
+  raised GPT-4o''s time to first token 8.8%, and Claude 5-minute and OpenAI 30-minute writes cost 1.25x
+  input (2x for Claude''s hour, 2.5x for OpenAI''s 12 hours), so short sessions, long gaps or low reuse
+  can cost more than no caching, while without a cache discount pruning old tool outputs saved 19 to 36%.
+  Mechanics differ and change (cache minimums from 512 to 4,096 tokens on Claude and 1,024 on GPT-5.6
+  and later, per-model caches, settings rendered into the prompt, a Gemini implicit cache warm in only
+  33 to 83% of samples in one study), so a layout tuned to one provider can miss on another. In one relay
+  study a shared cache leaked membership of known prompts across customers on several production routes
+  but yielded unknown text only once (16 bits), and its tenant-split cost is modeled, not billed.'

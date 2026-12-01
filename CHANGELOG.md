@@ -7,6 +7,8 @@ changes, and credits whoever contributed them.
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-01
+
 - 33 cards are revised from the Nov 20 - Dec 1 refinements and the Nov 24 and Dec 1 reviews, with
   141 new sources (each dated, quoted and located in its entry; 68 of them contradict or are mixed
   on the entry): model and effort per call site (1.b.i, 4 new sources), reduce the tool surface

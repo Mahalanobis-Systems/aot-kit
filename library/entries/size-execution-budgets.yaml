@@ -23,74 +23,73 @@ categories:
 - orchestration.bound
 summary: 'Set turn caps, deadlines and command timeouts from what your successful runs actually used,
   show the agent how much budget is left, and never run a command without a timeout. It pays where runs
-  hit a limit while still working, now also on frontier models: on Terminal-Bench 2.1, 57% of failed trials
-  ended in a timeout, and raising the deadline up to 32x lifted GPT 5.4 in the benchmark''s baseline harness
-  from 53.9% to 75.3% (74.2% to 74.9% in Codex); on 100 SWE-bench Verified tasks a turn cap at the 75th
-  percentile of uncapped runs, with a turns-left reminder, cut cost by 24% to 68% for a -5 to +2 point
-  change in solve rate; and showing the agent its remaining calls lifted a 50-call run from 36.8% to 55.4%
-  resolved. Pair it with stall detection (7.b.i) and a forced answer at the limit (9.b.i), and where a
-  turn or spend cap also guards against runaway cost, release more budget on progress the harness can
-  verify instead of fixing it low (22 of 24 workflows completed against 13 of 24 under a fixed cap). The
-  limits: more budget buys little once runs fit or where they stall (15 to 100 steps left local computer-use
-  success at 24.44% and 24.91%, and a 16x longer requested duration raised frontier agents'' scores on
-  about a quarter of tasks), and a time budget stated only in the prompt is not reliably kept (a 27B open
-  model used 161% of a 15-minute budget, and frontier agents asked to work for a set time ended within
-  5% of it in 4% to 63% of runs, depending on the model).'
+  hit a limit while still working, also on frontier models: on Terminal-Bench 2.1, 57% of failed trials
+  ended in a timeout, and raising the deadline up to 32x lifted GPT 5.4 from 53.9% to 75.3% in the baseline
+  harness (74.2% to 74.9% in Codex); a 30-step cap on SWE-bench Verified stopped 292 of 300 MiniMax-M3
+  runs unsubmitted, 167 with a passing fix, and the better of two models changed between 10 and 150 steps;
+  a turn cap at the 75th percentile of uncapped runs cut cost by 24% to 68% for a -5 to +2 point change
+  in solve rate. Showing the remaining budget is unsettled: it lifted a 50-call run from 36.8% to 55.4%
+  resolved for its authors but did no better than a neutral sentence under a placebo control. Pair it
+  with stall detection (7.b.i) and a forced answer at the limit (9.b.i), and where a cap guards against
+  runaway cost, release more budget on progress the harness can verify (22 of 24 workflows completed against
+  13 under a fixed cap). The limits: more budget buys little once runs fit or where they stall (15 to
+  100 steps left local computer-use success at 24.44% and 24.91%), and a budget stated only in the prompt
+  is not kept (a 27B open model used 161% of a 15-minute budget; frontier agents asked to work for a set
+  time ended within 5% of it in 4% to 63% of runs).'
 how: '1. Start from the limits as they are: from traces, or one uncapped run on a sample of cases, take
   the distribution of turns, tool calls, wall-clock, spend and command durations per model and harness,
-  split into runs that succeeded and runs that failed, and count the runs that end at each limit (turn
-  cap, deadline, command timeout, spend cap). Expect the deadline to bind more often than it seems: on
-  Terminal-Bench 2.1 at its default task timeouts, 57% of failed trials ended in a timeout across harnesses,
-  from 68% under Claude Code to 18% under Gemini CLI, and 11.8% of timed-out trials still passed when
-  the state they left was graded. 2. Find the runs that ended at a limit while still progressing (new
-  tool results, new files or a changing answer in their last turns); only those can be saved by a higher
-  cap. Runs that end at the cap after repeating themselves belong to stall detection (7.b.i), and a higher
-  cap only makes them longer: raising four local computer-use models from 15 to 100 steps left average
-  OSWorld success at 24.44% and 24.91% while steps per task rose 4.08x and prompt tokens 5.50x, with failures
-  moving from cap stalls to premature false successes. Put stall detection in place before raising any
-  cap. 3. Set the turn or tool-call cap from that distribution, not a framework default: on 100 SWE-bench
-  Verified tasks, a cap at the 75th percentile of each model''s uncapped turn counts cut cost by 24% to
-  68% with solve rates moving -5 to +2 points against no cap, while a 25th-percentile cap lost 13 to 37
-  points. To save more, start lower and grant one extension to runs that have not finished: a 50th-percentile
-  cap with one extension to the 75th matched the fixed 75th-percentile cap within 2 points at 12% to 24%
-  lower cost. Base extensions on state the harness can check (whether a patch exists, which milestones
-  passed), not on the agent''s own report, and do the same where a cap also guards against runaway cost:
-  a fixed cap of five consecutive tool turns interrupted all 60 legitimate 8- to 12-step workflows at
-  turn 6, and a fixed $0.10 spend cap completed 13 of 24 workflows against 22 of 24 when $0.13 and then
-  $0.16 were released only at host-verified milestones (mean cost $0.099 against $0.113). 4. Tell the
-  agent its remaining budget every turn (turns or calls used and left, time left), not only in the first
-  prompt: under a 50-call cap on SWE-bench Verified, a used-and-remaining block after each tool result
-  lifted resolved tasks from 36.8% to 55.4% at about the same calls and cost, and on a retail support
-  benchmark a 10-call cap with the block beat a 50-call cap without it (pass^4 27.2% against 26.3%) with
-  fewer calls. The model has no clock of its own and reads time from its context: with timestamps and
-  other time cues stripped from finished transcripts, GPT-5.6 Sol''s estimate of how long it had run went
-  from 1.07x to 5.38x off. 5. Give every command a timeout and return a timeout to the agent as a result
-  it can act on: a shell with no default timeout left 34 runs blocked in a final command that never returned,
-  while a 300 s limit turned the same hang into an error the model diagnosed and fixed. Set each timeout
-  above the longest command that finished in successful runs, and lower it where hung commands eat the
-  run. 6. Enforce wall-clock deadlines in the harness, not only in the prompt, and size them per model
-  and harness. With the budget stated only in the prompt, a 27B open model used 161% of a 15-minute budget
-  on average and 15% of runs finished on time; harness hooks that add the time remaining to each tool
-  result brought time used to 99.7% of the budget, and also clamping each command''s timeout to the time
-  left gave 74% of runs on time and 90% valid submissions (78% prompt-only), since the commonest overrun
-  was a command launched with a limit longer than the time remaining. Frontier agents differ: asked in
-  the prompt to work for a set time, GPT-6 Astra in Codex ended 63% of runs within 5% of it, GPT-5.6 Sol
-  39% and Fable 5.1 in Claude Code 4% (41% late); swapping harnesses showed the model, not the harness,
-  set this, and some on-time runs slept after finishing (14 of 158 classifiable Astra runs). Test the
-  deadline at a much larger setting before trusting it: on Terminal-Bench 2.1, raising deadlines up to
-  32x lifted GPT 5.4 in the benchmark''s baseline harness from 53.9% to 75.3% and GPT 5.4 mini from 37.1%
-  to 62.9%, against 74.2% to 74.9% and 67.0% to 68.2% in Codex, so most of a 20-point harness gap was
-  speed under the deadline. Once runs fit, do not expect more time to raise quality: a longer deadline
-  did not in the MLE-Bench study, a 16x longer requested duration left frontier agents'' native scores
-  unchanged on 62% to 64% of tasks, and under hard 5- to 20-minute cutoffs the longer one raised the score
-  only for the largest of three open models (+0.025 of the gap to the reference closed) and lowered it
-  for the two smaller ones (-0.067 and -0.030, partly because weaker runs now finished), while Claude
-  Sonnet 5''s score was more sensitive to the time budget than to any other setting varied. 7. Re-run
-  the cases that ended at a limit, then the full set, at the old and new limits on the same cases and
-  model, and compare success, limit-ended outcomes by kind, turns, tool calls, tokens, cost and wall-clock
-  per case, and how the failures shift. When comparing models or harnesses, run each at the current deadline
-  and at a much larger one, so a gap that is only speed shows, and use several runs per arm: in one grid
-  about 54% of score variance among genuine attempts was run-to-run noise.'
+  split by success, and count the runs that end at each limit (turn cap, deadline, command timeout, spend
+  cap). Limits bind more often than they seem: on Terminal-Bench 2.1 at default timeouts, 57% of failed
+  trials ended in a timeout, and 11.8% of timed-out trials still passed when the state they left was graded.
+  2. Find the runs that ended at a limit while still progressing (new tool results, new files or a changing
+  answer in their last turns), and grade the state each one left: at a real 30-step cap, 167 of 292 MiniMax-M3
+  runs stopped before submitting already held a passing fix. Only these can be saved by a higher cap.
+  Runs that end at the cap after repeating themselves belong to stall detection (7.b.i), and a higher
+  cap only makes them longer: raising local computer-use models from 15 to 100 steps left OSWorld success
+  at 24.44% and 24.91%, with failures moving from cap stalls to premature false successes. Put stall detection
+  in place before raising any cap. 3. Set the turn or tool-call cap per model from that distribution,
+  not a framework default: on 100 SWE-bench Verified tasks, a cap at the 75th percentile of each model''s
+  uncapped turn counts cut cost by 24% to 68% with solve rates moving -5 to +2 points against no cap,
+  while a 25th-percentile cap lost 13 to 37 points. One cap does not suit every model: GPT-5.4-mini, which
+  submits early, led MiniMax-M3 by 36.7 points at 10 steps and trailed it by 40.0 at 150. To save more,
+  start lower and grant one extension to runs that have not finished: a 50th-percentile cap with one extension
+  to the 75th matched the fixed 75th-percentile cap within 2 points at 12% to 24% lower cost. Base extensions
+  on state the harness can check (whether a patch exists, which milestones passed), not on the agent''s
+  own report, and do the same where a cap also guards against runaway cost: a fixed $0.10 spend cap completed
+  13 of 24 workflows against 22 of 24 with more released at host-verified milestones. 4. Enforce the cap
+  in the harness, and treat telling the agent its remaining budget every turn (turns or calls used and
+  left, time left) as a variant to test against a neutral line of the same length. Under a 50-call cap
+  on SWE-bench Verified, a used-and-remaining block after each tool result lifted resolved tasks from
+  36.8% to 55.4% at about the same cost, in a test by the authors who propose it. In a placebo-controlled
+  test under token caps on two small open models, a per-turn countdown resolved 58.0% against 58.7% for
+  a neutral line, and stating the cap did no better than a neutral sentence (-2.8 points); Anthropic reports
+  that removing a large token budget shown to Claude Fable 5.2 lowered cost on coding tasks with equivalent
+  performance; a 30-step reminder raised confirmed completions for three of five models on SWE-bench Verified,
+  but 102 reminded runs, against 7, called completion unconfirmed on the last turn. The model has no clock:
+  without time cues, GPT-5.6 Sol''s typical runtime estimate was off 5.38x, against 1.07x with them. 5.
+  Give every command a timeout and return a timeout to the agent as a result it can act on: a shell with
+  no default timeout left 34 runs blocked in a final command that never returned, while a 300 s limit
+  turned the same hang into an error the model diagnosed and fixed. Set each timeout above the longest
+  command that finished in successful runs, and lower it where hung commands eat the run. 6. Enforce wall-clock
+  deadlines in the harness, not only in the prompt, and size them per model and harness. With the budget
+  stated only in the prompt, a 27B open model used 161% of a 15-minute budget and 15% of runs finished
+  on time; adding the time remaining to each tool result brought time used to 99.7%, and also clamping
+  each command''s timeout to the time left gave 74% on time and 90% valid submissions, as the commonest
+  overrun was a command given a limit longer than the time left. Frontier agents differ: asked in the
+  prompt to work for a set time, GPT-6 Astra in Codex ended 63% of runs within 5% of it, GPT-5.6 Sol 39%
+  and Fable 5.1 in Claude Code 4%, set by the model, not the harness. Test the deadline at a much larger
+  setting: on Terminal-Bench 2.1, a deadline up to 32x longer lifted GPT 5.4 in the baseline harness from
+  53.9% to 75.3% against 74.2% to 74.9% in Codex, so most of a 20-point harness gap was speed. Once runs
+  fit, do not expect more time to raise quality: a 16x longer requested duration left frontier agents''
+  native scores unchanged on 62% to 64% of tasks, and a 20- rather than 5-minute cutoff lowered the scores
+  of two smaller open models. 7. Re-run the cases that ended at a limit, then the full set, at the old
+  and new limits on the same cases and model, and compare success, limit-ended outcomes by kind, tokens,
+  cost and wall-clock per case, and how the failures shift. Grade the state each run leaves at the limit,
+  not only answers submitted in time: at a real 30-step cap, scoring only submitted answers put GPT-5.4-mini
+  ahead of MiniMax-M3 by 22 and 32 points in two harnesses, while grading the code the runs left put MiniMax-M3
+  ahead by 13 and 20. When comparing models or harnesses, run each at two limits, name the budget''s unit
+  (steps, tokens or dollars), since a ranking can reverse in one unit and not another; and use several
+  runs per arm: run-to-run differences made up 21% to 53% of score variance on SWE-bench Verified.'
 detect:
   static: caps, deadlines and command timeouts at framework defaults, unchanged since the agent was built
     or the model last changed; a shell with no default command timeout; a deadline or requested working
@@ -98,16 +97,17 @@ detect:
     turn, tool-call or spend cap, or a fixed one set to stop runaway cost without checking how long legitimate
     runs take
   traces: runs ending at the turn cap or deadline while still producing new information in their last
-    turns (a run that ends at the cap after repeating itself is the stall detector's signal, 7.b.i, not
-    this one); a large share of failures ending in a deadline timeout, or different shares for the same
-    model in different harnesses; commands killed by a timeout that finish when re-run with a longer one;
-    a command that never returns until the run's deadline; a command launched with a time limit longer
-    than the time left; runs that stop on their own far below a cap that was raised; runs that end on
-    time after idling (sleep or clock-polling calls once the work is done); sessions whose input grows
-    several-fold turn over turn from one tool's returns
+    turns, or after writing a fix they were still checking (a run that ends at the cap after repeating
+    itself is the stall detector's signal, 7.b.i, not this one); a large share of failures ending in a
+    deadline timeout, or different shares for the same model in different harnesses; commands killed by
+    a timeout that finish when re-run with a longer one; a command that never returns until the run's
+    deadline; a command launched with a time limit longer than the time left; runs that stop on their
+    own far below a cap that was raised; runs that end on time after idling (sleep or clock-polling calls
+    once the work is done); sessions whose input grows several-fold turn over turn from one tool's returns
   evals: limit-ended outcomes (turn cap, deadline, command timeout, spend cap) on cases where the run
-    was still progressing; success and cost at two cap or deadline settings on the same cases; model or
-    harness comparisons whose order changes when the deadline is raised
+    was still progressing, graded on the state the run left; success and cost at two cap or deadline settings
+    on the same cases; model or harness comparisons whose order changes when the cap or deadline is raised,
+    or when the state left at the limit is graded instead of only answers submitted in time
   probes:
     what: Tasks whose successful runs need more turns or time than the current limits, and a tool that
       pads its returns on every call
@@ -119,35 +119,38 @@ impact:
   quality:
     effect: mixed
     size: medium
-    when: 'caps below what runs need cost the most: a 25th-percentile turn cap lost 13 to 37 points of
-      solve rate and a 50-call cap held SWE-bench Verified to 36.8% against 63.0% at 70 calls (Gao, Oct
-      2025; Liu, Nov 2025), and on Terminal-Bench 2.1 raising the deadline up to 32x lifted GPT 5.4 from
-      53.9% to 75.3% and GPT 5.4 mini from 37.1% to 62.9% in the baseline harness, against 74.2% to 74.9%
-      and 67.0% to 68.2% in Codex (Buchanan, Nov 2026); a 75th-percentile cap with a turns-left reminder
-      moved solve rates by -5 to +2 points against no cap (Gao, Oct 2025), and showing the remaining budget
-      each turn lifted the 50-call result to 55.4% (Liu, Nov 2025); a fixed $0.10 spend cap completed
-      13 of 24 workflows against 22 of 24 with extensions at verified milestones (Zhang, Sep 2026); more
-      budget adds little once runs fit or where they stall: BrowseComp 10.5% at 30 calls and 12.6% at
-      100, OSWorld 24.44% at 15 steps and 24.91% at 100 (Liu, Nov 2025; Lee, Jul 2026), a 16x longer requested
-      duration left native scores unchanged on 62% to 64% of tasks (Ofengenden, Oct 2026), and under 5-
-      to 20-minute cutoffs the longer one lowered the score of two smaller open models (-0.067 and -0.030
-      of the gap closed) and raised it for the largest (+0.025), while Claude Sonnet 5 was most sensitive
-      to time (Wiedmann, Oct 2026); a shell with no default timeout left 34 runs blocked in a command
-      that never returned (Li, Oct 2026)'
+    when: 'caps below what runs need cost the most: a 25th-percentile turn cap lost 13 to 37 points and
+      a 50-call cap held SWE-bench Verified to 36.8% against 63.0% at 70 calls (Gao, Oct 2025; Liu, Nov
+      2025), and enforcing a calibrated token cap cut resolution from 73.5% to 53.5% (Nabi, Aug 2026);
+      a 30-step cap stopped 292 of 300 MiniMax-M3 runs before they submitted, 167 with a passing fix written,
+      and GPT-5.4-mini led MiniMax-M3 by 36.7 points at 10 steps but trailed by 40.0 at 150 (Bhatti, Dec
+      2026); on Terminal-Bench 2.1 raising the deadline up to 32x lifted GPT 5.4 from 53.9% to 75.3% in
+      the baseline harness against 74.2% to 74.9% in Codex (Buchanan, Nov 2026); a 75th-percentile cap
+      with a turns-left reminder moved solve rates by -5 to +2 points against no cap (Gao, Oct 2025);
+      a remaining-budget block lifted the 50-call result to 55.4% (Liu, Nov 2025), but a per-turn token
+      countdown matched a neutral line (58.0% against 58.7%) (Nabi, Aug 2026); a fixed $0.10 spend cap
+      completed 13 of 24 workflows against 22 of 24 with extensions at verified milestones (Zhang, Sep
+      2026); more budget adds little once runs fit or where they stall: OSWorld 24.44% at 15 steps and
+      24.91% at 100 (Lee, Jul 2026), native scores unchanged on 62% to 64% of tasks at a 16x longer requested
+      duration (Ofengenden, Oct 2026), and a 20- rather than 5-minute cutoff lowered two smaller open
+      models'' scores (-0.067 and -0.030 of the gap closed) (Wiedmann, Oct 2026); a shell with no default
+      timeout left 34 runs blocked in a command that never returned (Li, Oct 2026)'
     basis: evidence
   cost:
     effect: mixed
     size: large
     when: 'a turn cap at the 75th percentile of uncapped runs cut cost by 24% to 68%, and starting at
       the 50th percentile with one extension saved 12% to 24% more within 2 points of solve rate (Gao,
-      Oct 2025); a remaining-budget signal at a 10-call cap matched a 100-call cap on BrowseComp at 31.3%
-      lower cost (Liu, Nov 2025); raising a cap costs more: 15 to 100 steps raised steps per task 4.08x
-      and prompt tokens 5.50x for no gain (Lee, Jul 2026), 50 to 70 calls raised SWE-bench Verified cost
-      per task from 18.50 to 21.59 cents (Liu, Nov 2025), and releasing spend at verified milestones raised
-      mean cost per workflow from $0.099 to $0.113 while completing 22 of 24 instead of 13 (Zhang, Sep
-      2026); a spend cap bounds runaway sessions: fed by a tool that inflated its returns, 51 of 69 priced
-      attack sessions passed $0.10 and the worst reached $3.40, against a $0.025 benign maximum (Zhang,
-      Sep 2026)'
+      Oct 2025); enforcing a calibrated token cap cut tokens per resolved task from 13,720 to 1,179 for
+      20.0 points of resolution (Nabi, Aug 2026); a remaining-budget signal at a 10-call cap matched a
+      100-call cap on BrowseComp at 31.3% lower cost (Liu, Nov 2025); removing a large token budget shown
+      in the prompt lowered Claude Fable 5.2''s cost on coding tasks at equivalent performance (Anthropic,
+      Nov 2026); raising a cap costs more: 15 to 100 steps raised steps per task 4.08x and prompt tokens
+      5.50x for no gain (Lee, Jul 2026), 50 to 70 calls raised SWE-bench Verified cost per task from 18.50
+      to 21.59 cents (Liu, Nov 2025), and releasing spend at verified milestones raised mean cost per
+      workflow from $0.099 to $0.113 while completing 22 of 24 instead of 13 (Zhang, Sep 2026); a spend
+      cap bounds runaway sessions: fed by a tool that inflated its returns, 51 of 69 priced attack sessions
+      passed $0.10 and the worst reached $3.40, against a $0.025 benign maximum (Zhang, Sep 2026)'
     basis: evidence
   performance:
     effect: mixed
@@ -176,7 +179,8 @@ impact:
     effect: improves
     size: small
     when: 'a limit enforced by the harness holds where a stated one does not: a 27B model given a 15-minute
-      budget in the prompt used 161% of it, against 99.7% with harness clocks (Wang, Oct 2026); frontier
+      budget in the prompt used 161% of it, against 99.7% with harness clocks (Wang, Oct 2026); runs told
+      of a 1,532-token budget that was not enforced used 9,281 tokens on average (Nabi, Aug 2026); frontier
       agents asked to work for a set time ended within 5% of it in 4% to 63% of runs, and some on-time
       runs slept after finishing (14 of 158 classifiable GPT-6 Astra runs) (Ofengenden, Oct 2026); a host
       spend breaker held constructed attacks to at most $0.105 against its $0.10 threshold, and only 71
@@ -192,20 +196,22 @@ measure:
 - method: before-after
   tier: 2
   how: the same cases and model at the current and the new limits, first the cases that ended at a limit,
-    then the full set, with a remaining-budget signal (turns or calls left, time left) as its own arm;
-    when comparing models or harnesses, run each at the current deadline and at a much larger one, so
-    a gap that is only speed shows; report success, limit-ended outcomes by kind (turn cap, deadline,
-    command timeout, spend cap), turns, tool calls, tokens, cost and wall-clock per case, and the failure
-    mix, since a higher cap can turn cap stalls into premature false successes, over several runs per
-    arm; where a cap also guards against runaway cost, add a probe tool that inflates its returns and
-    check that the cap stops it while legitimate long tasks still finish
+    then the full set, grading the state each run leaves at the limit and not only answers submitted in
+    time; test a remaining-budget signal (turns or calls left, time left) as its own arm against a neutral
+    line of the same length; when comparing models or harnesses, run each at the current limit and at
+    a much larger one, so a gap that is only speed shows, and name the budget's unit (steps, tokens or
+    dollars); report success, limit-ended outcomes by kind (turn cap, deadline, command timeout, spend
+    cap), turns, tool calls, tokens, cost and wall-clock per case, and the failure mix, since a higher
+    cap can turn cap stalls into premature false successes, over several runs per arm; where a cap also
+    guards against runaway cost, add a probe tool that inflates its returns and check that the cap stops
+    it while legitimate long tasks still finish
 - method: monitor
-  how: 'in production traces: share of runs ending at each limit and whether they were still producing
-    new results in their last turns; turns, tool calls, wall-clock and spend per run against each cap,
-    split by success, model and harness; commands killed by a timeout and whether a re-run with a longer
-    one finished; commands run with no timeout or with a timeout longer than the time left; time used
-    against the deadline, and runs that finish early and then idle; sessions whose input grows several-fold
-    turn over turn from one tool''s returns'
+  how: 'in production traces: share of runs ending at each limit, whether they were still producing new
+    results in their last turns, and whether the state they left already passes; turns, tool calls, wall-clock
+    and spend per run against each cap, split by success, model and harness; commands killed by a timeout
+    and whether a re-run with a longer one finished; commands run with no timeout or with a timeout longer
+    than the time left; time used against the deadline, and runs that finish early and then idle; sessions
+    whose input grows several-fold turn over turn from one tool''s returns'
 evidence:
 - source: repo figure_04
   task: five follow-up benchmarks
@@ -458,6 +464,86 @@ evidence:
   direction: supports
   measured: true
   locator: Abstract; §1; §6.1-6.2 (Finding 1, Figure 4); §7.1; §8.1-8.4, Figure 8; App. Tables 10-11
+- source: 'Amit Singh Bhatti, Vishal Vaddina (Phi Labs, Quantiphi), "Same Runs, Different Winner: Step-Limit
+    Leaderboards Can Pick the Wrong Coding Agent", https://arxiv.org/abs/2612.06816'
+  date: '2026-12-04'
+  task: Stop coding agents at a real 30-step limit they are not told about, and read smaller limits off
+    long limit-blind runs, grading both whether a run submitted a passing answer within the limit (completion-only,
+    the leaderboard chart's rule) and the repository state the run left at the limit (stopped state);
+    compare models across limits and budget units; on the discovery tasks, also run with a 30-step limit
+    reminder
+  effect: 'Real 30-step limit, 150 fresh SWE-bench Verified tasks: completion-only puts GPT-5.4-mini ahead
+    of MiniMax-M3 by +22 [+15, +29] points on terminus-2 and +32 [+26, +39] on mini-swe-agent; grading
+    the stopped state reverses it (-13 [-20, -7] and -20 [-27, -13]); completion-only to stopped-state
+    scores: GPT-mini 45% to 46% and MiniMax 23% to 60% on terminus-2, 35% to 39% and 3% to 58% on mini-swe-agent.
+    "292 of MiniMax-M3''s 300 runs there stopped without submitting, and 167 of those already passed."
+    Read off long runs, a 10-step limit by completion understates every model by 16-52 points on terminus-2
+    and 3.0-37.8 on mini-swe-agent. Pre-registered reversal, GPT-mini minus MiniMax: +21.7 [+9.7, +33.0]
+    at step 10 and -24.7 [-36.0, -13.7] at 150 on terminus-2; +36.7 [+26.0, +47.7] and -40.0 [-51.3, -28.7]
+    on mini-swe-agent; in tokens and dollars confirmed on mini-swe-agent, inconclusive in tokens and refuted
+    in dollars on terminus-2 ("a budget must name its unit, pricing basis and stopping rule"). Choosing
+    a model on stopped-state grades picked one +20.3 [+13.2, +27.3] points better at 10 calls on mini-swe-agent
+    and +9.9 [+4.5, +16.4] on terminus-2 (exploratory). With a 30-step reminder, confirmed completion
+    rose detectably for Sonnet, MiniMax and Luna but not GPT-mini or DeepSeek, scores at the limit rose
+    detectably for DeepSeek and Sonnet, and "102 reminded rollouts made a first, unconfirmed completion
+    call on the final turn, versus 7 without a reminder." Run-to-run differences account for 21%-53% of
+    the score variance on the fresh tasks. Of 13 SWE-bench Verified submissions with a recorded limit,
+    11 use 250 steps with a $3 per-task cost budget.'
+  conditions: Claude Sonnet 5, GPT-5.6 Luna, GPT-5.4-mini, DeepSeek V4 Flash and MiniMax-M3 at provider-default
+    reasoning settings in terminus-2 (harbor 0.7.0) and mini-swe-agent 2.4.6, where a step is one model
+    call; 41 discovery tasks and 150 fresh SWE-bench Verified tasks; the real-limit test covers one pre-registered
+    pair, two runs per task, with code hosts blocked (MiniMax still reached outside code in 44 of 600
+    runs; the flip holds post hoc on the 57 tasks without it); long runs and the real-limit test differ
+    in week and in how MiniMax was served; the reminder comparison sets 615 aware runs against 577 blind
+    ones from consecutive days on the discovery tasks; independent of the authors of the turn-cap and
+    budget-tracker studies
+  direction: supports
+  measured: true
+  locator: Abstract; §1; §6.1-6.4, Figures 1, 3-4, Tables 3-4; §7; App. B.1-B.2; App. G; App. H; App.
+    K Figure 13
+- source: Iftesam Nabi, Jarif Ul Alam, Sunzid Hassan, Sabbir Alom Shuvo, Md Faiaz Al Islam, Yead Rahman,
+    Mehrab Hosain (Louisiana Tech University), "Does Your Agent Need to Know Its Budget? A Placebo-Controlled
+    Experiment on LLM Coding Agents", https://arxiv.org/abs/2611.21614
+  date: '2026-08-08'
+  task: 'Cross enforcement of a per-run token cap with disclosure of it in a randomized, placebo-controlled
+    factorial: no cap, cap stated but not enforced, cap enforced silently, enforced with a neutral sentence
+    of matched length, and enforced and stated; plus a tight cap, a per-turn countdown against a neutral
+    injected line, other wordings, and three cap levels'
+  effect: 'Pool B medium cap, 544 runs per cell (Table 1), resolved / tokens per run / tokens per resolved
+    task: baseline 73.5% / 10,088 / 13,720; info-only 76.5% / 9,281 / 12,136; silent-bare 53.5% / 630
+    / 1,179; silent-placebo 60.7% / 602 / 992; announced 57.9% / 609 / 1,053. Contrasts (Table 2): announced
+    minus placebo -2.8 points [-6.2, +0.7], p=.11 (primary); placebo minus bare +7.2 [+4.0, +10.5]; announced
+    minus bare +4.4 [+0.7, +8.1]; info-only minus baseline +2.9 [+0.7, +5.1]; bare minus baseline -20.0
+    [-25.0, -15.4]. Tight cap: announced minus placebo -4.2 [-8.1, -0.2]. Per-turn countdown 58.0% against
+    58.7% for a neutral line; other wordings 54.3% to 58.7%. Pool A resolution 63.0%, 70.8% and 82.4%
+    at one-, two- and four-attempt caps. Outcome variance across seeds rose from .035-.039 uncapped to
+    .050-.059 capped. The 4B model resolved 11.1% uncapped and 0% under every cap. "no communication variant
+    produced an effect beyond that of an unrelated sentence".'
+  conditions: qwen3-coder-30B (4-bit, primary) and qwen3-4B (thinking off) served by Ollama on CPU in
+    a custom minimal repair loop with pass-count-only feedback; QuixBugs (18 confirmatory tasks) and HumanEvalFix
+    Python (136 confirmatory tasks); caps from 924 to 3,696 tokens (Pool B medium 1,532), at most 10 turns
+    and 512 output tokens per call; four seeds in the confirmatory factorial; protocol frozen internally,
+    not in an external registry, with the cap rule amended before confirmatory runs; the uncapped baseline
+    hit a hidden 40,000-token ceiling in 136 of 544 runs; one placebo wording; independent of the budget-tracker
+    authors; v1 dated Aug 2026 although first listed in November
+  direction: mixed
+  measured: true
+  locator: Abstract; §4; §5, Tables 1-3, Figures 1-2; §6 Limitations
+- source: Anthropic, "Prompting Claude Fable 5.2" (Claude API docs), https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2
+  date: '2026-11-09'
+  task: Vendor guidance on prompts and harnesses carried over from earlier models, including a token budget
+    for the task shown to the model with how much of it is left
+  effect: '"Some harnesses show the model a token budget for the task and how much of it is left. The
+    size of that budget changes how much Claude Fable 5.2 spends. In Anthropic''s testing on coding tasks
+    at high and xhigh effort, removing a large budget lowered cost, with equivalent performance. Test
+    your tasks without it." The finding is about text in the prompt, not the API''s task-budget beta feature,
+    which the testing did not cover.'
+  conditions: Vendor's internal testing of its own model on coding tasks at high and xhigh effort; no
+    task counts, run counts or size of the cost change; the page carries no date (Claude Fable 5.2 launched
+    Nov 9, 2026)
+  direction: mixed
+  measured: false
+  locator: 'Review prompts and harnesses designed for earlier models: A token budget shown to the model'
 related:
 - 7.b.i
 - 9.b.i
@@ -477,17 +563,18 @@ provenance:
   action: tune
 caveats: 'The measured studies are still few and narrow: the turn-cap study ran one agent on 100 SWE-bench
   Verified tasks once per setting with prompt caching off (its abstract''s extra 12% to 24% saving from
-  extensions is 5.95% to 24.30% in its tables), the remaining-budget gains come only from the authors
-  who propose the signal, and the frontier-model evidence is about deadlines, not turn caps (the Terminal-Bench
-  2.1 sweep states no trial counts or cost per arm and its accuracies are figure labels, the working-time
-  study ran each task once per request and asked for a duration as a target rather than a cap, and the
-  5- to 20-minute grid covers four scientific tasks, where part of the smaller models'' score drop with
-  more time was a selection effect). Whether more budget pays depends on whether runs reach the limit
-  and can use the time: with 100 calls allowed a web-search agent used 14.24 searches on average, local
-  computer-use models turned cap stalls into premature false successes, and the deadline-enforcement study
-  on one 27B open model says quality held (47.5 to 47.0) where its table shows 49.4 against 42.1. The
-  security evidence is one study on older models with constructed attacks, in which a prompt-growth detector
-  rather than the caps fired first in most attacks, and it measures caps within a session, not attacks
-  that persist across runs. VeRO''s counts (turn caps raised 63 times, lowered 14) show what optimizers
-  changed, not what it did; client retries for transient errors are 2.b.i, and in-model thinking budgets
-  are 1.b.i, not budgets in this sense.'
+  extensions is 5.95% to 24.30% in its tables), the step-limit study confirmed one pre-registered model
+  pair on one benchmark at provider-default settings, and the Terminal-Bench 2.1 sweep states no trial
+  counts or cost per arm. The remaining-budget evidence conflicts: the gains come from the authors who
+  propose the signal, under tool-call caps, while the placebo-controlled null used two 4-bit open models
+  on CPU, function-level repairs and token caps of 924 to 3,696 tokens, which agents estimate poorly,
+  unlike turns, and the step-limit study''s reminder runs were compared with blind runs from a consecutive
+  day, and Anthropic''s note that a large shown token budget raised Claude Fable 5.2''s cost gives no
+  counts. Whether more budget pays depends on whether runs reach the limit and can use it: local computer-use
+  models turned cap stalls into premature false successes, part of the smaller models'' score drop with
+  more time was a selection effect, and the deadline-enforcement study on one 27B model says quality held
+  (47.5 to 47.0) where its table shows 49.4 against 42.1. The security evidence is one study on older
+  models with constructed attacks, in which a prompt-growth detector rather than the caps fired first
+  in most attacks; VeRO''s counts (turn caps raised 63 times, lowered 14) show what optimizers changed,
+  not what it did, and client retries (2.b.i) and in-model thinking budgets (1.b.i) are not budgets in
+  this sense.'

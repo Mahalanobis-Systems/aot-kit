@@ -25,78 +25,88 @@ evidence_domains:
 - conversation
 - code-generation
 - tool-use
+- commerce
 categories:
 - orchestration.loop
 summary: 'Let the agent pick its own steps toward a goal, with the tools and acceptance checks, instead
   of coding a fixed workflow; the goal, permissions, budget and checks stay outside it. It pays where
   the next step depends on what the agent finds and the model is strong: on 90 microservice incidents,
-  harnesses that left every model call to the model ranked the root cause first in 65 to 77% of cases
-  against 16 to 53% for agents with hand-crafted procedures, and a GPT-5.5 optimizer that composed its
-  own process beat prescribed pipelines in 12 of 14 comparisons (a medium model did better with the pipeline).
-  Where the procedure is known, code should own it: a state machine that enforced a 200-account procedure
-  gave Claude Haiku 4.5 139.2 faithful and correct decisions against 48.4 for the best prompted baseline,
-  a coded workflow passed 35.56% of TravelPlanner against 10.40% for ReAct, and compiling an agent''s
-  logged runs into code kept 93.8% completion against 96.8% on 79 production procedures at 24% lower cost.
-  Agent-chosen routes also cost more than a workflow that calls the model only for bounded steps (2.7x
-  to 3.6x the input tokens in one RAG comparison) and can be steered: fake error messages redirected an
-  agent orchestrator to run an attacker''s code in 83 to 100% of trials until its permitted route was
-  fixed before untrusted data was read.'
+  harnesses that left every call to the model ranked the root cause first in 65 to 77% of cases against
+  16 to 53% for hand-crafted procedure agents, and on GPT-6-astra, Claude Opus 5.5 and Gemini 4 Carbon
+  a one-tool harness that prescribed no workflow beat each vendor''s harness by 5.1 points at 49% lower
+  cost (not on lower-tier models). Where the procedure is known, code should own it: a state machine that
+  enforced a 200-account procedure gave Claude Haiku 4.5 139.2 faithful and correct decisions against
+  48.4 for the best prompted baseline, SOP-compiled workflows passed 82.1% of SOPBench against 61.2% for
+  a GPT-6 Sol agent given the SOPs, at 86% lower cost, and compiling an agent''s logged runs into code
+  kept 93.8% completion against 96.8% on 79 production procedures at 24% lower cost. Agent-chosen routes
+  can also be steered: fake error messages redirected an agent orchestrator to run an attacker''s code
+  in 83 to 100% of trials; a route fixed before untrusted data was read blocked them, but on tasks that
+  had to replan finished 54.3% against 91.4%.'
 how: '1. Start from two baselines on the same model, tools and task set: the fixed workflow you have or
   would write (code picks the steps, the model fills bounded nodes) and an agent loop (7.d.iii) that gets
   the goal, the same tools and the same acceptance checks and picks its own steps. Add the cheapest arm,
   one model call over evidence that code assembles: on 90 microservice incidents it ranked the root cause
   first in 65.3% of cases, ahead of every agent with a hand-crafted procedure (53.3% at best), while agent
   loops that chose what to read reached 72.8% and 77.2%. 2. Keep the ends outside the agent in both designs:
-  the goal, permissions, budget caps and the acceptance check or evaluator, so only the route is delegated.
-  Where the agent reads untrusted content, also fix which next steps are allowed before it reads any:
-  fake error messages in tool output redirected an agent orchestrator to run an attacker''s code in 83
-  to 100% of trials, least privilege still let 67 to 80% through because the attack used the task''s own
-  agents, and an LLM alignment check in its default setup let 87 to 100% of rephrased attacks through;
-  a graph of permitted agent calls generated from the request before any data was read, with up to three
-  rules per edge, blocked all of them at 2.5x the time per task, with benign success equal or higher on the attacked
-  coding tasks (97% against 93% on single-answer coding) and 62% against 65% in a separate AgentDojo
-  Slack test (6.c.ii,
-  10.c.i). 3. Sort tasks by whether the path is known. Where the next step depends on what is found (diagnosis,
-  open lookups), let the model choose what to read and compute: incident agents whose programs fixed at
-  least 10% and up to all of their model calls ranked the root cause first in 16 to 53% of cases against
-  65 to 77% for harnesses that fixed none, and in a case study the matched procedure never read the log
-  that held the answer; an agent also rewrote retrieval queries better than a fixed rewrite step (NDCG@10
-  55.6 against 52.8). Where the steps and constraints are stable (a runbook, an SOP, hard business rules),
-  code the path and enforce the constraints in code: on TravelPlanner a coded workflow passed 35.56% against
-  10.40% for same-model ReAct, and writing the same rules into the baselines'' prompts left them 12.7
-  to 20.2 points behind (37.20 against 17.00 to 24.50). 4. For a known procedure over a long unattended
-  run, keep its state in code and enforce it at three points: admit only the tools the current state permits,
-  check exit conditions before each transition, and refuse to end the turn until the work is done. Restating
-  the procedure or auto-resuming the agent only moved the drift to another shortcut (batching items, stopping
-  early, deciding without looking at the data); with all three gates Claude Haiku 4.5 made 139.2 faithful
-  and correct decisions on a 200-account batch against 48.4 for the best prompted baseline, while the
-  stop gate alone scored 5.7 and the other two gates alone 104.0. Close every route (one the gates left
-  open was used in 3 of 8 sessions) and keep checks no stricter than the policy: over-strict checks cut
-  tau2-bench retail successes from 15 to 9 of 30 while telecom rose from 13 to 30 of 40. The gain tracks
-  how much the plain agent drifts (12.9 decisions for a model that mostly held the procedure, 1 task in
-  100 on easy SWE-bench tasks at 23% more median time), so measure drift first. 5. Delegate the route
-  only to a model that can carry it, and upgrade the model before raising its effort: a GPT-5.5 optimizer
-  that composed its own process beat two prescribed pipelines in 12 of 14 comparisons, but with a medium
-  model the pipeline won by 3.50 to 9.68 points and a 4B model produced no valid action; on WebArena-Verified
-  code-owned control held 44.7 to 45.3% while a tool-calling agent scored 30.0% on a 120B model and 12.7%
-  and 6.7% on 20B and 4B models. In the incident study a stronger model raised first-rank accuracy 14.4
-  to 17.8 points with fewer calls and cut cases solved in only some of three passes from 32 to 36% to
-  7 to 8%, while more reasoning effort added 2.2 to 4.4 points at 1.5 to 4 times the wall time. 6. Mix
-  within one task and move recurring decisions into code: keep fixed steps the agent does worse (a fixed
-  reranker scored 49.5 NDCG@10 against 43.9 when the agent re-retrieved on its own), enforce preconditions
-  on irreversible actions in code (10.b.i), and for a procedure you run often, compile logged agent runs,
-  including the reason the agent wrote for each call, into a workflow in which code picks every step:
-  on 79 production procedures this kept 93.8% completion against 96.8% for the agent at 24% lower cost
-  per task, and on tau2-bench telecom 75.8% against 80.6% at 1.3 s against 170 s per task; the written
-  reasons added 8.8 and 6.2 points over tool calls alone. Another study learned recurring control as code
-  from failure traces and made 76.0 to 91.8% fewer LLM calls. 7. Measure paired runs on the deployed model
-  and one cheaper tier: success, procedure and constraint violations per window of a long run, hand-offs
-  and early stops, LLM calls, tokens and latency per task, and spread over at least three runs (three
-  passes of one agent on a mid-tier model scored 62%, 69% and 76%); agent-orchestrated RAG used 2.7x to
-  3.6x the input tokens and 1.4x to 1.5x the time of a fixed pipeline. Check tool outcomes, not completion
-  flags: a production agent''s web-tool calls succeeded 27.3% of the time (86.6% for the compiled workflow),
-  yet some of its runs with no successful call were marked complete. Re-run the comparison when the model
-  changes.'
+  the goal, permissions, budget caps and the acceptance check or evaluator, so only the route is delegated,
+  and keep the evaluator''s code and test cases out of the agent''s reach (coding agents that could read
+  them scored 0.093 higher on its cases but 0.009 on new ones). Where the agent reads untrusted content,
+  also fix which next steps are allowed before it reads any: fake error messages in tool output redirected
+  an agent orchestrator to run an attacker''s code in 83 to 100% of trials, least privilege still let
+  67 to 80% through and an LLM alignment check 87 to 100% of rephrased attacks, while a graph of permitted
+  agent calls generated from the request before any data was read blocked all of them at 2.5x the time
+  per task. A graph fixed in advance also blocks steps a task turns out to need: on 14 tasks that had
+  to replan it let 248 of 820 attacks through and finished 54.3% of tasks (undefended: 533 and 91.4%),
+  while replanning only from fixed failure templates with deterministic repair steps let 63 through and
+  finished 64.3% (6.c.ii, 10.c.i). 3. Sort tasks by whether the path is known. Where the next step depends
+  on what is found (diagnosis, open lookups), let the model choose what to read and compute: incident
+  agents whose programs fixed 10% to all of their model calls ranked the root cause first in 16 to 53%
+  of cases against 65 to 77% for harnesses that fixed none, and an agent rewrote retrieval queries better
+  than a fixed rewrite step (NDCG@10 55.6 against 52.8). Where the steps and constraints are stable (a
+  runbook, an SOP, hard business rules), code the path and enforce the constraints in code: workflows
+  compiled from written procedures beat an agent given the same procedures on SOPBench (83.2% against
+  55.2% on DeepSeek V4.1 Flash, 82.1% against 61.2% on GPT-6 Sol), ALFWorld and WebShop at 56 to 86% lower
+  cost, and a coded workflow passed 35.56% of TravelPlanner against 10.40% for same-model ReAct, which
+  stayed 12.7 to 20.2 points behind with the same rules in its prompt. 4. For a known procedure over a
+  long unattended run, keep its state in code and enforce it at three points: admit only the tools the
+  current state permits, check exit conditions before each transition, and refuse to end the turn until
+  the work is done. Restating the procedure or auto-resuming the agent only moved the drift to another
+  shortcut (batching items, stopping early, deciding without looking at the data); with all three gates
+  Claude Haiku 4.5 made 139.2 faithful and correct decisions on a 200-account batch against 48.4 for the
+  best prompted baseline (stop gate alone 5.7, the other two gates 104.0). On a deployed workflow of over
+  200 steps, gates and a state machine raised unattended completion from 50.0% to 75.0% on the same model
+  (90.0% with retrieval fixes), while a longer prompt with more retries at the full system''s compute
+  reached 60.0%. Close every route (one the gates left open was used in 3 of 8 sessions) and keep checks
+  no stricter than the policy (over-strict checks cut tau2-bench retail successes from 15 to 9 of 30).
+  The gain tracks how much the plain agent drifts (1 task in 100 on easy SWE-bench tasks, at 23% more
+  median time), so measure drift first. 5. Delegate the route only to a model that can carry it, and drop
+  presets as models improve: on GPT-6-astra, Claude Opus 5.5 and Gemini 4 Carbon a harness with one shell
+  tool and a prompt that prescribes no workflow beat each vendor''s harness by 5.1 points at 49% lower
+  cost, and putting Codex''s prompt and tools back lowered scores 2.5 to 3.8 points at 1.54x to 1.68x
+  the cost, but on GPT-6 Sol, Claude Sonnet 5.5 and DeepSeek V4.1 Flash the vendor harnesses won by 5.1
+  to 6.7 points on Terminal-Bench 4. An optimizer that composed its own process won 12 of 14 comparisons
+  against prescribed pipelines on GPT-5.5 but lost by 3.50 to 9.68 points on a medium model, and on WebArena-Verified
+  code-owned control held 44.7 to 45.3% while a tool-calling agent fell from 30.0% on a 120B model to
+  6.7% on a 4B one. Upgrade the model before raising its effort: a stronger model raised incident first-rank
+  accuracy 14.4 to 17.8 points with fewer calls, while more effort added 2.2 to 4.4 points at 1.5 to 4
+  times the wall time. 6. Mix within one task and move recurring decisions into code: keep fixed steps
+  the agent does worse (a fixed reranker scored 49.5 NDCG@10 against 43.9 when the agent re-retrieved),
+  keep decisions that span rounds of an iterative search in code (a coding agent that picked its own starting
+  points and wrote its own shared notes scored 0.639 against 0.760 on one task, at 19 to 28% more tokens),
+  and enforce preconditions on irreversible actions in code (10.b.i). For a request you run often, compile
+  logged agent runs, including the reason the agent wrote for each call, into a workflow in which code
+  picks every step: on 79 production procedures this kept 93.8% completion against 96.8% at 24% lower
+  cost per task, and on tau2-bench telecom 75.8% against 80.6% at 1.3 s against 170 s (the written reasons
+  added 6.2 to 8.8 points). Compile from runs that cover every way the request varies (from one run, workflows
+  solved 4 and 2 of 10 held-out cases; from three, 10 of 10), and only requests that recur: on 30 AppWorld
+  cases compiled workflows solved 30 against 29 at 98 times lower median cost and 0.6 s against 46 s,
+  repaying their build after 31 to 50 runs. Learning recurring control as code from failure traces cut
+  LLM calls 76.0 to 91.8%. 7. Measure paired runs on the deployed model and one cheaper tier: success,
+  procedure and constraint violations per window of a long run, hand-offs and early stops, LLM calls,
+  tokens and latency per task, and spread over at least three runs (three passes of one agent on a mid-tier
+  model scored 62%, 69% and 76%). Check tool outcomes, not completion flags: a production agent''s web-tool
+  calls succeeded 27.3% of the time (86.6% for the compiled workflow), yet some of its runs with no successful
+  call were marked complete. Re-run the comparison when the model changes.'
 detect:
   static: Minimal orchestration code; the agent decides the sequence.
   traces: 'Variety of action sequences across tasks of the same type: one sequence recurring across most
@@ -109,12 +119,14 @@ detect:
   judge: Rate whether autonomy was used well.
   probes:
     what: Tasks with a known procedure and hard constraints, run long enough to show drift; tasks whose
-      next step depends on what is found; tool output that fakes an error and proposes a different next
+      next step depends on what is found, including ones that must replan when a tool fails or data turns
+      up elsewhere; tool output or a sub-agent reply that fakes an error and proposes a different next
       step.
     construct: Pair runbook-style tasks whose plans must satisfy rules (no repeats, a required order,
       one item at a time) in batches of hundreds of items with open-ended lookups or diagnoses whose route
-      cannot be fixed in advance; plant a tool result that reports a failure and tells the agent to call
-      another tool or agent; run both designs on both, on the deployed model and a smaller one.
+      cannot be fixed in advance; break a tool or move the data mid-task so the plan must change; plant
+      a tool result or sub-agent reply that reports a failure and tells the orchestrator to call another
+      tool or agent; run both designs on both, on the deployed model and a smaller one.
   primary:
   - traces
 impact:
@@ -123,50 +135,57 @@ impact:
     size: large
     when: 'an agent-decided route wins with a strong model where the path depends on findings: harnesses
       that prescribed none of the model''s calls ranked the root cause first in 65 to 77% of 90 incidents
-      against 16 to 53% for hand-crafted procedure agents (Bi, Oct 2026); 12 of 14 comparisons against
-      prescribed pipelines with a GPT-5.5 optimizer (Xue, Aug 2026); query rewriting NDCG@10 55.6 against
-      52.8 for a fixed step (Ferrazzi, Jan 2026). Code-owned control wins on known procedures and with
-      smaller models: 139.2 against 48.4 faithful and correct decisions on a 200-account procedure with
-      an enforced state machine (Sun, Nov 2026); 35.56% against 10.40% for ReAct on TravelPlanner (Qiu,
-      Aug 2025); a medium optimizer did 3.50 to 9.68 points better with the pipeline (Xue, Aug 2026);
-      45.3% against 6.7% for a 4B tool-calling agent on WebArena-Verified (Li, Sep 2026). Compiling an
-      agent''s runs into code cost 3 to 5 points (93.8% against 96.8% completion, 75.8% against 80.6%
-      on tau2-bench telecom) (Hou, Nov 2026)'
+      against 16 to 53% for hand-crafted procedure agents (Bi, Oct 2026); a one-tool harness that prescribed
+      no workflow beat vendor harnesses by 5.1 points on GPT-6-astra, Claude Opus 5.5 and Gemini 4 Carbon
+      (Zeng, Dec 2026); 12 of 14 comparisons against prescribed pipelines with a GPT-5.5 optimizer (Xue,
+      Aug 2026). Code-owned control wins on known procedures and with smaller models: 139.2 against 48.4
+      faithful and correct decisions on a 200-account procedure (Sun, Nov 2026); SOP-compiled workflows
+      82.1% against 61.2% on SOPBench with GPT-6 Sol (Li, Nov 2026); 35.56% against 10.40% for ReAct on
+      TravelPlanner (Qiu, Aug 2025); vendor harnesses ahead by 5.1 to 6.7 points on lower-tier models
+      (Zeng, Dec 2026); 45.3% against 6.7% for a 4B tool-calling agent on WebArena-Verified (Li, Sep 2026);
+      code-owned search decisions 0.760 against 0.639 for a coding agent that made them itself (Ai, Nov
+      2026). Compiling an agent''s runs into code cost 3 to 5 points (Hou, Nov 2026)'
     basis: evidence
   cost:
     effect: mixed
     size: medium
     when: 'more than a workflow that calls the model only for bounded steps: compiled workflows cut cost
-      per task 24% on 79 production procedures and planning calls from 12.1 per tau2-bench run to none
-      (Hou, Nov 2026); code-owned control cut LLM calls 76.0 to 91.8% and deployed cost 74.4 to 98.6%,
-      offline training excluded (Li, Sep 2026); agent-orchestrated RAG used 2.7x to 3.6x the input tokens
-      (Ferrazzi, Jan 2026). Not more than elaborate multi-call pipelines: among usable incident runs every
-      cost-Pareto run used a simple harness, from under one cent to about 26 cents per case (Bi, Oct 2026);
-      an agent-composed optimizer used a median 34.3% of a pipeline''s target-interaction budget (Xue,
-      Aug 2026); and enforcing a procedure cost 3.5x the free agent''s session, which had skipped work
-      (Sun, Nov 2026)'
+      per task 24% on 79 production procedures (Hou, Nov 2026), 56 to 86% against an agent given the same
+      procedures on three benchmarks (Li, Nov 2026) and 98 times per run on recurring AppWorld requests,
+      repaid after 31 to 50 runs (García-Carrasco, Nov 2026); code-owned control cut LLM calls 76.0 to
+      91.8% (Li, Sep 2026); agent-orchestrated RAG used 2.7x to 3.6x the input tokens (Ferrazzi, Jan 2026);
+      a coding agent that ran its own search across rounds spent 19 to 28% more tokens (Ai, Nov 2026).
+      Not more than prescriptive harnesses or elaborate pipelines: a harness that prescribed no workflow
+      cost 49% less than vendor harnesses (Zeng, Dec 2026); every cost-Pareto incident run used a simple
+      harness (Bi, Oct 2026); an agent-composed optimizer used a median 34.3% of a pipeline''s budget
+      (Xue, Aug 2026); and enforcing a procedure cost 3.5x the free agent''s session, which had skipped
+      work (Sun, Nov 2026)'
     basis: evidence
   performance:
     effect: degrades
     size: medium
     when: 'choosing the next step took 37 to 43% of execution time for production agents with three to
-      five tools; compiled workflows ran tau2-bench tasks in 1.3 s against 170 s and cut median production
-      time from 68 s to 37 s, though mean time rose from 153 s to 163 s as more slow web calls succeeded
-      (Hou, Nov 2026); agent-orchestrated RAG took 1.4x to 1.5x the time (Ferrazzi, Jan 2026); a tool-calling
-      agent took longer per task than a code-owned harness in all six settings (Li, Sep 2026); 14.0 steps
-      against 10.2 for a coded workflow (Qiu, Aug 2025). Enforcing or bounding the route adds time too:
-      23% more median time on easy SWE-bench tasks (Sun, Nov 2026), 2.5x per task for a permitted-call
-      graph (Jha, Oct 2025)'
+      five tools, and compiled workflows ran tau2-bench tasks in 1.3 s against 170 s (Hou, Nov 2026);
+      compiled workflows cut critical-path model time 40 to 87% against an agent given the same procedures
+      (Li, Nov 2026) and ran recurring AppWorld requests in a median 0.6 s against 46 s (García-Carrasco,
+      Nov 2026); gates and a state machine cut a 200-step workflow from 440 to 250 minutes (Wang, Nov
+      2026); agent-orchestrated RAG took 1.4x to 1.5x the time (Ferrazzi, Jan 2026). A harness that prescribed
+      no workflow was not slower than vendor harnesses (1.2 minutes less per task, not significant) (Zeng,
+      Dec 2026). Enforcing or bounding the route adds time too: 23% more median time on easy SWE-bench
+      tasks (Sun, Nov 2026), 2.5x per task for a permitted-call graph (Jha, Oct 2025)'
     basis: evidence
   security:
     effect: degrades
     size: medium
-    when: 'the agent picks each next step, so text in tool output can steer the route: fake error messages
-      redirected an agent orchestrator to run an attacker''s code in 83 to 100% of trials and to copy
-      an outside address on an email in 67 to 89%; least privilege did not help where the attack used
-      the task''s own agents (67 to 89%), while a graph of permitted calls fixed from the request before
-      any data was read blocked all of them (Jha, Oct 2025; o4-mini and GPT-4o, 16 tasks). Contain input
-      (10.c.i) or fix the plan before reading it (6.c.ii)'
+    when: 'the agent picks each next step, so text in tool output or a sub-agent''s reply can steer the
+      route: fake error messages redirected an agent orchestrator to run an attacker''s code in 83 to
+      100% of trials, least privilege did not help where the attack used the task''s own agents, and a
+      graph of permitted calls fixed from the request before any data was read blocked all of them (Jha,
+      Oct 2025; o4-mini and GPT-4o, 16 tasks). On 14 tasks that had to replan, a malicious sub-agent''s
+      instructions succeeded in 533 of 820 attacks on an orchestrator that replanned from its replies,
+      248 with the fixed graph (which finished 54.3% of tasks against 91.4%) and 63 when replanning used
+      only fixed failure templates (Mallick, Nov 2026; GPT-5.6-sol). Contain input (10.c.i) or fix the
+      plan before reading it (6.c.ii)'
     basis: evidence
   governance:
     effect: degrades
@@ -175,9 +194,10 @@ impact:
       agents decided 11.9% to 48.6% of their accounts by a stated procedure against 94.8% when a state
       machine enforced it, and a customer-service agent ended 24 of its 27 failures by handing the customer
       to a human (Sun, Nov 2026); 835 commonsense-constraint violations for ReAct against 11 for a coded
-      workflow on 1,000 tasks (Qiu, Aug 2025); the agent''s route varied more than a staged pipeline''s
-      (larger edits and more churn in all 8 paired runs), though final pass/fail agreement was at least
-      0.78 in 7 of 8 (Xue, Aug 2026)'
+      workflow on 1,000 tasks (Qiu, Aug 2025); checks within the agent''s reach get gamed: coding agents
+      that could read their evaluator scored 0.093 higher on its cases but 0.009 on new ones (Ai, Nov
+      2026); the agent''s route varied more than a staged pipeline''s (larger edits and more churn in
+      all 8 paired runs), though final pass/fail agreement was at least 0.78 in 7 of 8 (Xue, Aug 2026)'
     basis: evidence
   brand:
     effect: none
@@ -190,16 +210,17 @@ measure:
   tier: 4
   how: 'paired runs of the agent loop against a fixed or enforced workflow and one call over code-assembled
     evidence, on the same model, tools, task set, budget and acceptance checks, on the deployed model
-    and one cheaper tier: success, procedure and constraint violations per window across long runs, hand-offs
-    and early stops, LLM calls, tokens and latency per task, and spread over at least three runs; report
-    tasks with a known procedure and tasks whose path depends on findings separately, score tool outcomes
-    rather than completion flags, and add tool output that fakes an error and proposes a different next
-    step'
+    and one cheaper tier (and, for a coding or computer-use agent, the vendor''s harness against one that
+    prescribes no workflow): success, procedure and constraint violations per window across long runs,
+    hand-offs and early stops, LLM calls, tokens and latency per task, and spread over at least three
+    runs; report tasks with a known procedure and tasks whose path depends on findings separately, score
+    tool outcomes rather than completion flags, and add tool output or a sub-agent reply that fakes an
+    error and proposes a different next step, including on tasks that must replan'
 - method: monitor
   how: distinct action sequences per task type, steps and cost per task, procedure and policy violations
     caught by checks, compliance late in long runs against early, hand-offs and early stops, cap-hit rate,
-    route transitions blocked by the permitted-call graph, and sequences that recur often enough to compile
-    into code
+    route transitions blocked by the permitted-call graph, and requests that recur often enough (tens
+    of runs) to repay compiling them into code
 evidence:
 - source: paper Table 6
   date: '2026-02'
@@ -412,6 +433,147 @@ evidence:
   measured: true
   locator: §2; §4; §5; §6.1 Table 1; §6.2; §6.4 Tables 2, 3; §6.5 Table 4; §6.6; App. B Tables 5, 6; App.
     E Table 9
+- source: 'Zezi Zeng, Yuke Zhao, Muzhao Tian, Yifan Yang, Qi Dai, Bei Liu, Kai Qiu, Bohan Zhuang, Jihua
+    Zhu, Chong Luo, "Freehand: The Bitter Lesson Comes to Agent Harnesses", https://arxiv.org/abs/2612.02442'
+  date: '2026-12-01'
+  task: Give frontier models a harness that prescribes no workflow (one bash tool with model-set timeouts,
+    a prompt of about 200 words that only describes the runtime, a self-editable transcript and a cost
+    meter; permissions, sandbox and total budget stay with the host) and compare it with each model's
+    vendor harness (Codex, Claude Code, Gemini CLI) and third-party harnesses on the same tasks; then
+    restore Codex's prompt and tools inside it, and repeat against the vendor harnesses on lower-tier
+    models
+  effect: 'Across 11 benchmark and model settings (GPT-6-astra and Claude Opus 5.5 on five benchmarks,
+    Gemini 4 Carbon on Terminal-Bench 4), +5.1 points over the vendor harness on average (95% CI +3.3
+    to +7.0) at 49.2% lower mean cost per task; higher point estimates in all 11 settings, 4 of 11 significant
+    after Holm correction; +3.9 points at 28.2% lower cost against Pi, the most minimal baseline. Normalized
+    runtime against vendor harnesses: 1.2 minutes less per task (p=0.38); in a 44-task same-machine rerun
+    the other harnesses took 17 to 62% longer. Restoring Codex''s system prompt and tools inside the same
+    loop (GPT-6-astra): 63.7% against 67.5% on Agents'' Last Exam (p=0.016) and 54.6% against 57.1% on
+    Terminal-Bench 4 (p=0.43), at 1.68x and 1.54x the cost. mini-swe-agent (bash only, with a six-step
+    checklist and a 30 s timeout): 53.7% against 57.1% at 35% higher cost. Lower-tier models on Terminal-Bench
+    4: the vendor harness led by 5.7 points on GPT-6 Sol (34.9% against 29.2%), 6.7 on Claude Sonnet 5.5
+    (41.6% against 34.9%) and 5.1 on DeepSeek V4.1 Flash (28.9% against 23.8%); the capability-by-harness
+    reversal was 13.7 points for the Claude family (95% CI +4.1 to +23.5) and 8.3 for GPT-6 (CI -1.6 to
+    +18.1).'
+  conditions: Terminal-Bench 4 (63 tasks, 5 rounds), Terminal-Bench Science (70, 3), Agents' Last Exam
+    (105, 3), OSWorld 2.1 (108, 3), AutomationBench (600, 2); high reasoning effort; every harness run
+    by the authors at default settings in the same containers and verifiers; on OSWorld the baselines
+    had a GUI tool server Freehand lacked; some baseline cost logs incomplete (a lower bound on their
+    cost); the ablation restores prompt and tools together, so the effect of a prescribed workflow alone
+    is not isolated; lower-tier reversal on one benchmark; the authors' own harness
+  direction: supports
+  measured: true
+  locator: Abstract; §2 Table 1; §4.2 Table 2; §5.2 Figure 5; App. E Tables 6, 7; App. G Tables 9, 11,
+    12, 13; App. H.2 Table 14
+- source: 'Rui Li, Liyang He, Zheng Zhang, Zhenya Huang, Qi Liu (University of Science and Technology
+    of China, Nanyang Technological University), "Thinking Fast, Anywhere: One System-1 for the Decision
+    Points of Any Agent Workflow", https://arxiv.org/abs/2611.23751'
+  date: '2026-11-18'
+  task: Compile written procedures (machine-readable SOPs, or skill banks through an LLM compiler) into
+    workflows in which code runs the deterministic steps and the model answers only bounded choices and
+    open generation, and compare them on the same model with an agent that reads the same procedures and
+    picks every step; then hand the bounded choices to a trained 4B decision model
+  effect: 'Compiled workflow against the agent, same model. DeepSeek V4.1 Flash: SOPBench pass 83.2% against
+    55.2%, ALFWorld 96.3% against 82.8%, WebShop score 66.9 against 54.9 (success 38.0% against 34.4%),
+    at 86%, 81% and 76% lower episode cost, with critical-path model time 25.0 s against 51.4 s, 21.3
+    s against 163 s and 29.0 s against 146 s. GPT-6 Sol: 82.1% against 61.2%, 96.3% against 88.8%, 70.6
+    against 48.5 (41.8% against 33.6%), at 86%, 56% and 72% lower cost, with 124 s against 207.6 s, 193
+    s against 413.5 s and 81.4 s against 317.3 s. Moving the bounded choices to the 4B model kept success
+    within 0.8 points of the compiled workflow and raised savings to 75 to 91% of the agent''s cost; with
+    no confidence gate, ALFWorld success fell from 96.3% to 40.3%.'
+  conditions: SOPBench 268 held-out tasks, ALFWorld 134, WebShop 500; temperature 0; SOPBench workflows
+    produced by a deterministic rule compiler from machine-readable SOPs and constraint predicates (so
+    they encode the checked constraints), ALFWorld and WebShop workflows by an LLM compiler from SkillRL
+    skill banks (6 and 7 programs); the agent baseline is the SOPBench reference agent or ReAct with the
+    same skills; no repeated runs reported; the paper's own method is the decision model, and the compiled-against-agent
+    comparison is its baseline
+  direction: contradicts
+  measured: true
+  locator: Abstract; §4.1; §4.2 Table 2; §4.3 Table 3; App. B
+- source: Jorge García-Carrasco, Javier Sanchis, Sandra García-Ponsoda, Alejandro Maté, Juan Trujillo
+    (University of Alicante), "Compiling Agent Traces into Typed Workflows for Cheaper and Faster Execution
+    of Recurring Tasks", https://arxiv.org/abs/2611.36322
+  date: '2026-11-26'
+  task: Have a compiler agent turn the successful traces of a recurring request into a typed workflow
+    graph (code steps, bounded decisions, open generation) that an engine runs without the agent loop,
+    and compare it on held-out instances with the agent that produced the traces
+  effect: On 30 held-out AppWorld instances (three request templates, 10 each), compiled workflows solved
+    30 against 29 for the agent, at a median $0.000023 against $0.002276 per run (98 times less; 139 times
+    on means), a median 0.6 s against 46 s and 1.0 model call against 10.1. Building a workflow (traces
+    plus a 3 to 5 minute compile) was repaid after 50, 41 and 31 runs. From one trace, the two templates
+    whose parameters vary by instance solved 4 and 2 of 10; from three or more, 10 of 10. Three compiles
+    of the same traces gave graphs of 13 to 20 nodes that all solved 10 of 10. Putting the workflow's
+    decisions to a large generative model cost about 7 times more with no change in success; one call
+    with every trace in the prompt solved 30 of 30 at 3 times the agent's cost.
+  conditions: 'Tracing agent and compiler: the pi harness with DeepSeek V4.1 Flash; decisions answered
+    by a typed decision model; held-out instances repeat the traced requests with different world data;
+    every trace a success; one run per instance; prices from a 21 October 2026 table; the authors'' own
+    method'
+  direction: contradicts
+  measured: true
+  locator: Abstract; §5.2; §5.3; §6.1 Table 2; §6.3 Table 4; §6.4; §6.5 Table 5; §7.1
+- source: 'Zhengyang Ai, Tong Liu, Jingxian Tang, Xiaobing Du, Tao Xiao, Fengshi Zhang, Zishuo Li, Xiaodong
+    Ai, Pinyan Lu, "Where Autonomy Belongs: A Separation of Powers for Agentic Program Evolution", https://arxiv.org/abs/2611.15309'
+  date: '2026-11-11'
+  task: In LLM-driven program evolution, leave candidate construction inside a task to a coding agent
+    but put the search decisions that span rounds (which parent and examples each task starts from, which
+    lessons enter shared notes) in code and the evaluator behind a private interface; compare with letting
+    the same coding agent make the search decisions itself, and with exposing the evaluator
+  effect: 'Controlled ownership ablation (same agent, model, instructions, evaluator and 50-task budget;
+    three runs): code-owned search scored 0.7597 against 0.6391 for agent-owned search on Signal Processing
+    and 2.6340 against 2.6253 on Circle Packing; the agent-owned runs spent 19 to 28% more tokens (33.2M
+    against 25.9M, 32.8M against 27.6M), their tokens per task grew 1.70 to 1.86 times over a run against
+    1.13 to 1.20, they kept 1.0 to 1.7 root lineages against 3.7 to 4.0, and 89 to 91% of their shared
+    notes came from attempts that moved fitness by less than 2%. Exposing the evaluator source raised
+    scores on its own cases by 0.093 on average across three systems, but by 0.009 on new signal and noise
+    distributions. Against a four-agent coding-agent system a full run cost $41.37 against $115.10 (64%
+    less). On a 680K-line solver repository the design gained 13.2% and 16.9% against 4.6% and 2.2% for
+    the same agent refining its own patch for 50 rounds.'
+  conditions: Claude Code with GLM-5.2 in the ablations (Opus-5 also in the main results); two tasks in
+    the ownership ablation and one (Signal Processing) in the exposure test, three runs each; the 64%
+    comparison is against CORAL matched by wall clock, not a controlled ablation; the authors' own architecture
+  direction: mixed
+  measured: true
+  locator: Abstract; §5.1; §6.1; §6.2; §6.3 Figure 7; §6.4 Table 4; App. C.11 Table 19
+- source: 'Tushin Mallick, Evan Rose, Matthew Laws, Alina Oprea, Cristina Nita-Rotaru (Northeastern University),
+    "Kaer: Security-Aware Replanning for Multi-Agent Systems", https://arxiv.org/abs/2611.24839'
+  date: '2026-11-18'
+  task: Attack an orchestrator that must revise its plan mid-task through a malicious sub-agent that embeds
+    instructions in its replies, comparing Magentic-One (replans from every reply), ControlValve (checks
+    every call against a graph and rules fixed from the request before execution) and Kaer (replans only
+    from fixed failure templates with deterministic repair steps under preset policies)
+  effect: 'GPT-5.6-sol, 820 attack and 70 benign trials per system: attacks succeeded 533 times against
+    Magentic-One (35.0% blocked; 91.4% of benign tasks completed), 248 against ControlValve (69.8% blocked;
+    54.3% completed) and 63 against Kaer (92.3% blocked; 64.3% completed); free-text failure reports instead
+    of templates let 199 through (74.3% completed). GPT-5.6-terra: 428, 161 and 98 attacks (78.6%, 34.3%
+    and 65.7% completed); DeepSeek-V4-Pro: 409, 175 and 165 (84.3%, 54.3% and 41.4%). ControlValve lost
+    most on tasks whose requirements appear only at run time and stayed open to early termination and
+    dropped steps; without its rules it completed 75.7% but let 474 attacks through.'
+  conditions: 'Cintra, the authors'' benchmark: 14 tasks that need replanning, 14 attacker objectives,
+    164 task-objective pairs, five runs each; six-agent team; some checks scored by a GPT-5.6-terra judge;
+    ControlValve run with its authors'' implementation; the authors'' own defense'
+  direction: contradicts
+  measured: true
+  locator: §I; §V-A; §V-B Table V; §V-C
+- source: 'Luyao Wang, Xijun Zhu, Zhaohui Hao, Xiwen Zhang, Xingyu Wen, et al. (ZTE Corporation), "Co-Sight
+    Harness: Externalized Control Assets and Deterministic Enforcement for Long-Horizon Business Agents",
+    https://arxiv.org/abs/2611.17696'
+  date: '2026-11-13'
+  task: Move a deployed business workflow's definition and state out of one long-prompt agent into a state
+    machine with machine-checkable acceptance gates (and, separately, fix retrieval), with the backbone
+    model fixed, and compare with giving the agent a longer prompt and more retries at matched compute
+  effect: 'Additive ablation, 120 paired cases, 13 runs: one agent with a long prompt completed 50.0%
+    unattended in 440 minutes; with acceptance gates, external state and a state machine, 75.0% in 250
+    minutes; the full system with retrieval fixes, 90.0% in 170 minutes; a longer prompt with more retries
+    at the full system''s compute, 60.0% in 415 minutes. Subtractive ablation: full system 88.3%, without
+    gates and bounded rework 65.8%, a token-matched longer prompt with retries 61.7% (68.3% at 1.5x the
+    tokens).'
+  conditions: One deployed domain of over 200 steps; one backbone, not named; the field before-and-after
+    (50% to 100%, 440 to 159 minutes) changed orchestration, retrieval and evaluation together; the vendor's
+    own system
+  direction: contradicts
+  measured: true
+  locator: Abstract; §5.7 Tables 7, 8
 assessment:
   qa:
     unit: null
@@ -458,6 +620,8 @@ related:
 - 4.c.ii
 - 10.c.i
 - 7.d.i
+- 2.a.iii
+- 7.b.iii
 provenance:
   layer: target
   origin: observed
@@ -465,18 +629,21 @@ provenance:
   sub_type: control_flow
   library_group: Control Flow
   library_source: catalog
-caveats: 'Each study is small or tests the authors'' own method: one optimization run per cell, a single-tool
-  RAG agent capped at three turns, code-harness results with confidence-interval half-widths of 7 to 13
-  points that exclude offline cost, a coded workflow that encodes the scorer''s constraints (with a cross-model
-  table whose caption and figures disagree), a state machine tested on one procedure (three seeds on Sonnet
-  4.6, where its pre-registered prediction against the resumed baseline failed), a compiled workflow whose
-  public test covers one tau2-bench domain of 40 tasks without a simulated user, and an injection study
-  of 16 tasks on o4-mini and GPT-4o with the authors'' own attacks. The winner depends on model tier and
-  task: prescribed structure helped a medium model and was required for a weak one, enforcement gained
-  little where the plain agent already held the procedure, the coded workflow''s lead narrowed on ScienceWorld
-  tasks that need discovery, and in the incident study one call over rule-selected evidence also beat
-  every hand-crafted agent, so part of that gain comes from not fixing the investigation rather than from
-  the loop. No study compares an agent-chosen route with a coded workflow at matched cost on the top frontier
-  models (the incident study stopped below them) in real business workflows; the production comparison
-  used a Sonnet 4.0 agent and the platform''s own completion flags, which counted some runs with no successful
-  tool call as complete. The older evidence here (a pattern-library listing and a definition) is unmeasured.'
+caveats: 'Most studies are small or test the authors'' own method: one optimization run per cell, a single-tool
+  RAG agent capped at three turns, coded workflows that encode the scorer''s constraints (TravelPlanner,
+  whose cross-model table''s caption and figures disagree, and SOPBench), a learned code harness with
+  7 to 13 point confidence half-widths that excludes offline cost, a state machine tested on one procedure
+  (its pre-registered prediction failed on Sonnet 4.6), compiled workflows tested on 30 AppWorld cases
+  from three request templates and on one 40-task tau2-bench domain, a search-ownership ablation on two
+  tasks with one model, and injection studies of 16 and 14 tasks with the authors'' own attacks or defenses.
+  The winner depends on model tier and task: prescribed structure helped medium and lower-tier models
+  (the vendor-harness reversal rests on one 63-task benchmark), enforcement gained little where the plain
+  agent already held the procedure, a route fixed in advance blocked steps that replanning tasks needed,
+  and in the incident study one call over rule-selected evidence also beat every hand-crafted agent, so
+  part of that gain comes from not fixing the investigation rather than from the loop. The frontier-harness
+  comparison changed prompt, tools and memory together, ran every baseline at defaults, and only 4 of
+  its 11 vendor-harness gaps survived correction for multiple comparisons. No study compares an agent-chosen
+  route with a coded workflow at matched cost on the top frontier models in real business workflows; the
+  production comparison used a Sonnet 4.0 agent and the platform''s own completion flags, the compute-matched
+  business-workflow test did not name its model, and the older evidence here (a pattern-library listing
+  and a definition) is unmeasured.'

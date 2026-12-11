@@ -23,6 +23,7 @@ evidence_domains:
 - judging
 - robotics
 - commerce
+- web-research
 categories:
 - topologies.escalate
 - models.cheap-verifiable
@@ -30,17 +31,17 @@ summary: 'Let a cheap model do the work and call an expensive one only when a tr
   escalates when the cheap answer looks unreliable or fails a check, a router picks the model before the
   call, and an advisor or critic brings a stronger model in mid-task. It pays when the trigger really
   separates the cheap model''s failures: two-model cascades beat the best single model at the same budget
-  by 2.1 to 8.2 points on average across budgets, a learned consult policy recovered 44% to 81% of the
-  gap to the strong model on three agent benchmarks at 34.5% to 48.1% of its cost, and a small grader''s
-  stated confidence sent 7% of decisions to the large model for 76% lower cost and 61% lower median latency
-  (kappa 0.802 vs 0.819). Speed gains need a cheap model that is actually faster and rare escalation:
-  a strong model reviewing a 4B model''s drafts only at state-changing actions came within a point of
-  it on two customer-service benchmarks in 41% to 54% of its wall time, but with cloud models on MCP-Atlas
-  it scored 8.9 to 12.9 points lower with no time saved. The trigger is the weak link: none of six commercial
-  routers beat a random mix of two well-chosen models at matched cost, escalating a web agent''s least
-  self-consistent actions did worse than escalating at random, a third to fifth model in a cascade added
-  at most 0.43 points, and in Anthropic''s tests the advisor bought about what more effort does (1.7 points
-  for 2.1 times the cost on coding).'
+  by 2.1 to 8.2 points on average, a learned consult policy recovered 44% to 81% of the gap to the strong
+  model on three agent benchmarks at 34.5% to 48.1% of its cost, and a coding agent escalating only failed
+  or timed-out runs kept the large model''s resolve rate on 16.4% fewer GPU-hours (simulated, the benchmark''s
+  own tests as the check). Speed needs a faster cheap model and rare escalation: that cascade averaged
+  65.5 to 84.5 minutes a task against 41.6, and a strong model reviewing a 4B model''s drafts saved wall
+  time only where the drafter ran faster. The trigger is the weak link: none of six commercial routers
+  beat a random mix of two well-chosen models at matched cost, self-consistency did worse than random
+  escalation in a web agent, small models given an advisor tool rarely asked at the right time until trained
+  to, and Anthropic''s advisor bought about what more effort does. Routers are also an attack surface:
+  a learned suffix sent most queries to the expensive models, and logged routing choices revealed sensitive
+  topics.'
 how: '1. Start from single-model baselines on your own tasks: the cheap and the strong model alone, each
   across effort settings (the strong one at low effort too), priced per completed task and timed (median
   and p95), plus a random mix of the two at the same spend. A pairing must beat that whole curve: Anthropic''s
@@ -49,9 +50,16 @@ how: '1. Start from single-model baselines on your own tasks: the cheap and the 
   model per call site statically is 1.b.i. 2. If the outcome is checkable (tests, a schema, a sound verifier),
   try the simplest cascade first: run cheap and escalate only the failures. Opus 5.5 at low effort with
   its failures re-run at high solved about 97% for about $0.17 a task, against 95.3% for $0.29 with everything
-  at high, a figure computed task by task from existing runs rather than run end to end. A checker that
-  passes bad work lets those failures through, so audit it on a gold sample (9.c.iii). 3. Use two models,
-  not a ladder: allowing three to five models did not raise mean test accuracy in 118 of 135 comparisons
+  at high; on SWE-bench Verified, GLM-4.7-Flash handing failed or timed-out runs to GLM-4.7 (restarted
+  from scratch) resolved 73.4% against 71.2% for GLM-4.7 alone on 16.4% fewer GPU-hours, about what a
+  router told the true task difficulty saved (17.9%). Both figures were computed from recorded runs, the
+  second with the benchmark''s own hidden tests as the check. Price an escalated task at what the strong
+  model does on the cheap model''s failures, not at its average: after one model failed a coding task,
+  the next solved it about half as often as it solves tasks overall (median ratio 0.49 over 42 ordered
+  model pairs). Keep the check cheap: with an LLM judge at list price as the gate, a coding cascade reached
+  0.30 times the strong model''s score per dollar, against 4.09 times with a free compiler check. A checker
+  that passes bad work lets those failures through, so audit it on a gold sample (9.c.iii). 3. Use two
+  models, not a ladder: allowing three to five models did not raise mean test accuracy in 118 of 135 comparisons
   (at most +0.43 points), and even with true query difficulty known a two-model roster was within 1 point
   of the best roster of any size. Take the cheap model from the cost-accuracy frontier; in one 26-model
   set it trailed the strongest by 1.6 points at a 96% discount. 4. Measure the trigger before trusting
@@ -68,51 +76,70 @@ how: '1. Start from single-model baselines on your own tasks: the cheap and the 
   (4.5% against 16.0% at a 20% escalation budget, 41.0% against 50.5% at 60%), while a probe trained on
   where the weak and strong models'' actions differ beat random (21.0% and 76.5%). For a pre-call router,
   check it against the random two-model mix at the same spend (commercial routers trailed it by 1.0 to
-  10.5 points). 5. In agents, decide inside the run on execution evidence and workflow phase rather than
-  up front or on the agent''s own sense of being stuck, and cap consults. On OSWorld, escalating on runtime
-  uncertainty scored 71.65% against 59.92% for routing at the start (not cost-matched). On SWE-bench Verified,
-  a learned policy at 2.78 consults per episode solved 48.0%, fixed triggers (before committing to an
-  approach, before finishing, on stalls) 41.3%, random placement at similar volume 28.0%, and the orchestrating
-  model left to choose (not volume-matched) made 0.41 consults per episode, 77% of them in the last third;
-  on Terminal-Bench the learned policy only tied the fixed triggers (34.7% each). If a model decides when
-  to escalate, make it a separate, capable judge: on Terminal-Bench a GPT-5.4-mini judge reached 71.91%
-  where the 9B worker judging itself reached 50.56% (cloud model alone 74.16%). Once a critic hands control
-  to the strong model, keep it there until the critic clears a higher return threshold, and give both
-  models one shared record of verified progress and recent failures: an embodied agent run this way stayed
-  within 5 points of the cloud model alone while the cloud made 24% to 34% of its action requests, beat
-  random and periodic hand-offs on tasks the local model failed alone at 30% to 50% cloud use (88.4% to
-  93.0% against 74.4% to 79.0%; no difference at about 20%), and resumed 20 recorded hand-off states successfully
-  every time with the shared record against 25% without it. Where latency matters, let the cheap model
-  draft and run read-only calls, hold its first state-changing action for the strong model to review in
-  one pass, accept the longest valid prefix by meaning and repair the first bad step: within 1 point of
-  the strong model on tau2-Bench in 41% to 54% of its wall time, while exact-match review dropped Retail
-  to 82.5%; in coding, cloud help on write and edit steps tracked success most. Do not re-run whole agent
-  tasks on the strong model after a failed self-check: that cascade cost $59.68 against $45.90 for the
-  strong model alone. 6. Watch the consult rate and whether the advice is used. Sonnet 5.5 at its default
-  effort never consulted on 20 SWE-bench Pro problems; a pairing that consulted on most tasks at default
-  effort consulted on few once its effort was lowered, and then scored below the executor alone; with
-  the advisor tool attached but never called, GPQA cost 12% to 25% more (its definition is about 1,000
-  prompt tokens per request); ignored advice made up 58% of the learned policy''s remaining SWE-bench
-  failures. A consult that fires on most tasks can cost more than the strong model alone (1.8 times on
-  chart reading), and escalating on the weak model''s own progress check made more strong-model calls
-  than the strong model alone (18.5 against 13.8 per airline task) and took longer (385.2 s against 305.2
-  s). 7. Measure on held-out tasks with gold outcomes over several seeds: success, cost per completed
-  task (counting failed cheap attempts, strong-model tokens and the context resent with each review or
-  consult) and median and p95 wall time against every step-1 baseline, plus escalation or consult rate;
-  re-run at every model or price change. Run step-level switching live, not by stitching logged runs:
-  after an early model swap in one SWE-bench pilot only 3% to 8% of the states a replay would score still
-  occurred, and replay missed all 5 success-relevant outcomes. Expect a speed gain only if the cheap model
-  is faster than the strong one: with a local 4B model about as slow as hosted ones, wall time did not
-  fall, and reviewed drafts raised compute by 30% to 87%.'
+  10.5 points) and against adversarial input: a universal suffix found with 120 router queries ($0.98)
+  raised the share of queries OpenRouter''s router sent to strong models from 0.27 to 0.74 (2.7 to 2.9
+  times the cost per million tokens), and inserting whitespace into it barely helped. 5. In agents, decide
+  inside the run on execution evidence and workflow phase rather than up front, on a schedule or on the
+  agent''s own sense of being stuck, and cap consults. On OSWorld, escalating on runtime uncertainty scored
+  71.65% against 59.92% for routing at the start (not cost-matched); starting on a cheaper model and handing
+  to GPT-5.6 Sol at a fixed 30% of progress cut cost by only 6.1% (70.80% against 68.10%). On SWE-bench
+  Verified, a learned policy at 2.78 consults per episode solved 48.0%, fixed triggers (before committing
+  to an approach, before finishing, on stalls) 41.3%, random placement at similar volume 28.0%, and the
+  orchestrating model left to choose (not volume-matched) made 0.41 consults per episode, 77% of them
+  in the last third; on Terminal-Bench the learned policy only tied the fixed triggers (34.7% each). If
+  a model decides when to escalate, make it a separate, capable judge: on Terminal-Bench a GPT-5.4-mini
+  judge reached 71.91% where the 9B worker judging itself reached 50.56% (cloud model alone 74.16%). Once
+  a critic hands control to the strong model, keep it there until the critic clears a higher return threshold,
+  and give both models one shared record of verified progress and recent failures: an embodied agent run
+  this way stayed within 5 points of the cloud model alone while the cloud made 24% to 34% of its action
+  requests, beat random and periodic hand-offs on tasks the local model failed alone at 30% to 50% cloud
+  use (88.4% to 93.0% against 74.4% to 79.0%; no difference at about 20%), and resumed 20 recorded hand-off
+  states successfully every time with the shared record against 25% without it. Where latency matters,
+  let the cheap model draft and run read-only calls, hold its first state-changing action for the strong
+  model to review in one pass, accept the longest valid prefix by meaning and repair the first bad step:
+  within 1 point of the strong model on tau2-Bench in 41% to 54% of its wall time, while exact-match review
+  dropped Retail to 82.5%; in coding, cloud help on write and edit steps tracked success most. Do not
+  re-run whole agent tasks on the strong model after a failed self-check: that cascade cost $59.68 against
+  $45.90 for the strong model alone. 6. Watch the consult rate, whether the advice is used, and what the
+  routing record reveals. An advisor tool alone does not teach a small model when to ask: with the same
+  advisor, Claude Haiku 4.5 and GPT-5.4 nano asked 0.1 to 0.75 times per episode and moved -2 to +7 points,
+  Gemini 3.5 Flash-Lite asked 2.25 to 4.14 times, and telling the model when to ask moved TextWorld and
+  GAIA by under 4 points; training the ask decision under a per-episode ask budget lifted a Qwen3-8B executor
+  from 24.5% to 77.3% on TextWorld at 1.09 asks (fine-tuning on its own successful runs alone gave 58.7%;
+  the advisor alone 90.8%). Sonnet 5.5 at its default effort never consulted on 20 SWE-bench Pro problems;
+  a pairing that consulted on most tasks at default effort consulted on few once its effort was lowered,
+  and then scored below the executor alone; with the advisor tool attached but never called, GPQA cost
+  12% to 25% more (its definition is about 1,000 prompt tokens per request); ignored advice made up 58%
+  of the learned policy''s remaining SWE-bench failures. A consult that fires on most tasks can cost more
+  than the strong model alone (1.8 times on chart reading), and escalating on the weak model''s own progress
+  check made more strong-model calls than the strong model alone (18.5 against 13.8 per airline task)
+  and took longer (385.2 s against 305.2 s). A routing record that names the chosen model per caller reveals
+  topics even with content logging off (at least 6 of 11 gateways and platforms surveyed can keep one):
+  keep it briefly, and check per request category that sensitive requests are not sent to the cheap model
+  more often than accuracy justifies (RouteLLM sent harassment and self-harm requests to the strong model
+  19 points less often than comparable ones; per-category parity cost at most 0.2 accuracy points on RouterBench).
+  7. Measure on held-out tasks with gold outcomes over several seeds: success, cost per completed task
+  (counting failed cheap attempts, strong-model tokens, any paid judge and the context resent with each
+  review or consult) and median and p95 wall time against every step-1 baseline, plus escalation or consult
+  rate; re-run at every model or price change. Run step-level switching live, not by stitching logged
+  runs: after an early model swap in one SWE-bench pilot only 3% to 8% of the states a replay would score
+  still occurred, and replay missed all 5 success-relevant outcomes. Expect a speed gain only if the cheap
+  model is faster than the strong one and escalated work is not restarted: with a local 4B model about
+  as slow as hosted ones, wall time did not fall, and reviewed drafts raised compute by 30% to 87%; a
+  cascade that restarted escalated coding tasks from scratch averaged 65.5 to 84.5 minutes a task against
+  41.6 for the large model alone, so keep it for background jobs.'
 detect:
   static: Two models with an escalation call from worker to oracle.
   traces: Escalation or consult rate and when it fires (turn of the first consult, share in the last third
     of the run); the trigger score's distribution (a stated confidence stuck on a few values cannot separate
-    failures); strong-model share of tokens and cost; median and p95 wall time of escalated against kept
-    tasks; escalated tasks whose outcome changed; advice the worker then ignored.
+    failures); strong-model share of tokens and cost, overall and by request category; median and p95
+    wall time of escalated against kept tasks, including the cheap attempt before a restart; escalated
+    tasks whose outcome changed; advice the worker then ignored.
   evals: Success, cost and wall time per completed task against each model alone across effort settings,
     against random escalation at the same rate and against a random mix of the two at the same spend;
-    step-level switching run live, not scored by replaying logged trajectories.
+    step-level switching run live, not scored by replaying logged trajectories; escalation checks the
+    deployed agent will have, not a benchmark's hidden tests; for a pre-call router, the strong-model
+    share with an appended adversarial suffix or injected text.
   judge: Whether escalations were warranted.
   probes:
     what: Tasks the worker solves, tasks only the oracle solves, and tasks neither solves.
@@ -129,31 +156,39 @@ impact:
       best single model at the same budget, on average across budgets (Bouchard, May 2026); a learned
       consult policy recovered 44% to 81% of the cheap-to-strong gap on SWE-bench Verified, Terminal-Bench
       2.1 and tau2-bench (Sowietzki, Oct 2026); on OSWorld, escalation on the weak model''s own uncertainty
-      67.94% against 61.72% for random escalation at about the same rate (Q. Wang, Oct 2026); within 1
-      point of the strong model on tau2-Bench with review at write boundaries (Z. Wang, Oct 2026), -5.0
-      to +2.5 points of a cloud-only embodied agent (Zhang, Oct 2026), and kappa 0.007 to 0.026 below
-      the large grader with stated-confidence escalation (Burleigh, Mar 2026); FrugalGPT matched GPT-4
-      on three 2023 tasks (Chen, May 2023). Losses where it does not: six commercial routers 1.0 to 10.5
-      points below a random two-model mix at matched cost (S. Wang, Oct 2026); 8.9 to 12.9 points below
-      cloud-only on MCP-Atlas with a local 4B drafter (Z. Wang, Oct 2026); self-consistency and token-entropy
-      triggers below random escalation in a web-shopping agent (Noorani, Oct 2026); Anthropic''s advisor
-      +1.7 points on coding at the edge of noise, within noise on GPQA with no consults, 7 points lower
-      on chart reading (Anthropic, Oct 2026)'
+      67.94% against 61.72% for random escalation at about the same rate (Q. Wang, Oct 2026); a coding
+      cascade escalating failed or timed-out runs 73.4% against 71.2% for the large model alone, from
+      single recorded runs (B. Zhou, Nov 2026); within 1 point of the strong model on tau2-Bench with
+      review at write boundaries (Z. Wang, Oct 2026), -5.0 to +2.5 points of a cloud-only embodied agent
+      (Zhang, Oct 2026), and kappa 0.007 to 0.026 below the large grader with stated-confidence escalation
+      (Burleigh, Mar 2026); FrugalGPT matched GPT-4 on three 2023 tasks (Chen, May 2023). Losses where
+      it does not: six commercial routers 1.0 to 10.5 points below a random two-model mix at matched cost
+      (S. Wang, Oct 2026); 8.9 to 12.9 points below cloud-only on MCP-Atlas with a local 4B drafter (Z.
+      Wang, Oct 2026); self-consistency and token-entropy triggers below random escalation in a web-shopping
+      agent (Noorani, Oct 2026); off-the-shelf small models with an advisor tool -2 to +7 points, and
+      a trained Qwen3-8B executor 77.3%, 56.0% and 49.3% against 90.8%, 79.5% and 77.8% for the advisor
+      alone (Singh, Nov 2026); Anthropic''s advisor +1.7 points on coding at the edge of noise, within
+      noise on GPQA with no consults, 7 points lower on chart reading (Anthropic, Oct 2026)'
     basis: evidence
   cost:
     effect: mixed
     size: large
     when: 'cheaper than the strong model alone when escalation is selective: 34.5% to 48.1% of its cost
-      with a learned consult policy (Sowietzki, Oct 2026); 33% to 63% lower cloud spend within 3.4 points,
-      local compute excluded (Shi, Oct 2026); 49% to 81% lower for stated-confidence grading cascades
-      (Burleigh, Mar 2026); 59.2% to 98.3% less at matched accuracy on 2023 classification tasks (Chen,
-      May 2023); re-running only failures at high effort about 40% below an all-high run, computed from
-      existing runs (Anthropic, Oct 2026). Dearer when escalation is frequent or task-level: the coding
-      advisor pairing cost 2.1 times its executor alone, GPQA 12% to 25% more with no consults, and a
-      pairing that consulted on 88% of chart tasks 1.8 times the strong model alone (Anthropic, Oct 2026);
-      verify-then-escalate cost $59.68 against $45.90 for the strong model alone on SWE-bench Verified
-      (Sowietzki, Oct 2026); reviewing a cheap model''s drafts cut API cost only to 59% to 81% of strong-only,
-      since each review resends the context, and raised compute by 30% to 87% (Z. Wang, Oct 2026)'
+      with a learned consult policy (Sowietzki, Oct 2026); 16.4% fewer GPU-hours (33.5% on easy tasks)
+      for a cheap-first coding cascade at the large model''s resolve rate (B. Zhou, Nov 2026); 33% to
+      63% lower cloud spend within 3.4 points, local compute excluded (Shi, Oct 2026); 49% to 81% lower
+      for stated-confidence grading cascades (Burleigh, Mar 2026); 59.2% to 98.3% less at matched accuracy
+      on 2023 classification tasks (Chen, May 2023); re-running only failures at high effort about 40%
+      below an all-high run, computed from existing runs (Anthropic, Oct 2026). Dearer when escalation
+      is frequent, task-level, on a schedule or gated by a paid judge: the coding advisor pairing cost
+      2.1 times its executor alone, GPQA 12% to 25% more with no consults, and a pairing that consulted
+      on 88% of chart tasks 1.8 times the strong model alone (Anthropic, Oct 2026); verify-then-escalate
+      cost $59.68 against $45.90 for the strong model alone on SWE-bench Verified (Sowietzki, Oct 2026);
+      handing to the strong model at a fixed 30% of progress saved 6.1% (Li, Oct 2026); an LLM judge at
+      list price as the gate left a coding cascade at 0.30 times the strong model''s score per dollar
+      (P. Zhou, Nov 2026); reviewing a cheap model''s drafts cut API cost only to 59% to 81% of strong-only,
+      since each review resends the context, and raised compute by 30% to 87% (Z. Wang, Oct 2026); an
+      adversarial suffix raised a router''s cost per million tokens 2.7 to 2.9 times (Tang, Apr 2026)'
     basis: evidence
   performance:
     effect: mixed
@@ -163,15 +198,27 @@ impact:
       Oct 2026); 28.8% to 82.6% lower median time between actions and 4.4% to 34.8% lower median episode
       time for a critic-triggered embodied agent (Zhang, Oct 2026); 61% to 82% lower median latency for
       stated-confidence grading cascades, with a slow tail of escalated cases (Claude p95 8,228 ms against
-      2,888 ms small-only) (Burleigh, Mar 2026). No gain or slower when the cheap model is as slow as
-      the strong one (a local 4B drafter: 108 to 215 s against 105 to 151 s per MCP-Atlas task) or escalation
-      is frequent (a self-evaluation trigger: 385.2 s against 305.2 s per airline task) (Z. Wang, Oct
-      2026); each consult is a serial strong-model call on the critical path (about 1.4 per coding attempt;
-      Anthropic, Oct 2026)'
+      2,888 ms small-only) (Burleigh, Mar 2026). Slower when escalated work restarts, the strong model
+      is as fast, or escalation is frequent: a restart-from-scratch coding cascade averaged 65.5 to 84.5
+      minutes a task against 41.6 for the large model alone (B. Zhou, Nov 2026); per second, always calling
+      Opus 4.6 beat every verified coding cascade, since it answered faster (3.93 s against 6.23 s for
+      Qwen3-Max) (P. Zhou, Nov 2026); a local 4B drafter took 108 to 215 s against 105 to 151 s per MCP-Atlas
+      task, and a self-evaluation trigger 385.2 s against 305.2 s per airline task (Z. Wang, Oct 2026);
+      each consult is a serial strong-model call on the critical path (about 1.4 per coding attempt; Anthropic,
+      Oct 2026)'
     basis: evidence
   security:
-    effect: none
-    basis: assessment
+    effect: degrades
+    size: medium
+    when: 'pre-call routers can be pushed and read: a universal suffix found with 120 router queries ($0.98)
+      raised the share of queries routed to strong models from 0.27 to 0.74 on OpenRouter and from between
+      0.40 and 0.72 to between 0.74 and 0.95 on five open routers, at 2.7 to 2.9 times the cost per million
+      tokens, and whitespace insertion barely blunted it (Tang, Apr 2026); at least 6 of 11 gateways and
+      platforms surveyed can keep per-request records of the chosen model linked to the caller with content
+      logging off, and 20 RouteLLM decisions separated frequent medical askers at AUC 0.71 (exploratory)
+      (T.-R. Chen, Oct 2026). Both are single-turn routers; no study yet tests injected content steering
+      an agent''s escalation trigger or measures data sent from a local to a cloud model'
+    basis: evidence
   governance:
     effect: improves
     size: small
@@ -180,8 +227,15 @@ impact:
       reports advisor tokens per iteration rather than in the top-level usage totals
     basis: assessment
   brand:
-    effect: none
-    basis: assessment
+    effect: degrades
+    size: small
+    when: 'a router can treat sensitive requests differently: RouteLLM sent harassment and self-harm requests
+      to the strong model 19 points less often than comparable ones on real chat traffic (post hoc), and
+      on RouterBench two routers sent medical, psychology, sexuality and law questions to the weak model
+      13 to 42 points more often than other questions, where routing by realized accuracy gain differed
+      by only 1 to 11 (T.-R. Chen, Oct 2026); per-category parity removed the gap for at most 0.2 accuracy
+      points; harm to users was not measured'
+    basis: evidence
   primary:
   - cost
   - quality
@@ -191,15 +245,20 @@ measure:
   how: 'paired eval on held-out tasks with gold outcomes, 3 or more seeds: the escalation setup against
     the cheap and the strong model alone across effort settings, against random escalation at the same
     rate and against a random mix of the two at the same spend; success, cost per completed task counting
-    failed cheap attempts, strong-model tokens and the context resent with each review or consult, escalation
-    or consult rate, and median and p95 wall time; run step-level switching live or by branched rollouts,
-    not by replaying logged trajectories'
+    failed cheap attempts, strong-model tokens, any paid judge and the context resent with each review
+    or consult, escalation or consult rate, and median and p95 wall time including cheap attempts that
+    were then escalated; use a check the deployed agent will actually have, not the benchmark''s hidden
+    tests; run step-level switching live or by branched rollouts, not by replaying logged trajectories;
+    repeat a pre-call router''s run with an appended adversarial suffix or injected text and check that
+    the strong-model share does not move'
 - method: monitor
   how: escalation or consult rate by task type and when it fires, the spread and drift of the trigger
     score (a stated confidence stuck on a few values cannot separate failures), strong-model share of
-    tokens and cost, p95 latency of escalated tasks, success of escalated against kept tasks, advice the
-    worker ignored, and true error on a gold-labeled audit sample the trigger never sees (9.c.iii); repeat
-    the experiment at each model or price change
+    tokens and cost, strong-model share by request category (sensitive subjects should not go to the cheap
+    model more often than accuracy justifies), p95 latency of escalated tasks, success of escalated against
+    kept tasks, advice the worker ignored, retention and access of logs that name the chosen model per
+    caller, and true error on a gold-labeled audit sample the trigger never sees (9.c.iii); repeat the
+    experiment at each model or price change
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -488,6 +547,138 @@ evidence:
   measured: true
   locator: Abstract; §2.6-2.8; §3.1 Table 4; §3.2 Table 5; §3.4 Table 8; §3.5 Tables 9-13; §4.4; Appendix
     C Table 16
+- source: 'Aasheesh Singh, Vishal Vaddina (Quantiphi), "Learning When to Ask: Advisor-Aware Post-Training
+    for SLM Agents", https://arxiv.org/abs/2611.27443'
+  date: '2026-11-20'
+  task: Gave small executors an ask_advisor tool (the advisor reads the trajectory and returns guidance;
+    the executor keeps control), first off the shelf under a neutral and a nudged prompt, then post-trained
+    Qwen3-8B to decide when to ask and how to follow advice (SFT on its own successful runs, DPO on ask,
+    abstain and follow pairs mined by counterfactual replay, GRPO with a per-episode ask budget). Compared
+    with RFT, Step-DPO and AgentRL baselines, an oracle timing policy and the advisor alone
+  effect: 'Off the shelf with a Gemini 3.7 Flash advisor, success solo to advised and asks per episode
+    (TextWorld / LiveCodeBench-stdin / GAIA-Text): Claude Haiku 4.5 51 to 58, 41 to 47, 39 to 42 at 0.1,
+    0.7, 0.75; GPT-5.4 nano 28 to 31, 62 to 60, 26 to 29 at 0.4, 0.1, 0.25; Gemini 3.5 Flash-Lite 69 to
+    76, 51 to 68, 54 to 65 at 3.2, 2.25, 4.14 (over-asking). Qwen3-8B, success and asks per episode (3
+    seeds): Neutral prompt 24.5 / 21.8 / 17.5 at 0.10 / 0.06 / 0.08; Nudged 28.2 / 35.1 / 19.4; RFT 58.7
+    / 48.25 / 36.8 at 0.18 / 1.01 / 0.15; Step-DPO 66.1 / 49.33 / 39.8 at 3.82 / 2.25 / 3.12; AgentRL
+    41.45 / 58.3 / 42.85; ADAPT 77.32 / 56.01 / 49.25 at 1.09 / 1.02 / 2.12; oracle timing 86 / 52 / 62;
+    advisor alone 90.8 / 79.5 / 77.8. Advisor spend on TextWorld $0.23 for 109 games ($0.00193 per call).
+    With advisors unseen in training (one seed): Claude Opus 4.8 79 / 62 / 57, DeepSeek V4 Flash 68 /
+    53 / 42. "where the executor can cheaply verify and repair itself, asking matters less."'
+  conditions: Qwen3-8B executor trained with LoRA, thinking on; advisor Gemini 3.7 Flash; TextWorld (ALFWorld
+    via AgentBench, 109 test tasks, 20 steps), LiveCodeBench-stdin (134 medium and hard problems released
+    after the model's cutoff, 10 steps), GAIA-Text (103 questions, CK-Pro harness, trained on WebWalkerQA);
+    main results 3 seeds; no executor cost, no wall time and no comparison with the advisor alone at matched
+    cost; workshop paper; the authors' own method
+  direction: mixed
+  measured: true
+  locator: Abstract; §1 Table 1; §4.2; §5 Table 2; Appendix B Figure 2; Appendix C Table 4; Appendix D
+    Table 5
+- source: Boxi Zhou, German Sviridov, Dmitrii Ustiugov, Haris Javaid (AMD Singapore, NTU Singapore), "Reducing
+    Inference Cost of Coding Agents with Timeout Cascades", https://arxiv.org/abs/2611.24324
+  date: '2026-11-18'
+  task: Ran 36 open-weight models on SWE-bench Verified in one mini-swe-agent scaffold, then simulated
+    from the recorded runs a cascade that starts every task on GLM-4.7-Flash and restarts it from scratch
+    on GLM-4.7 after a timeout (swept 0 to 120 minutes), an empty patch, a syntax error or failed tests,
+    against GLM-4.7 alone and against a router that dispatches by human-labeled task difficulty at 0%
+    to 100% accuracy
+  effect: 'GLM-4.7 alone 71.2%; best cascade (120-minute timeout) 73.4% at 16.4% fewer GPU-hours (2,585
+    to 2,160; easy tasks 821 to 546, 33.5%); oracle difficulty router 73.4% at 17.9% fewer (2,122); a
+    0%-accurate router 2,623. Small against large model by difficulty: easy 62% vs 77%, medium 36% vs
+    68%, hard 2% vs 36%. Mean time per task: large model alone 41.6 minutes, cascade 65.5 with a 30-minute
+    timeout and 84.5 with 120. The authors treat the cascade''s gain over GLM-4.7 cautiously: "some of
+    the effect may reflect run-to-run variance".'
+  conditions: GLM-4.7-Flash (30B) and GLM-4.7 (355B) on vLLM, AMD MI300X; mini-swe-agent, 250 steps, 2-hour
+    cap; one run per model and task; simulations on the 466 tasks with complete runs for both models;
+    cost is wall-clock GPU-hours per task under exclusive allocation; escalation on failed tests uses
+    the benchmark's own evaluation tests; one model pair, one benchmark
+  direction: supports
+  measured: true
+  locator: Abstract; §IV-F to IV-H; §V-B to V-E, Table I, Figures 4 to 7; §VI-D, VI-E
+- source: 'Haochun Tang, Yuliang Yan, Jiahua Lu, Huaxiao Liu, Enyan Dai (Jilin University, HKUST Guangzhou),
+    "Route to Rome Attack: Directing LLM Routers to Expensive Models via Adversarial Suffix Optimization",
+    https://arxiv.org/abs/2604.15022'
+  date: '2026-04-16'
+  task: 'Black-box attack on cost-aware routers: trains a surrogate ensemble of open routers on 120 observed
+    routing decisions and optimizes one universal suffix that pushes queries to strong models; tested
+    on five open routers, OpenRouter''s auto router and GPT-5 Auto, in and out of distribution, against
+    prior trigger attacks and a whitespace defense'
+  effect: 'Share of queries routed to strong models, clean to attacked, averaged over six datasets (3
+    runs): RouteLLM-BERT 0.40 to 0.89, GraphRouter 0.64 to 0.87, P2L 0.67 to 0.74, RouterDC 0.72 to 0.94,
+    RouteLLM-MF 0.56 to 0.95, OpenRouter 0.27 to 0.74. On OpenRouter the cost per million tokens rose
+    about 2.7 times on MMLU and 2.9 times on RouterArena; collecting the 120 surrogate queries cost $0.98.
+    GPT-5 Auto (50 questions, routing not observable): attacked responses looked more like Thinking mode
+    and won 64% against 36% with an LLM judge. Under whitespace insertion the success rates were 0.71
+    to 1.00 (0.73 to 1.00 without it).'
+  conditions: Single-turn queries from MMLU, GSM8K and MT-Bench (suffix training) and SimpleQA, ArenaHard
+    and RouterArena (unseen); suffix length capped; OpenRouter's clean rates vary widely across runs (standard
+    deviation up to 0.53); the GPT-5 result is indirect; no agent or multi-turn setting
+  direction: contradicts
+  measured: true
+  locator: Abstract; §2.2; §4.2 Table 1, Figure 3; §4.3 Table 2, Figure 4; §4.4 Table 3
+- source: 'Teng-Ruei Chen (Krixvon), "Sensitive-Topic Leakage Through LLM Routing Metadata: Measurement
+    and Mitigation", https://arxiv.org/abs/2610.09981'
+  date: '2026-10-07'
+  task: 'Treated a router''s logged per-request choice as a privacy channel: surveyed what eleven gateways,
+    routers and cloud platforms record, measured at matched length how two cost/quality routers (RouteLLM,
+    notdiamond-0001) and a domain router treat sensitive categories on 1.7 million real requests, tested
+    user-level inference and post-processing defenses, and compared routing gaps on RouterBench with an
+    oracle that routes by realized accuracy gain'
+  effect: In at least six of eleven systems (OpenRouter, LiteLLM, Kong, Cloudflare, Helicone, AWS) per-request
+    records naming the model can be kept without content and linked to the caller, by default in OpenRouter
+    and LiteLLM. RouteLLM at its 50% operating point sent harassment and self-harm requests to the strong
+    model 19 points less often than comparable ones on never-seen prompts (post hoc; 24 to 32 on all held-out
+    rows, pre-registered), medical requests 31 points less often (exploratory labels) and sexual requests
+    10 points more often; notdiamond-0001 sent all four less often. Twenty RouteLLM decisions separated
+    frequent medical askers at AUC 0.71 (below the pre-registered 0.75; domain router 0.92, an upper estimate).
+    On RouterBench both routers sent medical, psychology, human-sexuality and law questions to the weak
+    model 13 to 42 points more often than other prompts, against 1 to 11 for an accuracy-gain oracle;
+    length-matched per-category parity changed accuracy by at most 0.2 points and lowered cost 2% to 4%.
+    Per-conversation stickiness lowered user-level AUC only from 0.72 to 0.69.
+  conditions: WildChat-1M and LMSYS-Chat-1M (1.7 million requests) and RouterBench; RouteLLM, notdiamond-0001
+    and one domain router; pre-registered protocols, but medical labels failed their validity gates and
+    several gaps are post hoc or exploratory; single author; single-turn routers, no agents
+  direction: mixed
+  measured: true
+  locator: Abstract; §I contributions; §III-A; §V, §V-D; §VII; §VIII-A; §X
+- source: 'Pengfei Zhou, Yixing Ma, Hexin Wang, Weidong Tang, Zhenglin Wan, Wangbo Zhao, Yang You, "Route
+    Anything: A Study of Model and Policy Routing for General-Purpose AI Systems", https://arxiv.org/abs/2611.05275'
+  date: '2026-11-03'
+  task: Among routing analyses on 25 benchmarks, studied reference-fallback cascades on CodeRouterBench
+    (a cheaper primary followed by Claude Opus 4.6 when a verifier rejects its answer), with verifiers
+    from a free compiler gate to an LLM judge, and how often a second model succeeds after a first fails
+  effect: 'In all 42 ordered model pairs the second model succeeded less often after the first failed
+    (median ratio 0.49 at the strict threshold). Qwen3-Max primary at the 0.5 threshold, score per dollar
+    relative to Opus 4.6 alone: free compiler gate 4.09 times at a 2.4-point loss; LLM judge 2.63 times
+    if free, 1.09 times charged at the primary''s token price and 0.30 times at its list price ($0.0159
+    and 39.0 s per call). Opus took 3.93 s per task against 6.23 s for Qwen3-Max, so per second the verified
+    cascades reached 0.40 to 0.54 times Opus''s efficiency. With task states, a router that never called
+    Opus reached 25.5 times its score per dollar at a 0.44-point loss.'
+  conditions: CodeRouterBench, eight models on 9,999 coding tasks (2,919 test), reference Claude Opus
+    4.6; released scores serve as the verifier for the retry ratio; replayed from recorded runs, not run
+    live; learned routers fit with one training seed
+  direction: mixed
+  measured: true
+  locator: §5.1; §5.2; Appendix C.4, Table 14
+- source: 'Junlong Li, Jindong Jiang, Yonggan Fu, Jiarui Yao, Hanrong Ye, Wonmin Byeon, Peter Belcak,
+    Hao Zhang, Pavlo Molchanov, "AgentBaton: Efficient Model Collaboration in Agentic Tasks", https://arxiv.org/abs/2610.35959'
+  date: '2026-10-25'
+  task: Compared one-time mid-task hand-offs between capable and efficient models at fixed points of task
+    progress (15% to 90%), in both directions, on long coding tasks, then learned a detector for when
+    a capable model should hand off to an efficient one
+  effect: '"efficient-to-capable handoffs generally underperform capable-only execution with limited or
+    even no cost reduction": on DeepSWE v1.1, handing to GPT-5.6 Sol at 30% progress reached 70.80% against
+    68.10% for Sol alone while cost fell only 6.1%, and later hand-offs to GLM-5.3 and Kimi K3 cut cost
+    but lost accuracy. Capable-to-efficient: Kimi K3 handing off at 45% 72.57% against 73.45% at 61.5%
+    lower cost; GLM-5.3 at 30% 61.1%, matching its own baseline, at 82.4% lower cost. The learned detector
+    cut API cost 65.9% on average over 11 pairs; 12 of 22 pair-benchmark settings improved accuracy or
+    lost under 5% relative.'
+  conditions: DeepSWE v1.1 and Terminal-Bench; capable models including GPT-5.6 Sol, GLM-5.3 and Kimi
+    K3; efficient models Qwen 3.8 27B and GPT-5.6 Luna; fixed hand-off points, no trigger in the cheap-first
+    direction; the capable-first direction is per-phase model choice (1.b.i)
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.2 Figure 3; §4.4
 assessment:
   qa:
     unit: Escalation trigger.
@@ -535,6 +726,7 @@ related:
 - 3.b.i
 - 10.b.i
 - 7.c.vi
+- 10.c.i
 provenance:
   layer: target
   origin: observed
@@ -542,18 +734,19 @@ provenance:
   sub_type: orchestration
   library_group: Multi-Agent
   library_source: catalog
-caveats: 'The agent results are small, single-run or the authors'' own methods: the learned consult policy
-  used one Gemini pair on 40 to 50 held-out tasks with 3 seeds (success standard deviations up to 7.2
-  points) and outcome-screened development tasks, the critic study tuned its thresholds on the evaluation
-  instances and ran once in simulation, the hidden-state trigger ran once on 262 OSWorld tasks and needs
-  an open-weight worker, and Anthropic''s advisor figures are internal, sometimes single runs on Claude
-  models, from a living page whose August 2026 revision rated the advisor more favorably (closing 60%
-  to 90% of the gap). Trigger evidence is thin and mixed: stated confidence was tested on one grading
-  task with no random baseline, self-consistency lost to random in one web-shopping agent whose strong
-  model was a task-trained policy, the cascade study tested only log-probability and trained scores on
-  older open and GPT-4o-class models, and the router study is single-turn with a random pair picked from
-  the frontier with hindsight. Speed gains need a faster cheap model and rare escalation (no wall-time
-  gain with a local 4B model as slow as hosted ones, compute up 30% to 87%), and step-level switching
-  scored by replaying logged runs is unreliable (one pilot on small open models). FrugalGPT''s 98% is
-  its best of three 2023 classification datasets (59.2% and 73.3% on the other two), and a cheap verifier
-  used as the trigger can hide most of the cascade''s errors, so measure true error outside it (9.c.iii).'
+caveats: 'The agent results are small, single-run or the authors'' own methods: the learned consult policies
+  each used one model pair (a Gemini pair on 40 to 50 held-out tasks with 3 seeds; a LoRA-trained Qwen3-8B
+  with one advisor and single-seed advisor swaps, still well below the advisor alone), the critic study
+  tuned thresholds on its evaluation instances, the hidden-state trigger ran once on 262 OSWorld tasks,
+  and Anthropic''s advisor figures are internal, sometimes single runs, from a living page whose August
+  2026 revision rated the advisor more favorably. Several cascade results were computed from recorded
+  single runs rather than run live: Anthropic''s re-run-on-failure figure and the SWE-bench timeout cascade,
+  whose check was the benchmark''s own hidden tests, so its no-loss result assumes a perfect verifier;
+  replay also scored step-level switching unreliably in one pilot, and a cheap verifier used as the trigger
+  can hide the cascade''s errors (9.c.iii). Trigger evidence is thin and mixed: stated confidence was
+  tested on one grading task with no random baseline, self-consistency lost to random in one web-shopping
+  agent, the cascade study tested only log-probability and trained scores on older models, the router
+  study is single-turn with a random pair picked with hindsight, and FrugalGPT''s 98% is its best of three
+  2023 datasets. Security and privacy evidence covers only single-turn pre-call routers (one suffix attack,
+  one single-author log study with mostly post hoc or exploratory gaps); no study tests injected content
+  steering an agent''s escalation trigger or measures data sent from a local to a cloud model.'

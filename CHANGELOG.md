@@ -7,6 +7,20 @@ changes, and credits whoever contributed them.
 
 ## Unreleased
 
+- 27 cards are revised from the Dec 2-11 refinements, with 121 new sources (each dated, quoted and
+  located in its entry; 71 of them contradict or are mixed on the entry): fail-soft tools (2.b.i, 3
+  new sources), bound tool output (2.c.i, 7), few-shot examples (3.a.i, 5), restructure the system
+  prompt (3.a.iv, 4), mask tools instead of removing them (3.b.ii, 5), self-discover reasoning
+  (3.c.i, 4), filesystem checkpoints (4.b.i, 4), initializer and maintainer agents (4.b.ii, 4),
+  episodic memory (4.c.i, 5), skill library (4.c.ii, 4), discrete phase separation (5.c.i, 5),
+  oracle-worker escalation (6.a.i, 6), parallel read-only tools (6.b.i, 3), LLM map-reduce (6.b.ii,
+  5), code-then-execute (6.c.i, 4), plan-then-execute (6.c.ii, 5), size run budgets (7.b.iii, 3),
+  reflection loop (7.c.i, 4), self-critique evaluator (7.c.ii, 4), graph of thought (7.c.iv, 3),
+  language agent tree search (7.c.v, 4), multi-agent debate (7.c.vi, 5), tree of thought (7.c.vii,
+  4), continuous task loop (7.d.i, 5), inversion of control (7.d.ii, 6), tune the search tool
+  (8.b.i, 4) and make the final answer extractable (9.b.i, 6). Contributed by the Mahalanobis
+  Systems maintainers.
+
 ## 0.6.0 — 2026-12-01
 
 - 33 cards are revised from the Nov 20 - Dec 1 refinements and the Nov 24 and Dec 1 reviews, with

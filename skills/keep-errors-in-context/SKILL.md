@@ -81,6 +81,7 @@ Closed frontier models now have one keep-versus-rewrite test (gpt-5.5 and claude
 - `aot-kit:tune-search-tool` (8.b.i, Tune the search tool: snippets, enough results, retries, reformulation, filters, source quality)
 - `aot-kit:vary-few-shot-examples` (3.a.ii, Avoid few-shot ruts)
 - `aot-kit:extractable-final-answer` (9.b.i, Make the final answer reliably extractable: state the format, extract robustly, force an answer at the limit)
+- `aot-kit:mask-tools-not-remove` (3.b.ii, Mask tools instead of removing them)
 - `aot-kit:filesystem-checkpoints` (4.b.i, Filesystem-based agent state and checkpoints)
 
 <!-- End of the generated part. Everything below is written by hand. -->

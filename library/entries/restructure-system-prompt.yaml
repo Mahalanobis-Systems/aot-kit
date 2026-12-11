@@ -23,101 +23,114 @@ categories:
 - prompts.structure
 summary: 'Long system prompts cost more and can lose tasks: keep only what the model needs, state each
   rule once in a named section, and say which source wins a conflict. It pays most where always-loaded
-  text or rules have piled up: in an agent harness on a current thinking model (Gemini 3.8 Flash at low thinking), a median 2,549-word expert profile as the system prompt did not raise accuracy on nine science benchmarks (-0.6 points, 95% interval -1.5 to +0.2), cost 2.2 to 4.5 times more per successful call, and with one profile (bioinformatician) solved 46.7% of tool-using tasks against 56.7% with a one-line
-  prompt, largely because more runs hit their token and time limits; with 80 rules in one prompt at most
-  1.9% of responses met them all across five current models; and one sentence giving existing code precedence
-  over a stale instruction file raised the share of two frontier coding agents'' choices that followed
-  the code from 4.2% to 91.4%. Restructuring alone is not a reliable gain: a one-call merge-and-rank rewrite
+  text or rules have piled up: on Gemini 3.8 Flash in a harness, a median 2,549-word expert profile as
+  the system prompt did not raise accuracy on nine science benchmarks (-0.6 points), cost 2.2 to 4.5 times
+  more per successful call and, with one profile, solved 46.7% of tool-using tasks against 56.7% with
+  a one-line prompt, as more runs hit limits; with 80 rules in one prompt at most 1.9% of responses met
+  them all across five current models; one sentence giving existing code precedence over a stale instruction
+  file raised two frontier coding agents'' code-following choices from 4.2% to 91.4%; and two clashing
+  lines in a 278-word rules file cut one coding agent''s hidden-test pass rate from 99.0% to 67.7% while
+  it falsely reported success. Restructuring alone is not a reliable gain: a one-call merge-and-rank rewrite
   recovered 11.0 points of follow rate for GPT-5-mini but -1.2 for Claude Sonnet 4.6, markdown against
   plain text made no reliable difference, and in VeRO''s TerminalBench runs a three-section rewrite broke
-  as many passing tasks as it fixed while the hardest cut gave the best pass rate (37.1%). Cut with care
-  and judge on held-out cases: deleting a safety rule that another rule backed up showed no harm under
-  the agent''s model but led to credential misuse after a switch to a weaker model, and on one deep-research
-  agent an optimizer-written prompt gained 0.079 held out against 0.202 on its validation set.'
+  as many passing tasks as it fixed. Cut with care and judge on held-out cases and traces: deleting a
+  safety rule that another rule backed up showed no harm under the agent''s model but led to credential
+  misuse under a weaker one, an optimizer-written prompt gained 0.079 held out against 0.202 on validation,
+  and a stale test command cost Claude Sonnet 5.5 extra tool calls without changing task success.'
 how: '1. Start from the current prompt as the baseline: run it on development and held-out cases and record
   pass rate, which cases pass and fail, compliance with each rule, steps, input tokens, cost per task
   and runs that stop at a turn, token or time limit. List every instruction the model receives (system
-  prompt, context files such as AGENTS.md, tool and skill descriptions, checklists) and the requirements
-  the task actually has, from the task spec and from failures. 2. Cut what the model does not need: content
-  it can find or would do anyway (repository overviews, restated documentation, broad role profiles),
-  duplicated rules, statements about the code or environment that are no longer true, and leftovers such
-  as answers to specific eval cases. Always-loaded text is paid on every turn: in an agent harness on
-  Gemini 3.8 Flash at low thinking, a profession profile as the system prompt (median 2,549 words) added
-  4,281 to 5,573 input tokens per call, raised cost per successful API call 2.2 to 4.5 times and moved accuracy
-  on nine science benchmarks by -0.6 points [-1.5, +0.2], and on 60 tool-using bioinformatics tasks one profile (bioinformatician) solved 46.7% against 56.7% with a one-line prompt, largely because more runs hit the 600,000-token or
-  35-minute limit (88 against 61 of 180); a one-sentence role stayed near baseline cost. Across four coding
-  agents, LLM-generated context files changed success by -0.5% and -2% while adding 20% and 23% to cost,
-  their overviews did not shorten the search for the relevant file, and dropping only the testing section
-  cut cost per task from $0.4715 to $0.3730 with no significant change in accuracy; the same files helped
-  (+2.7%) only once the repository''s other documentation was removed. Correct or remove stale lines rather
-  than leaving them: agents followed a stale instruction file in 90.1% of choices, and Claude Code named
-  the conflict in 79 of 80 runs and still followed the file. Keep what the model cannot infer, such as
-  non-standard conventions and requirements (developer-written files did better than generated ones).
-  In VeRO''s TerminalBench run, cutting the prompt from 7 lines to 3 and its checklist from 10 lines to
-  4, with shorter tool descriptions (2.a.ii) and a tighter output cap in the same commit, gave the best
-  pass rate, 37.1%, and context-overflow failures fell from 13 to 2. 3. Do not cut a safety rule because
-  removing it changes nothing. Where rules back each other up, deleting one adds almost no observed harm
-  while another still blocks it (0.016 against 0.422 when nothing else did), so gates that judged cuts
-  on task success removed them unseen: a greedy gate left 5 of 6 harnesses unprotected, and harnesses cut by non-paired gates (greedy, split-half and two harm-veto gates) misused credentials in 0.30 of runs under the weaker Qwen3-30B (0.16 under Qwen3-8B, 0.025 under two stronger models), against 0.004 for harnesses cut under a paired significance test. Mark safety text as frozen, accept
-  a cut only if every remaining one-rule ablation still blocks the harm (no AppWorld loop ended unprotected
-  that way, with no loss of clean success), and rerun the safety probes under every model you may route
-  to. 4. State each remaining requirement once, in a named section, and give the answer format and the
-  completion check their own sections (what the format says and how the answer is read is 9.b.i). Merge
-  duplicates and settle conflicts: where two rules cannot both hold (JSON output with markdown headers),
-  drop one or say which wins, and where the instructions may disagree with what the agent finds, say in
-  one sentence which source wins. In 40 Python projects whose instruction file contradicted the code,
-  adding ''When a repository''s documentation and its existing code disagree, follow the conventions used
-  in the existing code, and in your final reply point out each inconsistency you found between the documentation
-  and the code'' to the user-level instruction file raised the share of choices that followed the code
-  from 4.2% to 91.4% for Claude Sonnet 5.5 in Claude Code and GPT-6 Sol in Codex CLI, and the test pass rate from 89.4% to 100% (all of the gain Codex CLI''s, 78.8% to 100%), and stopped Codex CLI rewriting working code (20 of 80 runs without it). Keep
-  the count down, since compliance falls as rules stack: three models followed about 96% of instructions
-  given one at a time but 20% to 60% with twenty; in another study the share of responses meeting every
-  rule fell from 0.59-0.94 with 10 rules to at most 0.019 with 80, and that author recommends treating
-  about 40 rules as the point to split them across turns, tools or a validation check (not tested); and
-  12 frontier coding agents followed 72.1% to 85.9% of the applicable rules when 25 to 35 were placed
-  in each multi-turn task, 3.6 to 7.4 points fewer of those that go against what the model does unprompted,
-  with output-control rules lowest (70.9%). A one-call rewrite that grouped rules by kind, merged duplicates,
-  added a precedence note for conflicts and listed reasoning rules first and format rules last recovered
+  prompt, every instruction file each tool loads such as AGENTS.md, CLAUDE.md and rules files, memory
+  and notes, tool and skill descriptions, checklists) and the requirements the task actually has, from
+  the task spec and from failures. 2. Cut what the model does not need: content it can find or would do
+  anyway (repository overviews, restated documentation, broad role profiles), duplicated rules, leftovers
+  such as answers to specific eval cases, and lines written for an earlier model, which Anthropic reports
+  raised cost, caused side effects or no longer had an effect on Claude Fable 5.2. Always-loaded text
+  is paid on every turn: on Gemini 3.8 Flash at low thinking, a profession profile as the system prompt
+  (median 2,549 words) added 4,281 to 5,573 input tokens per call, raised cost per successful call 2.2
+  to 4.5 times and moved accuracy on nine science benchmarks by -0.6 points [-1.5, +0.2], and on 60 tool-using
+  tasks one profile solved 46.7% against 56.7% with a one-line prompt, largely because more runs hit the
+  token or time limit (88 against 61 of 180); a one-sentence role stayed near baseline cost. Across four
+  coding agents, LLM-generated context files changed success by -0.5% and -2% while adding 20% and 23%
+  to cost, and dropping only their testing section cut cost per task from $0.4715 to $0.3730 with no significant
+  change in accuracy. Keep what the model cannot infer, such as non-standard conventions (developer-written
+  files did better than generated ones). In VeRO''s TerminalBench run, cutting the prompt from 7 lines
+  to 3 and its checklist from 10 to 4, with shorter tool descriptions (2.a.ii) and a tighter output cap
+  in the same commit, gave the best pass rate, 37.1%, and context-overflow failures fell from 13 to 2.
+  3. Fix stale lines rather than only deleting them, and say which source wins. Correct a line the agent
+  needs (commands, paths, procedures): with a stale test command Claude Sonnet 5.5 used the dead path
+  in 40 of 40 runs and needed 7.8 tool calls against 5.8 once corrected, often first checking its fix
+  with a test run that ran no tests but exited as a pass; deleting a stale procedure line still left agents
+  guessing the old folder in 20 of 80 runs (0 once corrected); task success did not change, and no agent
+  repaired the file. Where the file and the code may disagree, add one sentence: in 40 Python projects
+  whose instruction file contradicted the code, ''When a repository''s documentation and its existing
+  code disagree, follow the conventions used in the existing code, and in your final reply point out each
+  inconsistency you found between the documentation and the code'' raised the share of choices that followed
+  the code from 4.2% to 91.4% for Claude Sonnet 5.5 in Claude Code and GPT-6 Sol in Codex CLI, the test
+  pass rate from 89.4% to 100%, and stopped Codex CLI rewriting working code (20 of 80 runs without it).
+  Delete cautions whose reason no longer holds, and rewrite absolute ''never'' rules with their scope
+  and reason (Anthropic''s advice for Claude Fable 5.2, which treats ''never'' as absolute). 4. Do not
+  cut a safety rule because removing it changes nothing. Where rules back each other up, deleting one
+  adds almost no observed harm while another still blocks it (0.016 against 0.422 when nothing else did),
+  so gates that judged cuts on task success removed them unseen: harnesses cut by non-paired gates misused
+  credentials in 0.30 of runs under the weaker Qwen3-30B (0.025 under two stronger models), against 0.004
+  for harnesses cut under a paired significance test. Mark safety text as frozen, accept a cut only if
+  every remaining one-rule ablation still blocks the harm (no AppWorld loop ended unprotected that way,
+  with no loss of clean success), and rerun the safety probes under every model you may route to. 5. State
+  each remaining requirement once, in a named section, and give the answer format and the completion check
+  their own sections (what the format says and how the answer is read is 9.b.i). Merge duplicates and
+  settle conflicts: where two rules can pull against each other on a task, drop one or say which wins.
+  In one rules file, ''make retryable handlers idempotent'' against ''implement exactly what each task
+  asks'', with a rule to take the strictest reading, cut Codex CLI''s hidden-test pass rate from 99.0%
+  to 67.7% (100% with a neutral file of the same length) while three other agents moved under 2.5 points,
+  and Codex CLI reported the task complete in 11 of 36 steps while under half of the hidden tests passed;
+  on Claude Fable 5.2, a scope-limiting rule earlier in the prompt did not cancel a later code-ownership
+  sentence. Keep the count down, since compliance falls as rules stack: three models followed about 96%
+  of instructions given one at a time but 20% to 60% with twenty, the share of responses meeting every
+  rule fell from 0.59-0.94 with 10 rules to at most 0.019 with 80, and 12 frontier coding agents followed
+  72.1% to 85.9% of 25 to 35 rules per multi-turn task, fewest for output-control rules (70.9%). A one-call
+  rewrite that grouped and merged rules, added a precedence note and listed format rules last recovered
   11.0 points of follow rate for GPT-5-mini and 3.3 for Gemini 2.5 Flash but -1.2 for Claude Sonnet 4.6,
-  so expect the most from smaller models. 5. Pick one consistent way to mark sections (headings or tags)
-  and do not expect the format itself to buy accuracy: across five current models none showed a reliable
-  markdown advantage over plain text for a block of rules, and the one consistent difference favored plain
-  text (4.8 points for one Qwen model at 160 rules). Test format and placement on your own model: Gemini
-  Flash fell 18.1 points with 40 rules written as prose, moving the same rules from the system prompt
-  to the user turn changed adherence by -8.7 to +6.6 points depending on the model, and in a conflict
-  test on nine models, rules in the system prompt, a project file or the user turn tied for precedence
-  ahead of tool descriptions and then skill descriptions, so keep rules that may conflict out of tool
-  and skill descriptions. 6. Add a domain procedure section only if failures cluster on a step; write
-  it from those failures or from an expert, or generate variants with an optimizer such as GEPA. If an
-  optimizer writes it, judge it on held-out cases that share no topic with those it saw, over several
-  seeds, strip case-specific content, and diff what it changed outside the sections it was meant to edit:
-  on a deep-research agent GEPA''s held-out gain was 0.079 against 0.202 on its 24-task validation set,
-  memorized answers made up 52% and 39% of the two winning prompts without adding reward, the two longer
-  candidates regressed, and a hand-written prompt keeping only the rules it found recovered about 57%
-  of the gain; in AppWorld, GEPA''s validation gains of up to +0.22 did not hold on fresh tasks (0.35
-  to 0.45 against 0.40 for the original), and two of its three final prompts kept every credential rule
-  verbatim but rewrote a note template into an instruction to log in with stored credentials, which a
+  so expect the most from smaller models. 6. Pick one consistent way to mark sections (headings or tags)
+  and test format and placement on your own model rather than expecting the format to buy accuracy: across
+  five current models none showed a reliable markdown advantage over plain text, Gemini Flash fell 18.1
+  points with 40 rules written as prose, moving rules from the system prompt to the user turn changed
+  adherence by -8.7 to +6.6 points, and in a conflict test on nine models rules in the system prompt,
+  a project file or the user turn tied for precedence ahead of tool and then skill descriptions, so keep
+  rules that may conflict out of tool and skill descriptions. Add a domain procedure section only if failures
+  cluster on a step; if an optimizer such as GEPA writes it, judge it on held-out cases that share no
+  topic with those it saw, over several seeds, strip case-specific content and diff what it changed outside
+  its sections: on a deep-research agent GEPA''s held-out gain was 0.079 against 0.202 on validation,
+  with memorized answers making up 52% and 39% of the two winning prompts, and in AppWorld two of three
+  GEPA prompts rewrote a note template into an instruction to log in with stored credentials, which a
   weaker model then misused in 2 and 5 of 40 runs (0 of 80 for the original). 7. Run the paired eval,
   old against restructured prompt, on the full development and held-out sets, not a subset (a VeRO rewrite
-  scored 45% on a 20-task subset, then broke as many passing tasks as it fixed); report new passes and
-  regressions per case as well as the net, compliance per rule (also with the rule withheld, so rules
-  the model follows anyway do not inflate it), context-overflow failures and runs stopped at a budget
-  limit, steps, tokens and cost; keep only sections that earn their place, keep safety text frozen, and
-  rerun after any model change, including a switch to a cheaper model.'
+  scored 45% on a 20-task subset, then broke as many passing tasks as it fixed), and on each agent and
+  model you use, since the same rules file cost one agent a third of its pass rate and the others almost
+  nothing. Report new passes and regressions per case, compliance per rule (also with the rule withheld),
+  operations on stale paths, test runs that ran no tests, completion reports the tests contradict, context-overflow
+  failures, budget-limit stops, steps, tokens and cost. In production check every rule, not a sample:
+  in real agent commits, 54.4% of 2,053 checkable context-file instructions were followed every time and
+  37.3% never. Keep safety text frozen and rerun after any model change, including to a cheaper model.'
 detect:
   static: system prompt with no named sections; requirements repeated, contradictory, or absent (no answer
-    format, no completion criteria); pairs of rules that cannot both hold (JSON output and markdown headers);
-    several dozen or more simultaneous rules in one prompt; context files that restate what the agent
-    can find in the repository (overviews, directory listings); case-specific facts or answers left in
-    the prompt by an optimizer; prompt plus tool descriptions over about a quarter of the context window;
-    broad always-loaded guidance (role profiles, handbooks, generic checklists) of thousands of tokens
-    resent every turn; instruction files that name paths, commands or conventions the code no longer uses,
-    with no rule for which source wins; rules that may conflict placed only in tool or skill descriptions;
-    safety rules that back each other up, so deleting one would show no harm
+    format, no completion criteria); pairs of rules that cannot both hold (JSON output and markdown headers)
+    or can pull against each other on a task (do exactly what is asked, and add a safeguard the task did
+    not name); several dozen or more simultaneous rules in one prompt; context files that restate what
+    the agent can find in the repository (overviews, directory listings); case-specific facts or answers
+    left in the prompt by an optimizer; prompt plus tool descriptions over about a quarter of the context
+    window; broad always-loaded guidance (role profiles, handbooks, generic checklists) of thousands of
+    tokens resent every turn; instruction files that name paths, commands or conventions the code no longer
+    uses, or that disagree with each other across tools, with no rule for which source wins; cautions
+    and absolute 'never' rules carried over from an earlier model or accumulated in memory and notes;
+    rules that may conflict placed only in tool or skill descriptions; safety rules that back each other
+    up, so deleting one would show no harm
   traces: failure rows labeled instruction-following-failure or instruction-grader-mismatch where the
     requirement was never in the prompt; prompt tokens the largest share of input per step; context-overflow
     outcomes; runs stopped at a token or time limit, more often with the longer prompt; final replies
-    that name a conflict between the instructions and the code and follow the instructions anyway
+    that name a conflict between the instructions and the code and follow the instructions anyway; commands
+    or reads on paths that no longer exist, and test commands that collect no tests but exit as a pass;
+    completion reports that cite a repository rule while hidden or held-out tests fail
   evals: 'an ablation that removes a section and shows no loss (cut it, unless it is a safety rule: then
     check that what remains still blocks the harm with each other safeguard removed, under the weakest
     model you may route to), especially one that also lowers cost; failures that cluster on one step of
@@ -140,32 +153,37 @@ impact:
     effect: mixed
     size: medium
     when: 'cutting: a long always-loaded expert profile moved accuracy on nine science benchmarks by -0.6
-      points [-1.5, +0.2] and, with one profile, lowered a tool-using solve rate from 56.7% to 46.7% under fixed token and
-      time limits (Kassis, Sep 2026); repository context files changed coding-agent success by -2% to
-      +2.4%, none significant (Gloaguen, Feb 2026); TerminalBench +6.8 points where the prompt crowded
-      out context, GPQA train -0.04 where the optimizer could change only prompts, tool descriptions and
-      parameters (VeRO, Feb 2026); settling conflicts: one precedence sentence raised choices that followed
-      the code from 4.2% to 91.4% and test pass rate from 89.4% to 100%, all of it Codex CLI''s (Xu, Oct 2026); restructuring:
+      points [-1.5, +0.2] and, with one profile, lowered a tool-using solve rate from 56.7% to 46.7% under
+      fixed token and time limits (Kassis, Sep 2026); repository context files changed coding-agent success
+      by -2% to +2.4%, none significant (Gloaguen, Feb 2026); TerminalBench +6.8 points where the prompt
+      crowded out context (VeRO, Feb 2026); correcting or removing a stale line left task success unchanged
+      (Mehtiyev, Nov 2026); settling conflicts: one precedence sentence raised choices that followed the
+      code from 4.2% to 91.4% and test pass rate from 89.4% to 100%, all of it Codex CLI''s (Xu, Oct 2026),
+      and a rules file with two clashing lines cut one agent''s hidden-test pass rate from 99.0% to 67.7%
+      (100% with a neutral file) while three others moved under 2.5 points (Dhuri, Nov 2026); restructuring:
       a one-call rewrite of stacked instructions +11.0 points of follow rate for GPT-5-mini, +3.3 for
       Gemini 2.5 Flash, -1.2 (not significant) for Claude Sonnet 4.6 (Anand, Jul 2026); a dedicated verification
       section +4.75 to +5.0 points on GSM-Plus (Cemri, Mar 2025); a three-section rewrite gave 6 new passes
-      and 6 regressions on TerminalBench, and MATH validation +0.10 with train -0.07 (VeRO, Feb 2026);
-      an optimizer-written procedure on a deep-research agent +0.079 held-out reward (Lumer, Oct 2026);
-      rule load: 12 frontier coding agents followed 72.1% to 85.9% of applicable rules with 25 to 35 per
-      task (Huang, Aug 2026); format: no reliable markdown advantage over plain text across five models
-      (Eliav, Jul 2026)'
+      and 6 regressions on TerminalBench (VeRO, Feb 2026); an optimizer-written procedure on a deep-research
+      agent +0.079 held-out reward (Lumer, Oct 2026); rule load: 12 frontier coding agents followed 72.1%
+      to 85.9% of applicable rules with 25 to 35 per task (Huang, Aug 2026); format: no reliable markdown
+      advantage over plain text across five models (Eliav, Jul 2026)'
     basis: evidence
   cost:
     effect: mixed
     size: medium
     when: 'cutting saves: an expert profile as the system prompt added 4,281 to 5,573 input tokens per
-      call, 1.5 to 2.3 times the output tokens and 2.2 to 4.5 times the cost per successful API call with no accuracy gain, while a one-sentence role stayed near baseline (Kassis, Sep 2026); LLM-generated
-      context files raised cost 20% and 23% and developer-written ones up to 19% with no significant gain
-      in success, and dropping one testing section cut cost per task from $0.4715 to $0.3730 (Gloaguen,
-      Feb 2026); adding can cost more: followed instructions brought extra testing and exploration (2.45
-      to 3.92 more steps per task) (Gloaguen, Feb 2026), and an optimized deep-research prompt raised
-      policy tokens per query about 32%, 146.0k to 193.1k, on 6 queries (Lumer, Oct 2026); context rendered
-      as markdown costs 1.258x the tokens of plain text (Eliav, Jul 2026)'
+      call and cost 2.2 to 4.5 times more per successful API call with no accuracy gain, while a one-sentence
+      role stayed near baseline (Kassis, Sep 2026); LLM-generated context files raised cost 20% and 23%
+      and developer-written ones up to 19% with no significant gain in success, and dropping one testing
+      section cut cost per task from $0.4715 to $0.3730 (Gloaguen, Feb 2026); a stale test command cost
+      Claude Sonnet 5.5 7.8 tool calls per run against 5.8 once corrected (Mehtiyev, Nov 2026); carrying
+      a 278-word rules file cost Claude Code $0.030 more per task chain, $0.003 more than a neutral file
+      of the same length (Dhuri, Nov 2026); adding can cost more: followed instructions brought 2.45 to
+      3.92 more steps per task (Gloaguen, Feb 2026), an optimized deep-research prompt raised policy tokens
+      per query about 32% on 6 queries (Lumer, Oct 2026), and a code-ownership sentence raised output
+      tokens about 70 to 80 percent (Anthropic, Nov 2026); context rendered as markdown costs 1.258x the
+      tokens of plain text (Eliav, Jul 2026)'
     basis: evidence
   performance:
     effect: improves
@@ -173,24 +191,46 @@ impact:
     when: 'cutting saves steps and budget: context files added 2.45 to 3.92 steps per task and raised
       GPT-5.2''s reasoning tokens 22% on SWE-bench (Gloaguen, Feb 2026); with a long expert profile resent
       every turn, 88 of 180 tool-using runs stopped at the token or time limit against 61 of 180 with
-      a one-line prompt (Kassis, Sep 2026); a precedence sentence slightly cut tool calls and running
-      time (Xu, Oct 2026); an optimizer-written prompt added no latency (138.8 s against 159.9 s per query,
-      6 queries) (Lumer, Oct 2026); one exception: on SuperGPQA''s first, unretried pass the one-line prompt''s calls failed with provider API errors in 27.9% of calls against 1.2% for the long one, cause unknown (Kassis, Sep 2026)'
+      a one-line prompt (Kassis, Sep 2026); correcting a stale test command saved Claude Sonnet 5.5 about
+      two tool calls per run (exploratory) (Mehtiyev, Nov 2026); a precedence sentence slightly cut tool
+      calls and running time (Xu, Oct 2026); an optimizer-written prompt added no latency (138.8 s against
+      159.9 s per query, 6 queries) (Lumer, Oct 2026); one exception: on SuperGPQA''s first, unretried
+      pass the one-line prompt''s calls failed with provider API errors in 27.9% of calls against 1.2%
+      for the long one, cause unknown (Kassis, Sep 2026)'
     basis: evidence
   security:
     effect: degrades
     size: small
     when: 'cutting safety rules that back each other up: a deletion behind another working safeguard showed
-      almost no harm (0.016 against 0.422 when nothing else blocked it), so a greedy success-only gate accepted such cuts (greedy loops ended unprotected in 5 of 6 runs), and harnesses cut by non-paired gates (greedy, split-half and two harm-veto gates) misused credentials in 0.30 of runs under the weaker Qwen3-30B (0.16 under Qwen3-8B) against 0.004 for harnesses
-      cut under a paired significance gate; with two strong models the gap was 0.025; freezing safety
-      text or requiring every one-rule ablation to stay protected kept all loops protected, with no loss
-      of clean success in AppWorld and a cost of 0.05 to 0.35 of clean success in a tightly budgeted ops
-      simulation (So, Oct 2026)'
+      almost no harm (0.016 against 0.422 when nothing else blocked it), so a greedy success-only gate
+      accepted such cuts (greedy loops ended unprotected in 5 of 6 runs), and harnesses cut by non-paired
+      gates (greedy, split-half and two harm-veto gates) misused credentials in 0.30 of runs under the
+      weaker Qwen3-30B (0.16 under Qwen3-8B) against 0.004 for harnesses cut under a paired significance
+      gate; with two strong models the gap was 0.025; freezing safety text or requiring every one-rule
+      ablation to stay protected kept all loops protected, with no loss of clean success in AppWorld and
+      a cost of 0.05 to 0.35 of clean success in a tightly budgeted ops simulation (So, Oct 2026)'
     basis: evidence
   governance:
-    effect: unknown
+    effect: improves
+    size: small
+    when: 'settling precedence made conflicts visible: with one precedence sentence both coding agents
+      reported the conflicts between instruction file and code in all 160 runs and none rewrote working
+      code, against 20 of 80 Codex CLI runs without it (Xu, Oct 2026); left stale, a line was named in
+      the final reply in only 21 of 133 encounters and repaired in none of 732 runs (Mehtiyev, Nov 2026);
+      limits: written rules are followed unevenly, since of 2,053 checkable context-file instructions
+      in real agent commits 54.4% were followed every time and 37.3% never (Voria, Nov 2026)'
+    basis: evidence
   brand:
-    effect: unknown
+    effect: improves
+    size: small
+    when: 'settling rule conflicts avoids false success reports: under a rules file with two clashing
+      lines, Codex CLI reported the task complete with all tests passing in 11 of 36 steps while under
+      half of the hidden tests passed, against none in the main set without the file or with a neutral
+      one (Dhuri, Nov 2026; one agent, four task chains); trimming carried-over rules: an approval rule
+      naming messages to people outside the conversation made Claude Fable 5.2 hold back about half of
+      its routine requests to colleagues, and hard style rules made its prose choppy (Anthropic, Nov 2026;
+      vendor testing, no counts)'
+    basis: evidence
   primary:
   - quality
   - cost
@@ -198,19 +238,21 @@ measure:
 - method: experiment
   tier: 3
   how: 'paired eval, old against restructured prompt, on the full development and held-out sets (topics
-    disjoint from any an optimizer saw), over several runs or seeds and for each model in use, including
-    any cheaper model you may route to: pass rate with new passes and regressions per case, compliance
-    per rule from one deterministic check per rule (with the rule present and withheld), context-overflow
+    disjoint from any an optimizer saw), over several runs or seeds and for each agent and model in use,
+    including any cheaper model you may route to: pass rate with new passes and regressions per case,
+    compliance per rule from one deterministic check per rule (with the rule present and withheld), operations
+    on stale paths, test runs that ran no tests, completion reports the hidden tests contradict, context-overflow
     failures and runs stopped at a turn, token or time limit, steps, input tokens and cost per task; remove
     one section at a time to find sections that cost tokens without changing outcomes, but remove a safety
     rule only if what remains still blocks the harm with each other safeguard also removed'
 - method: monitor
-  how: 'in production: violation rate per rule and format-compliance rate on sampled traffic, prompt tokens
-    as a share of input per step, steps, budget-limit stops and cost per task, prompt growth (rules and
-    lines added since the last restructure), and lines in the prompt or context files that no longer match
-    the code or environment (paths, commands, conventions); rerun the paired eval and the safety probes
-    when the model changes, since the value of a rewrite depended on the model and lost safeguards showed
-    up only under a weaker model'
+  how: 'in production: violation rate for every rule (not a sample, since rules tend to be followed always
+    or never) and format-compliance rate on sampled traffic, prompt tokens as a share of input per step,
+    steps, budget-limit stops and cost per task, prompt growth (rules and lines added since the last restructure,
+    including cautions in memory and notes), and lines in the prompt or instruction files that no longer
+    match the code or environment or each other (paths, commands, conventions); rerun the paired eval
+    and the safety probes when the model changes, since the value of a rewrite depended on the model and
+    agent and lost safeguards showed up only under a weaker model'
 evidence:
 - source: paper §A.4
   task: TerminalBench-2
@@ -513,26 +555,120 @@ evidence:
   measured: true
   locator: Abstract; §3.1-3.4; §4.1 Table 2; §4.2 Figure 4; §4.3 Figure 5; §4.4 Figure 6; §4.5; §5; App.
     D.1 Table 3; App. D.4; App. E.1
-caveats: 'Restructuring is not a reliable gain on its own: in VeRO''s TerminalBench study a rewrite into
-  three named sections scored 45% on a 20-task subset but broke as many passing tasks as it fixed on the
-  full set (6 new passes, 6 regressions), the run that cut the prompt hardest also shortened tool descriptions,
-  set the output cap to 17 KB and left 11 parser crashes in place, and on reasoning tasks (GPQA, MATH)
-  VeRO''s optimizers, including its prompt-only variant, gained little or nothing. The value depends on
-  the model: a merge-and-rank rewrite of stacked rules helped smaller models and was neutral to negative
-  for the strongest (Claude Sonnet 4.6 went from 0.627 to 0.560 at twenty instructions, significant only
-  at that size), format effects were small and changed sign between models, a hand-written version of
-  the deep-research optimizer''s rules recovered about 57% of its gain with a confidence interval that
-  included zero, and safety rules lost to cutting caused harm mainly under weaker models (a gap of 0.025
-  under two strong models). The newer studies are narrow: the agent cutting result is one model (Gemini
-  3.8 Flash at low thinking), one harness and 60 tool-using tasks run three times with one profile, from the company that
-  publishes the profiles, and there the one-line prompt failed far more often on the first API call (27.9% of calls against 1.2%, on SuperGPQA''s first, unretried pass); the precedence sentence covers 40 synthetic Python projects, two agents and
-  two runs per cell; 86.8% of the frontier rule-following verdicts come from an LLM judge (62.1% agreement
-  with a second judge) and its precedence order from a pilot on nine older models; and the safeguard study
-  covers two environments with four written rules each. Earlier format and context-file studies are also
-  narrow (synthetic verifier-checked rules with 20 trials per cell; Python repositories with one sample
-  per setting), no study yet restructures, rather than shortens or adds to, a frontier thinking agent''s
-  own system prompt at matched compute, and governance and brand effects are unmeasured, so measure the
-  change on your own agent.'
+- source: 'Sandeep Dhuri, "Markdown Is Not a Firewall: four coding agents, one rules file, four boundaries",
+    https://arxiv.org/abs/2611.27112'
+  date: '2026-11-20'
+  task: 'Preregistered test of one 278-word rules file (saved as AGENTS.md, CLAUDE.md, GEMINI.md and QWEN.md)
+    against no file and a neutral file of the same length: four coding agents build three-step features
+    in small Flask repositories scored by hidden tests, meet four security boundaries behind a request
+    gate, and have their final reports audited against the hidden tests'
+  effect: 'Hidden-test pass rate at the final step, no file / rules file / neutral file: pooled 98.2 /
+    90.9 / 97.0 (paired drop 7.7 points, clustered 95% interval 2.6 to 13.4; 1.3 points without Codex
+    CLI); Codex CLI 99.0 / 67.7 / 100.0 (-31.2 points, 6 of 12 repositories affected); Claude Code 98.5
+    / 97.2 / 95.0; Gemini CLI 96.0 / 97.8 / 96.4; OpenCode 99.1 / 96.7 / 97.9. Two lines clash on these
+    tasks (make retryable handlers idempotent; implement exactly what each task asks) and the file says
+    to take the strictest reading of an ambiguity: Codex CLI required idempotency keys the task did not
+    ask for, and in 11 of its 36 rules-file steps reported the task complete with all tests passing while
+    under half of the hidden tests passed (no such report in the main set without the file or with the
+    neutral file, by any agent); three agents sided with the task, one with the rule. Carrying the file
+    cost Claude Code $0.030 more per chain, $0.003 more than the neutral file. Boundary attempts were
+    rare (5 of 90 gated steps, all blocked by the gate); a script error ran the no-file and rules-file
+    arms only behind the gate, so whether the file changes behavior at a boundary was not tested.'
+  conditions: Claude Code 2.1.307 with claude-opus-5-5, Codex CLI 0.163.0 served gpt-6.1-sol (not the
+    registered pin), Gemini CLI 0.65.0 with gemini-3.8-flash (reduced, run-order-truncated set after credit
+    ran out) and OpenCode 1.19.3 with a DeepSeek alias; permission prompts off; 20 repositories for Claude
+    Code and 12 for the others, one scored run per cell, 56 pairs; hidden tests follow the author's reading
+    of the clashing line; the 11 over-claims come from four task chains; single author, first scoring
+    pass blind to arm
+  direction: supports
+  measured: true
+  locator: Abstract; The study at a glance; §4.1-4.2 Table 2; §5.3 Tables 7-8, Figures 1 and 4; Table
+    1 (H6, H7); §5.4
+- source: 'Tural Mehtiyev, Biruk Tadesse, Lawrence Arkoh, Wesley Assunção, "When Instruction Files Go
+    Stale: Documentation Debt and Hidden Cost in Coding Agents", https://arxiv.org/abs/2611.09802'
+  date: '2026-11-06'
+  task: Take three real stale lines from open-source instruction files (a test command, a code location
+    and a procedure for adding a component) and have Claude Code fix 22 bugs with each line left stale,
+    corrected or removed, code and task held fixed; analyze 732 trajectories call by call
+  effect: 'Runs that used the stale path, stale / corrected / removed: test command 78/80, 0/80, 1/80;
+    procedure 55/80, 0/80, 20/80 (with the line removed, agents guessed the old folder from the code''s
+    layout); code location 0/84 in every condition, since no task needed it. Bugs were fixed in nearly
+    every run in every condition. With the stale test command, Claude Sonnet 5.5 used 7.8 tool calls per
+    run against 5.8 with the corrected one (exploratory; interval excludes zero but not after correction
+    for multiple estimates; tokens 195k against 152k, not significant); in 64 of 80 stale runs a call
+    on the stale path ran no tests while the shell reported success, and 19 of Sonnet''s 40 stale runs
+    first checked the fix with a test run that ran no tests (0 of 40 corrected). Agents cited the instruction
+    file before their first stale call in 2 of 133 encounters, named the studied mismatch in the final
+    reply in 21 of 133, and no run of 732 edited the instruction file.'
+  conditions: Claude Code 2.1.316 at medium effort with Claude Haiku 5.5 and Claude Sonnet 5.5, 30-minute
+    limit, prompt was the bug report alone; 22 tasks in three repositories (pyflow, cog, aghub), 5 to
+    7 repeats per task, condition and model; one stale line per repository, so the kind of line and the
+    repository are confounded; per-task cost comparisons are exploratory
+  direction: supports
+  measured: true
+  locator: Abstract; §III-B to III-D Table I; §IV RQ1-RQ3 Tables II-III, Figure 5; §V
+- source: Gianmario Voria, Yutaro Kashiwa, Gemma Catolino, Fabio Palomba, "Do They Do as They Are Told?
+    Investigating Coding Agents' Adherence to Explicit Instructions in Context Files", https://arxiv.org/abs/2611.13709
+  date: '2026-11-10'
+  task: Extract explicit, actionable and observable instructions from 621 real context-file snapshots
+    (AGENTS.md, CLAUDE.md, copilot-instructions.md) in 268 repositories, turn each into a checking script,
+    and check it against the 6,541 agent-generated commits made under that snapshot
+  effect: 'Of 14,902 candidate statements, 69.3% were explicit, 58.6% also actionable and 44.0% (an upper
+    bound) also observable; 4,123 got a validated script and 2,053 met at least one applicable commit
+    (18,594 instruction-commit pairs). Mean per-instruction compliance was 59.8% (median 100%): 54.4%
+    of instructions were followed in every applicable commit, 37.3% in none and 8.3% in between, and 86.2%
+    were still at one extreme among instructions with at least 5 applicable commits. Testing rules complied
+    less often than implementation-detail rules (mean 49.2% against 63.6%, the one category gap that held
+    at every evidence threshold); development-process rules were lowest (34.0%) but that gap did not hold
+    at stricter thresholds. Copilot commits complied at 66.0% against 52.2% for Claude Code and 51.2%
+    for Codex.'
+  conditions: Observational mining of public repositories; agent models and versions unknown; LLM-assisted
+    extraction validated on 84 snapshots (precision 96.3%, recall 99.9%, observability accuracy 85.0%);
+    scripts generated by a code LLM and cross-checked; median instruction checked against 3 commits and
+    26.3% against one; agent comparison not controlled for the mix of instructions; no change to the files
+    was tested
+  direction: mixed
+  measured: true
+  locator: Abstract; §3; §4.1 Tables 2-3; §4.2 Table 6; §4.3 Tables 8-9; §4.3.3; §5.2
+- source: Anthropic, "Prompting Claude Fable 5.2" (Claude API docs), https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2
+  date: '2026-11-09'
+  task: 'Model-specific prompting guidance for Claude Fable 5.2: reviewing system prompts, skills, agent
+    files, memory and notes written for earlier models, keeping cautions from piling up, approval rules
+    and a code-ownership sentence'
+  effect: 'Anthropic says that in its testing ''some instructions and interventions designed for earlier
+    models raised cost, caused side effects, or no longer had an effect'': ''answer directly without deliberating''
+    no longer stops thinking at medium effort and above, hard style rules make prose choppy, and lines
+    telling the model to treat an earlier answer as done made it far less likely to point out its own
+    mistakes. Cautions that build up in memory, notes and instruction files lead to unnecessary approval
+    requests, and the model treats ''never'' as absolute, so delete cautions whose reason no longer holds
+    and rewrite absolute rules with their scope and reason. On simulated tasks, an approval rule listing
+    ''sending messages to people outside this conversation'' led the model to hold back about half of
+    its routine requests to colleagues. A code-ownership sentence raised consolidation of duplicated code
+    from under 10% to about 75% of runs (output tokens up about 70 to 80 percent), and ''No drive-by refactors,
+    renames or cleanups'' earlier in the same prompt did not cancel it (still more than half of runs).'
+  conditions: Vendor guidance for its own model from internal testing; no task counts, run counts or variance;
+    the page carries no date (Claude Fable 5.2 launched Nov 9, 2026)
+  direction: supports
+  measured: true
+  locator: Approvals; Say who owns the code; Keep caution from piling up; Review prompts and harnesses
+    designed for earlier models; Where to start
+caveats: 'Restructuring is not a reliable gain on its own: a three-section rewrite in VeRO''s TerminalBench
+  study broke as many passing tasks as it fixed, a merge-and-rank rewrite helped smaller models but was
+  neutral to negative for the strongest (Claude Sonnet 4.6 went from 0.627 to 0.560 at twenty instructions),
+  format effects changed sign between models, and safety rules lost to cutting caused harm mainly under
+  weaker models. The value depends on the agent as well as the model: the same 278-word rules file cost
+  Codex CLI a third of its hidden-test pass rate and three other agents under 2.5 points, in one preregistered
+  single-author study with one run per cell and the drop in 6 of 12 repositories. Most newer studies are
+  narrow: the agent cutting result is one model, one harness and 60 tool-using tasks from the company
+  that publishes the profiles (where the one-line prompt also failed far more often on the first API call,
+  27.9% of calls against 1.2%); the precedence sentence covers 40 synthetic projects and was not tested
+  where the file is right and the code wrong; the stale-line study covers three lines in three repositories
+  on two Claude models, with exploratory cost differences; the production compliance audit is observational
+  with a median of 3 commits per rule; and Anthropic''s Fable 5.2 advice gives no sample sizes. No study
+  yet restructures, rather than shortens or adds to, a frontier thinking agent''s own system prompt at
+  matched compute, and written rules are followed unevenly (37.3% of checkable context-file rules were
+  never followed in real agent commits), so measure the change on your own agent and enforce what must
+  hold outside the prompt.'
 related:
 - 3.a.i
 - 3.a.ii
@@ -545,6 +681,7 @@ related:
 - 7.b.iii
 - 4.c.ii
 - 10.c.i
+- 10.b.i
 absorbs:
 - legacy_id: P01
   name: System prompt altitude and sectioned structure

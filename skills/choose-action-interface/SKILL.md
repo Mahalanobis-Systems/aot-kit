@@ -81,6 +81,7 @@ Much of the evidence is bundled, small or self-reported: the harness study chang
 - `aot-kit:choose-retriever` (8.a.i, Choose the retriever by corpus size and question type)
 - `aot-kit:react-loop` (7.d.iii, ReAct loop)
 - `aot-kit:mask-tools-not-remove` (3.b.ii, Mask tools instead of removing them)
+- `aot-kit:inversion-of-control` (7.d.ii, Inversion of control)
 - `aot-kit:parallel-read-only-tools` (6.b.i, Parallel tool execution for read-only calls)
 - `aot-kit:skill-library` (4.c.ii, Skill library evolution)
 

@@ -24,66 +24,92 @@ categories:
 - orchestration.extra-compute
 summary: 'Train your own judge on your system''s outputs, labeled by construction, by execution or by
   agreeing stronger judges, instead of paying humans or a frontier judge for every verdict. It pays where
-  no sound check exists and a prompted judge is too weak or too costly: synthetic-only training lifted
-  a 70B judge from 75.4 to 88.3 on RewardBench, a 9B computer-use judge trained on agreement-filtered
+  no sound check exists and a prompted judge is too weak, too slow or too costly: synthetic-only training
+  lifted a 70B judge from 75.4 to 88.3 on RewardBench, a 9B computer-use judge trained on agreement-filtered
   frontier verdicts reached 86.1% on 1,019 human-labeled trajectories against 89.7% for Claude Opus 4.8
   at 30 to 60 times lower cost, and a reward model trained on execution-labeled agent runs lifted best-of-32
-  on SWE-bench Verified from 67.0% to 74.6%. The limits are the point: gains concentrate on the benchmark
-  used for selection, a verifier with nearly the same best-of-N gain as another collapsed RL training,
-  a policy optimized against its own judge drove the judge''s pass rate from 0.72 to 0.94 while true accuracy
-  stayed at 0.20, and judges sharing weights with the policy were rewritten as it trained. Keep a human-labeled
-  set the judge never trains or selects on and a small independent check inside the loop: neither the
-  agent''s score nor the judge''s agreement with humans validates the loop.'
+  on SWE-bench Verified from 67.0% to 74.6%; a 4B judge distilled from frontier verdicts turned a projected
+  73-hour frontier-judge pass over 148K coding sessions into about seven GPU-hours. The limits are the
+  point: gains concentrate on the benchmark used for selection, a verifier with nearly the same best-of-N
+  gain as another collapsed RL training, a policy optimized against its own judge drove the judge''s pass
+  rate from 0.72 to 0.94 while true accuracy stayed at 0.20, judges sharing weights with the policy were
+  rewritten as it trained, and rejecting twelve right training answers about one kind of question taught
+  a student to refuse 90% of that kind on new questions. Keep a human-labeled set the judge never trains
+  or selects on, compare the judge with the policy''s own vote (as an RL reward on closed-book questions
+  it came within 0.2 points of the answer key), and keep a small independent check inside the loop: neither
+  the agent''s score nor the judge''s agreement with humans validates the loop.'
 how: '1. Start from the baseline: a prompted judge from another model family with written criteria (7.c.iii),
-  or a sound external check where one exists (9.a.i). Price it and see what more effort or a vote buys
-  before training anything: on computer-use trajectories GPT-5.5 went from 88.99% at medium effort to
-  90.36% at xhigh, a vote of the three best judges added about a point at several times the cost, and
-  the strongest judges cost $2,300 to $4,000 for the 51,200 calls of one modest RL run. Bootstrap your
-  own judge only where that baseline disagrees with human labels too often or costs too much per call.
-  First label two small human sets: one for calibration and selection, and a locked one the judge never
-  trains or selects on (one agent-loop verifier was selected on ten anchored items and validated on locked
-  sets of 40-48); include a failure-heavy slice, where the best computer-use judge fell from 89.7% to
-  69.7%. 2. Get labels from construction, not from the judge''s opinion. Build contrastive pairs from
-  your own traces: a good output against a degraded one, such as an answer to a subtly modified instruction,
-  a sampled answer that fails a known-answer check, or an output cut to a bare opener (''Thought process:''),
-  with both orderings of every pair. For agent runs, label whole trajectories by execution (fail-to-pass
-  tests) and mix runs from several policies, on- and off-policy: one SWE reward model picked better with
-  more candidates only when trained on more than about 20k trajectories (under 5k it could get worse),
-  and the best ratio tried was two positives per negative. Where no check exists, label with an ensemble
-  of strong judges from different families and keep only near-unanimous verdicts with their reasoning
-  (one computer-use corpus kept about 85%). 3. Train the judge on these labels (fine-tune on its own verdicts
-  that match the label and iterate, or RL on verdict correctness), or tune a judge prompt against them;
-  then run a short RL pass on the cases it still gets wrong, mostly false successes (about 3.1K in one
-  study). Give it a context that holds whole trajectories (32k tokens fit 12.5% of SWE trajectories, 128k
-  99.5%). Keep its weights apart from the policy it will reward: judges sharing weights with the policy
-  were rewritten by its updates (probe AUC 0.812 to 0.630) or flipped more verdicts after training (29.9%
-  to 38.5%). Prefer a base from another family than the generator, since self-preference rises with self-recognition,
-  but check it: judges also favor any model whose mistakes resemble theirs. Where answers are checkable,
-  make the judge commit its own answer before it compares (false-positive rate on wrong answers 0.719
-  to 0.012 in one study). 4. Gate it before use: chance-corrected agreement and true- and false-positive
-  rates on the locked set and its failure-heavy slice; judge benchmarks other than the one used for selection;
-  accuracy on the generator''s outputs against equal-quality outputs from other sources; false-positive
-  rate on adversarial probes (bare openers, punctuation, padded and plausible-but-wrong answers, failed
-  runs that claim success). If it will be a training reward, also check discrimination (AUC) and calibration
-  on the policy''s own outputs, and which criteria drive its verdicts there: two SWE verifiers with nearly
-  the same best-of-N gain (+4.7 and +4.5 points) differed by 0.095 AUC, and the worse-calibrated one collapsed
-  RL. Never validate it by the agent''s downstream score: an always-pass verifier trained skills as well
-  as a valid one. 5. In the loop, control length when picking preferred outputs, track the judge''s pass
-  rate against audited accuracy, and score a small share of outputs with an independent judge, chosen
-  where the in-loop judge drifts most from its locked copy: in one image-generation study, the authors'' full repair
-  (a locked self-reward read and dense latent self-reward, with a drift-triggered controller spending
-  external scores on 1/16 of rollouts) beat a frozen external judge scoring every rollout (GenEval 0.602
-  against 0.560, at 2.91 against 10.38 seconds per step), while external scores alone on 1/16 of rollouts
-  reached 0.544. Keep a human-audited sample and an outer judge outside the loop (9.c.iii). 6.
-  Refresh on a schedule from new traces against external labels, never the judge''s own: refreshing a
-  drifted judge on its own labels gave rebounds that shrank each round (agreement peak 0.50 to 0.19 over
-  five rounds, three seeds). Promote a retrained judge only if it agrees better with the locked set, add outputs the
-  old judge wrongly accepted as negatives, and discard scores that depended on the replaced judge. 7.
-  Measure with a paired eval on the locked set against the prompted judge and against best-of-N or majority
-  vote at equal compute (9.c.ii), with cost and latency per call; grade the loop''s end quality on validity
-  measures the judge does not score (a self-judged policy halved order flips while its fable accuracy
-  fell from 56.5% to 53.4%), and report the gap between the judge''s pass rate and audited accuracy at
-  every iteration.'
+  or a sound external check where one exists (9.a.i). Price it in time as well as money, and see what
+  more effort or a vote buys before training anything: on computer-use trajectories GPT-5.5 went from
+  88.99% at medium effort to 90.36% at xhigh, a vote of the three best judges added about a point at several
+  times the cost, the strongest judges cost $2,300 to $4,000 for the 51,200 calls of one modest RL run,
+  and a frontier judge working through coding sessions took 1.77 seconds and about $6.30 per 1,000 sessions,
+  projected to 73 hours and about $1,000 per pass over 148K sessions. Bootstrap your own judge only where
+  that baseline disagrees with human labels too often or costs too much per call. First label two small
+  human sets: one for calibration and selection, and a locked one the judge never trains or selects on
+  (one agent-loop verifier was selected on ten anchored items and validated on locked sets of 40-48);
+  include a failure-heavy slice, where the best computer-use judge fell from 89.7% to 69.7%. 2. Get labels
+  from construction, not from the judge''s opinion. Build contrastive pairs from your own traces: a good
+  output against a degraded one, such as an answer to a subtly modified instruction, a sampled answer
+  that fails a known-answer check, or an output cut to a bare opener (''Thought process:''), with both
+  orderings of every pair. For agent runs, label whole trajectories by execution (fail-to-pass tests)
+  or by workflow outcomes (changes landed or abandoned) and mix runs from several policies, on- and off-policy:
+  one SWE reward model picked better with more candidates only when trained on more than about 20k trajectories
+  (under 5k it could get worse), and the best ratio tried was two positives per negative. Where no check
+  exists, label with an ensemble of strong judges from different families and keep only near-unanimous
+  verdicts with their reasoning (one computer-use corpus kept about 85%). Where answers are short and
+  comparable, try the policy''s own vote as the label before any judge: rewarding the answer that at least
+  20 of 32 untrained samples agreed on (abstaining otherwise) came 0.2 points below the answer key''s
+  reward on average over six closed-book settings (95% interval 1.1 below to 0.7 above); set the cut on
+  a labeled sample near where the policy''s answers are right half the time (one pair fell 3.4 points
+  short until the cut moved). 3. Train the judge on these labels (fine-tune on its own verdicts that match
+  the label and iterate, RL on verdict correctness, or distill frontier verdicts into a one-pass classifier:
+  a 4B LoRA judge trained on about 1,800 frontier-labeled coding sessions agreed with those labels on
+  83-85% (coding) and 91-92.5% (in-domain) of 200 held-out sessions), or tune a judge prompt against them:
+  rewriting a Claude Opus 4.8 code judge''s prompt to reproduce fail-to-pass outcomes raised chance-corrected
+  agreement on 85 held-out tasks from 0.36 to 0.60, where the best threshold picked on the test set itself
+  reached 0.42; let a teacher that sees the outcome drop labels it cannot explain from what the judge
+  sees. Then run a short RL pass on the cases it still gets wrong, mostly false successes (about 3.1K
+  in one study). Give it a context that holds whole trajectories (32k tokens fit 12.5% of SWE trajectories,
+  128k 99.5%). Keep its weights apart from the policy it will reward: judges sharing weights with the
+  policy were rewritten by its updates (probe AUC 0.812 to 0.630) or flipped more verdicts after training
+  (29.9% to 38.5%). Prefer a base from another family than the generator, since self-preference rises
+  with self-recognition, but check it: judges also favor any model whose mistakes resemble theirs. Where
+  answers are checkable, make the judge commit its own answer before it compares (false-positive rate
+  on wrong answers 0.719 to 0.012 in one study). 4. Gate it before use: chance-corrected agreement and
+  true- and false-positive rates on the locked set and its failure-heavy slice; judge benchmarks other
+  than the one used for selection; accuracy on the generator''s outputs against equal-quality outputs
+  from other sources; false-positive rate on adversarial probes (bare openers, punctuation, padded and
+  plausible-but-wrong answers, failed runs that claim success); and its rejection rate of right answers
+  by kind of question, since same-size judges that doubted one kind taught Llama students to refuse 89-98%
+  of it and a majority of five judges from four labs shared the doubt. If it will be a training reward,
+  also check discrimination (AUC) and calibration on the policy''s own outputs, and which criteria drive
+  its verdicts there: two SWE verifiers with nearly the same best-of-N gain (+4.7 and +4.5 points) differed
+  by 0.095 AUC, and the worse-calibrated one collapsed RL; a decision reward calibrated with about 100
+  labels stayed calibrated on a 1.7B policy''s own answers (ECE 0.074 against 0.141 for the same backbone
+  read through its softmax) but was overconfident on problems the policy mostly failed (mean reward 0.28
+  against 0.17 true accuracy). Never validate it by the agent''s downstream score: an always-pass verifier
+  trained skills as well as a valid one. 5. In the loop, control length when picking preferred outputs,
+  track the judge''s pass rate against audited accuracy, and score a small share of outputs with an independent
+  judge, chosen where the in-loop judge drifts most from its locked copy: in one image-generation study,
+  the authors'' full repair (a locked self-reward read and dense latent self-reward, with a drift-triggered
+  controller spending external scores on 1/16 of rollouts) beat a frozen external judge scoring every
+  rollout (GenEval 0.602 against 0.560, at 2.91 against 10.38 seconds per step), while external scores
+  alone on 1/16 of rollouts reached 0.544. Keep a human-audited sample and an outer judge outside the
+  loop (9.c.iii). 6. Refresh on a schedule from new traces against external labels, never the judge''s
+  own: refreshing a drifted judge on its own labels gave rebounds that shrank each round (agreement peak
+  0.50 to 0.19 over five rounds, three seeds). Stored labels drift too: two fresh frontier judges'' shared
+  label matched the stored frontier label on only 26.9% of 376 coding sessions. Score each refresh on
+  current traffic and keep older traffic as a separate slice: a recalibrated code judge raised agreement
+  with merge or abandon outcomes on 17 current held-out diffs from 0.16 to 0.51, while the old judge stayed
+  ahead on 16 diffs from the agent''s earlier pipeline. Promote a retrained judge only if it agrees better
+  with the locked set, add outputs the old judge wrongly accepted as negatives, and discard scores that
+  depended on the replaced judge. 7. Measure with a paired eval on the locked set against the prompted
+  judge, against best-of-N or majority vote at equal compute (9.c.ii) and, for a training reward, against
+  the policy''s own vote, with cost and wall-clock per call and per training step (a 27B decision reward
+  took 146 s of a 340 s RL step); grade the loop''s end quality on validity measures the judge does not
+  score (a self-judged policy halved order flips while its fable accuracy fell from 56.5% to 53.4%), and
+  report the gap between the judge''s pass rate and audited accuracy at every iteration.'
 detect:
   static: A pipeline that trains or prompt-tunes a judge on the system's own outputs or its own verdicts,
     with periodic refresh. Flag a judge from the same model or family as the generator, a judge that shares
@@ -92,12 +118,15 @@ detect:
     a judge validated only by the agent's downstream score.
   traces: Judge pass rate and score distribution per training or refresh iteration next to accuracy on
     an audited sample and on a small share of outputs scored by an independent judge; the judge's scores
-    on a fixed probe set over time; a widening gap, scores saturating near the top of the scale, and output
+    on a fixed probe set over time; refusal or rejection rates by kind of question; judge wall-clock per
+    call and per training step; a widening gap, scores saturating near the top of the scale, and output
     length rising across iterations.
-  evals: Chance-corrected agreement with a locked human-labeled set, including a failure-heavy slice;
-    AUC and calibration on the policy's own outputs where the judge is a reward; the judge's accuracy
-    on the generator's own outputs against equal-quality outputs from other sources; results on judge
-    benchmarks other than the one used for model selection.
+  evals: Chance-corrected agreement with a locked human-labeled set, including a failure-heavy slice and
+    a slice of older traffic; AUC and calibration on the policy's own outputs where the judge is a reward,
+    including on hard cases; the judge's accuracy on the generator's own outputs against equal-quality
+    outputs from other sources; its rejection rate of right answers by kind of question; results on judge
+    benchmarks other than the one used for model selection; the policy's own majority vote as a baseline
+    reward or selector.
   judge: An outer judge kept outside every loop, from another family, given the task contract and checked
     against humans.
   probes:
@@ -123,15 +152,21 @@ impact:
       frontier verdicts 76.7% to 86.1% on human-labeled trajectories against 89.7% for Claude Opus 4.8,
       and 39.4% to 60.2% against 69.7% on failure-heavy runs (Sun, Jul 2026); best-of-32 on SWE-bench
       Verified 51.6% to 62.0% and 67.0% to 74.6%, and added to the execution reward in RL 54.8% against
-      51.8% (Shum, Dec 2025); search with a co-evolved code reviewer found a coder passing 23 of 28 held-out
-      DeepSWE tasks against 21 of 28 with a fixed evaluator, one run (Iacob, Jun 2026). Gains that do
-      not transfer: MT-Bench human agreement 77.8 to 78.9 (Wang, Aug 2024); a self-trained 8B judge scored
-      83.0 against 69.5 on RewardBench but 30.2 against 32.3 on JudgeBench (Whitehouse, May 2025); self-play
-      against its own judge took the pass rate from 0.72 to 0.94 at 0.20 true accuracy (Zhou, Jul 2026);
-      a poorly calibrated reward model left Terminal Bench at 15.0% after RL against 30.0% with the execution
-      reward (Shum, Dec 2025); a self-judged policy halved order flips (14.3% to 6.6%) while fable accuracy
-      fell from 56.5% to 53.4% (Meurers, Oct 2026); unanchored self-reward cut held-out GenEval by 7.6
-      to 9.4 points (Chen, Oct 2026)'
+      51.8% (Shum, Dec 2025); a code judge''s prompt tuned on fail-to-pass outcomes raised chance-corrected
+      agreement from 0.36 to 0.60 on 85 held-out tasks (Shahidi, Nov 2026); a calibrated reference-free
+      decision reward lifted a 1.7B policy on MATH500 from 72.2% to 76.8% against 76.9% with the answer
+      key, one seed (Agnihotri, Nov 2026); search with a co-evolved code reviewer found a coder passing
+      23 of 28 held-out DeepSWE tasks against 21 of 28 with a fixed evaluator, one run (Iacob, Jun 2026).
+      Gains that do not transfer: MT-Bench human agreement 77.8 to 78.9 (Wang, Aug 2024); a self-trained
+      8B judge scored 83.0 against 69.5 on RewardBench but 30.2 against 32.3 on JudgeBench (Whitehouse,
+      May 2025); self-play against its own judge took the pass rate from 0.72 to 0.94 at 0.20 true accuracy
+      (Zhou, Jul 2026); a poorly calibrated reward model left Terminal Bench at 15.0% after RL against
+      30.0% with the execution reward (Shum, Dec 2025); a self-judged policy halved order flips (14.3%
+      to 6.6%) while fable accuracy fell from 56.5% to 53.4% (Meurers, Oct 2026); unanchored self-reward
+      cut held-out GenEval by 7.6 to 9.4 points (Chen, Oct 2026); students rewarded by same-size judges
+      refused 89-98% of a kind of question they knew (Llama, 35% cut), while the policy''s own vote kept
+      about nine in ten and came within 0.2 points of the answer key''s reward; Claude Sonnet 5.5 as judge
+      earned 2.0 points more than the own vote (Yue, Nov 2026)'
     basis: evidence
   cost:
     effect: mixed
@@ -144,11 +179,24 @@ impact:
       reviewer used 587M tokens to its best coder against 429M with a fixed evaluator on DeepSWE, but
       1.35 to 1.72 times fewer on Polyglot (Iacob, Jun 2026). Per call far below a frontier judge: about
       $68 against $2,300 (GPT-5.5) to $4,000 (Claude Opus 4.8) for the 51,200 judge calls of one modest
-      RL run, and $1.36 against $45 to $100 to judge 1,019 trajectories (Sun, Jul 2026)'
+      RL run, and $1.36 against $45 to $100 to judge 1,019 trajectories (Sun, Jul 2026); about 0.049 A100-hours
+      against about $6.30 of frontier-judge tokens per 1,000 coding sessions, roughly 1% of the cost at
+      the authors'' reference rate (Weng, Oct 2026). A label-free own-vote reward cost one round of 24,000
+      short samples where a judge is called up to 30,720 times per run (Yue, Nov 2026)'
     basis: evidence
   performance:
-    effect: none
-    basis: assessment
+    effect: improves
+    size: medium
+    when: 'against a frontier judge per call: a distilled 4B judge took a median 176 ms per coding session
+      on one A100 (18.1 minutes per 1,000 measured at the client, one request at a time) against 1.77
+      seconds per session for a frontier judge working as an agent (about half an hour per 1,000), turning
+      a projected 73-hour pass over 148K sessions into about seven GPU-hours (Weng, Oct 2026); a locked
+      self-judge with external scores on 1/16 of rollouts took 2.91 against 10.38 seconds per training
+      step with an external judge on every rollout (Chen, Oct 2026). Inside RL a trained judge still adds
+      time: a 27B decision reward took 146 s of a 340 s step, and a reference-free step critic stretched
+      hard-problem steps to about 13.5 minutes against about 4 with the answer key alone (Agnihotri, Nov
+      2026)'
+    basis: evidence
   security:
     effect: mixed
     size: medium
@@ -170,7 +218,10 @@ impact:
       94% correct when 20% were (Zhou, Jul 2026); a judge''s agreement with humans on human-written arguments
       did not show what drove it on the policy''s outputs, and the policy grew more consistent but not
       more valid (Meurers, Oct 2026); a drifted judge refreshed on its own labels recovered less each
-      round (agreement peak 0.50 to 0.19) (Chen, Oct 2026)'
+      round (agreement peak 0.50 to 0.19) (Chen, Oct 2026); a judge''s doubt about one kind of question
+      became a refusal rule in the policy that neither accuracy nor abstention rates revealed, and a majority
+      of five judges caused the same loss (Yue, Nov 2026); stored frontier-judge labels matched fresh
+      agreeing verdicts on only 26.9% of sessions (Weng, Oct 2026)'
     basis: evidence
   brand:
     effect: none
@@ -182,18 +233,20 @@ measure:
 - method: experiment
   tier: 3
   how: 'paired eval on a locked human-labeled set the judge never trains or selects on, with a failure-heavy
-    slice: the bootstrapped judge against the prompted judge it would replace (also at higher effort)
-    and against majority vote or best-of-N at equal compute; chance-corrected agreement, true- and false-positive
-    rates, AUC and calibration on the policy''s own outputs where it will be a reward, accuracy on the
-    generator''s own outputs against equal-quality outputs from other sources, false-positive rate on
-    adversarial probes, cost and latency per call; then the loop''s end quality graded on the same locked
-    set and on validity measures the judge does not score, never by the judge'
+    slice: the bootstrapped judge against the prompted judge it would replace (also at higher effort),
+    against majority vote or best-of-N at equal compute and, for a training reward, against the policy''s
+    own vote; chance-corrected agreement, true- and false-positive rates, rejection rate of right answers
+    by kind of question, AUC and calibration on the policy''s own outputs where it will be a reward, accuracy
+    on the generator''s own outputs against equal-quality outputs from other sources, false-positive rate
+    on adversarial probes, cost and wall-clock per call and per training step; then the loop''s end quality
+    graded on the same locked set and on validity measures the judge does not score, never by the judge'
 - method: monitor
   how: 'per training iteration and per refresh: the judge''s pass rate against accuracy on a regularly
     audited human sample and against a small share of outputs scored by an independent judge, its scores
-    on a fixed probe set, score saturation near the top of the scale, output length, and the judge''s
-    acceptance rate on the generator''s outputs against outputs from other sources; promote a retrained
-    judge only if it agrees better with the locked set'
+    on a fixed probe set, score saturation near the top of the scale, output length, refusal or rejection
+    rates by kind of question, the judge''s acceptance rate on the generator''s outputs against outputs
+    from other sources, and its agreement on current traffic kept apart from older traffic; promote a
+    retrained judge only if it agrees better with the locked set'
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -488,6 +541,103 @@ evidence:
   measured: true
   locator: Abstract; §3.1-3.2, Figures 2-5; §4.1-4.3, Tables 1-2; §5.1, Table 4; §5.2.2, Figure 7, Table
     5
+- source: 'Liang Yue, Eric A. Vance, "Blind Spots Travel, Knowledge Stays Home: What RL Inherits from
+    an LLM Judge", https://arxiv.org/abs/2611.25191'
+  date: '2026-11-18'
+  task: Train 7-8B students by GRPO to answer closed-book questions or abstain, with the reward from an
+    answer key, five reference-free judges of similar size at several strictness cuts, a five-judge majority,
+    Claude Sonnet 5.5, a judge shown the reference, hand-edited graders, or the student's own vote (the
+    answer at least 20 of 32 untrained samples agree on, else only abstaining pays); test on held-out
+    questions
+  effect: '814 runs. Verdicts on single answers stay home: on new questions 9% of a lenient judge''s extra
+    payment of wrong answers carries over, and students trained with the answer key, Sonnet or the reference-shown
+    judge pick which questions to answer about as well as the untrained student''s 32-sample vote, at
+    most a point better on average. Verdicts on a kind of question travel: at the 35% cut, Llama students
+    of four judges refuse 89-98% of former-state capitals they knew (Qwen 53-82%) and 1-6% of present-day
+    ones; setting a grader''s verdicts on twelve training answers by hand moves Llama''s refusal of unseen
+    former-state capitals from 5% to 90% at the answer key''s leniency (31% to 97% at the 35% cut); forced
+    to answer, they give the right capital for 95% (Llama) and 90% (Qwen); "Neither accuracy nor abstention
+    rate shows the loss", and a majority of five judges removes 85% and 95% of the category. The own vote,
+    pooled over six student-dataset pairs, scores 0.2 points below the answer key in true reward (95%
+    interval 1.1 below to 0.7 above), none of its 18 runs collapsed, and students refuse 9% (Qwen) and
+    11% (Llama) of the capitals; Qwen on TriviaQA was 3.4 points below until the cut was moved, and setting
+    the cut takes a labeled sample. Sonnet as judge earned 2.0 points more than the own vote and the reference-shown
+    judge 3.1 more. The own vote costs one round of 24,000 short answers; a judge is called up to 30,720
+    times per run.'
+  conditions: Qwen2.5-7B-Instruct and Llama-3.1-8B-Instruct students, LoRA, 120 GRPO steps, KL 0.2; 750
+    training questions per run from TriviaQA, PopQA or NQ-open, about 750 held-out; judges Qwen3.5-9B,
+    Mistral-Nemo-12B, Gemma-4-12B, OLMo-2-13B, Granite-3.3-8B (prompted, not trained), Claude Sonnet 5.5;
+    2,569 fresh PopQA questions; code and outputs released; two authors
+  direction: mixed
+  measured: true
+  locator: Abstract; §1; §3; §4 (A blind spot; Twelve answers decide it; A jury, Appendix G); §5, Figure
+    5, Table 2, Table 23
+- source: 'Rudransh Agnihotri, Manasvi Kapoor (FuturixAI), "Calibrated Decision Rewards: Training Language
+    Models with a Judge That Knows How Sure It Is", https://arxiv.org/abs/2611.25135'
+  date: '2026-11-18'
+  task: Use a 27B decision model (a typed question answered with a probability from one forward pass,
+    debiased over option orders and Platt-calibrated with about 100 labels on other models' answers, then
+    frozen) as a reference-free GRPO reward; compare with the answer key, a random reward and the same
+    backbone read through its softmax; track calibration on the policy's own answers and time the reward
+  effect: MATH500 72.2% to 76.8% (+4.65 points) against 76.9% with the answer key, 75.5% with the same-backbone
+    softmax judge and 72.8% with a random reward; hardest level 44.8% to 51.7%. On 25,600 on-policy samples
+    ECE 0.074 against 0.141 for the softmax judge, Brier 0.077 against 0.106, AUROC 0.956 against 0.943,
+    with a flat reward-truth gap ("no hacking"). The comparison with the softmax judge as an RL reward
+    is "unresolved" (+1.30 within noise for one seed). Trained only on problems the base model mostly
+    fails, it improved the policy by 1.9 points but trailed the answer key by 1.2 and was overconfident
+    (mean reward 0.28 against true accuracy 0.17, ECE 0.11). Scoring 256 answers (two option orders) took
+    146 s of a 340 s training step; the reference-free version asking both questions took about 13.5 minutes
+    per hard-problem step against about 4 with the answer key alone; 7.6 step questions per second on
+    one GPU.
+  conditions: Qwen3-1.7B policy, GRPO, one seed; FxAI-DM decision model (26.1B, Qwen3.8-27B backbone,
+    the authors' company's model, readout not trained on reward data); MATH, MATH500, AIME, ProcessBench;
+    calibration on PPE answers from four other models; 3,072-token answer limit; math only
+  direction: supports
+  measured: true
+  locator: Abstract; §1; §5.1-5.2, Figure 7; §5.6 Cost; §6 Limitations
+- source: 'Shervin Shahidi, James Poon, Hang Xie, Kenneth O. Xu, et al. (Meta Platforms), "AutoRefine:
+    Auto-Calibrating Code Judges from Workflow Outcomes", https://arxiv.org/abs/2611.09291'
+  date: '2026-11-06'
+  task: Rewrite a deployable code judge's prompt in a loop until it reproduces outcome labels from the
+    development workflow (fail-to-pass tests, diffs landed or abandoned), with an informed teacher that
+    sees the judge's input plus the outcome, explains each label it keeps and abstains when the outcome
+    cannot be explained; test on an execution oracle and on a deployed performance-optimization agent's
+    diffs
+  effect: 'Held-out test (85 tasks, 13 failures, mean of three replays): rubric judge Scott''s pi 0.36
+    uncalibrated, 0.33 at the threshold chosen on training, 0.60 calibrated (failure precision 0.42 to
+    0.68, pass recall 0.89 to 0.95); the best threshold picked on the test set itself gives only 0.42.
+    Pass/fail judge 0.46 to 0.54 (one replay). With 25% of merge/abandon labels flipped, the teacher cut
+    label noise from 25% to 20%. Recalibrating the deployed agent''s judge raised pi on 17 independently
+    held-out current diffs from 0.16 to 0.51 (landed recall 6/8 to 8/8; 43 current diffs: landed recall
+    12/20 to 18/20); on 16 older diffs from the agent''s earlier pipeline the previous judge stayed ahead.'
+  conditions: 'Claude Opus 4.6 agent on 579 tasks from landed diffs in one industrial monorepo (417 kept:
+    127 train, 85 validation, 85 test); Claude Opus 4.8 judges, teacher and rewriter; merge/abandon study
+    on one deployed agent, 185-diff calibration set; small test slices'
+  direction: supports
+  measured: true
+  locator: Abstract; §II; §III-B, Table I; §IV-A; §IV-B, Table II; §VI Threats to validity
+- source: 'Yuchuan Weng, Chi Liu, Xin Chen, Srinivasan Manoharan (PayPal.AI), "Our Own Jev: Typed Decisions
+    in One Forward Pass, from an In-House Judge to Open LoRA Models", https://arxiv.org/abs/2610.29052'
+  date: '2026-10-21'
+  task: 'Part I: replace a frontier LLM judge that triages about 148K agentic coding session records for
+    a training corpus with a self-hosted judge (frozen 4B or 27B backbone, rank-16 LoRA, pointer head)
+    trained on about 1,800 sessions labeled by that frontier judge, answering three typed questions in
+    one forward pass; compare agreement, speed and cost'
+  effect: 'Frontier judge: about $6.30 per 1,000 sessions and 1.77 seconds per session, projected to about
+    $1,000 and 73 hours per pass; two fresh frontier judges agreed on 376 of 500 sessions (kappa 0.72),
+    and their shared label matched the stored one on 101 (26.9%). Trained judges on 200 class-balanced
+    held-out sessions: agreement with frontier-judge labels 83-85% (coding), 91-92.5% (in-domain), 68-69.5%
+    (eight-way domain), 9.5 to 17.0 points above zero-shot, 1.5 to 3.8 points lower on the 144 sessions
+    with no training overlap; 4B and 27B not separable. Median server-side latency 176 ms (4B, one A100)
+    and 596 ms (27B) per session; measured at the client 18.1 and 26.8 minutes per 1,000; 0.049 A100-hours
+    per 1,000 for the 4B; a 73-hour pass becomes "about seven GPU-hours".'
+  conditions: agentic coding session records at one company; labels and reference from one frontier judge,
+    which disagreed with its own earlier pass on 8.5% of binary answers; 200-session held-out set, 56
+    overlapping training records; no human labels and no non-LLM classifier baseline; Part I sections
+    appear in the PDF, not the HTML version
+  direction: supports
+  measured: true
+  locator: Abstract; §1; §3.1; §4.4-4.6, Table 2, Figure 4; §10 Limitations; §11
 assessment:
   qa:
     unit: null
@@ -531,6 +681,7 @@ related:
 - 9.c.iii
 - 9.c.ii
 - 9.b.ii
+- 1.b.i
 provenance:
   layer: target
   origin: observed
@@ -539,17 +690,21 @@ provenance:
   library_group: Feedback & Iteration
   library_source: catalog
 caveats: 'Most evidence comes from judge benchmarks also used for model selection, instruction-following
-  benchmarks graded by GPT-4, or single-run agent studies; the largest human-labeled agent test (1,019
-  computer-use trajectories, one run) left the trained 9B judge at 60.2% against 69.7% for the best frontier
-  judge on failure-heavy runs, and the drift and shared-weight results come from one two-author image-generation
-  study and one 4B policy trained once. Gains shrink on strong bases: +0.6 on JudgeBench for a Qwen3-32B
-  thinking judge, which o3 still beat, and four times the parameters added 2.4 points to a trained computer-use
-  judge on failure-heavy runs; the largest self-play hacking appeared in a regime built to hold accuracy
-  low, and under natural chain-of-thought the gap between judge pass rate and true accuracy fell to 0.086-0.125.
-  A judge from another family cuts self-preference but not shared blind spots: judges favor any model
-  whose mistakes resemble theirs, errors a policy learned against one judge fooled judges of other families,
-  and judges of every family accepted failed computer-use runs that claimed success. Several methods sold
-  as label-free still used human data (Self-Rewarding''s seed evaluation examples, a ten-item anchor,
-  accepted and rejected pull requests), so treat a small human set as part of the method; and no source
-  here times a trained judge per call against a prompted frontier judge or compares its selection with
-  a plain majority vote over the generator''s samples at equal compute.'
+  benchmarks graded by GPT-4, or single-run or single-seed studies; the largest human-labeled agent test
+  (1,019 computer-use trajectories, one run) left the trained 9B judge at 60.2% against 69.7% for the
+  best frontier judge on failure-heavy runs, the only production timing of a trained judge was scored
+  against one frontier judge''s labels on 200 sessions, not humans, and the drift and shared-weight results
+  come from one two-author image-generation study and one 4B policy trained once. Gains shrink on strong
+  bases: +0.6 on JudgeBench for a Qwen3-32B thinking judge, which o3 still beat, and four times the parameters
+  added 2.4 points to a trained computer-use judge on failure-heavy runs; the largest self-play hacking
+  appeared in a regime built to hold accuracy low (under natural chain-of-thought the gap between judge
+  pass rate and true accuracy fell to 0.086-0.125), the clean calibrated-reward result is one seed on
+  math by the judge''s vendor, and the own-vote result covers closed-book short answers with 7-8B students,
+  where stronger judges still earned 2.0 to 3.1 points more. A judge from another family cuts self-preference
+  but not shared blind spots: judges favor any model whose mistakes resemble theirs, errors a policy learned
+  against one judge fooled judges of other families, judges of every family accepted failed computer-use
+  runs that claimed success, and a majority of five judges from four labs shared one doubt that students
+  turned into refusals. Several methods sold as label-free still used human data or a labeled sample (Self-Rewarding''s
+  seed evaluation examples, a ten-item anchor, accepted and rejected pull requests, the cut for the own
+  vote), so treat a small human set as part of the method; and no source compares a trained judge''s selection
+  with a plain majority vote over the generator''s samples at equal compute.'

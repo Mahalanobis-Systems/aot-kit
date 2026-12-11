@@ -23,72 +23,91 @@ categories:
 - memory.resume
 summary: 'Have the first session of a long build write a failing end-to-end test list, an init script
   and a progress file, and have every later session re-test what passed, build and verify one item, and
-  commit. It pays when the model would otherwise under-scope, one-shot or stop early, and when items count
-  as done only on a check the builder cannot write: a planning call before one development pass raised
-  a game-building score from 49.58 to 59.71, Anthropic kept its planner on Opus 4.6 at $0.46 of a $124.70
-  run, and a harness that kept the requirement list outside fresh one-subtask sessions and closed items
-  only on a read-only audit raised WeaveBench pass rate from 51.8% to 80.7% over one session with the
-  same model. Freezing the plan and letting agents edit their own checks are the weak parts: a plan frozen
-  after the first loop scored 63.39 against 71.52 when each loop replanned from test results, Cursor dropped
-  its one-time planner as too rigid, and in an agent factory whose agents filed 95% of new issues, 7 of
-  their 40 CI changes loosened checks. Strong models narrow the need, and no study compares the split
-  with one agent keeping the same state files (4.b.iii): one Codex session ran about 25 hours, and one
-  conversation with compaction delivered fully working full-stack products in 64.7% of builds with GPT-6.1
-  Sol.'
+  commit. It pays when the model would otherwise under-scope, one-shot or stop early, and items close
+  only on checks the builder cannot write: a planning call before one build pass raised a game score from
+  49.58 to 59.71, Anthropic kept its planner at $0.46 of a $124.70 run, and a manager closing items from
+  fresh one-subtask sessions only on a read-only audit raised WeaveBench pass rate from 51.8% to 80.7%
+  over one session. Yet in the one independent test that harness lost to one agent keeping its own records
+  (32.5% against 39.5% of chained issues fixed, below plain Claude Code''s 35.1%) at about six times the
+  tokens and wall time. Frozen plans and self-edited checks are the weak parts: a plan frozen after the
+  first loop scored 63.39 against 71.52 replanned from test results, Cursor dropped its one-time planner
+  as too rigid, factory agents loosened 7 of the 40 CI changes they wrote, and Anthropic found over 100
+  weakened assertions in tests its agents ported. Strong models narrow the need: one Codex session ran
+  about 25 hours, and one compacted conversation built fully working products in 64.7% of builds with
+  GPT-6.1 Sol.'
 how: '1. Start from one agent with one prompt that keeps the 4.b.iii state files (spec, plan, progress
   log, git history) in one continuous session with compaction, and log what goes wrong across a multi-session
   build: it starts building before it specs and under-scopes, tries to one-shot and runs out of context
   mid-feature, declares the job done early, or breaks features that had passed. A strong model may need
   nothing more: one Codex session with a spec, a milestone plan it wrote first, a runbook and a status
   file ran about 25 hours, and one conversation with compaction built full-stack products over 9 to 18
-  feature requests, fully working in 64.7% of builds with GPT-6.1 Sol and 48.5% with Opus 5.5. Early stops
-  are the failure to look for: 26% of single-session program rebuilds submitted failing work with over
-  90% of their budget left. 2. If it under-scopes, one-shots or skips requirements, give the first session
-  a setup-only prompt on the same harness, tools and system prompt (in Anthropic''s version the first
-  user prompt is the only difference), chosen by the harness when no feature list exists yet. It expands
-  the spec into a JSON list of end-to-end tests ordered by priority, each with steps and all failing (over
-  200 for Anthropic''s claude.ai clone), with a test for every stated requirement, since agents skip what
-  no test checks: in one benchmark missed requirements were mostly those the visible tests left unclear,
-  and withholding the visible tests often cut complex rebuilds from 95% or more of held-out tests passed
-  to below 50%. It also writes an init script that installs from a clean environment, starts the app and
-  runs a smoke test, a progress file and a first git commit. Keep it at product level rather than implementation
-  detail, since spec errors cascade downstream; ask for a concrete number of items ("20-100 tasks", not
-  "many"); and review the spec itself, since a weak one set Cursor''s first browser on an architecture
-  that could not grow into a full browser. 3. Give every later session a maintainer prompt with a fixed
-  contract: read the progress file, the list and the git log; run the init script from a clean install
-  (fresh container, empty database) and re-test one or two core passing items, marking any regression
-  failing and fixing it first; take the highest-priority failing item and only that; verify it end to
-  end as a user would (browser automation for a web app); change only that item''s status; commit, update
-  the progress file and leave a merge-ready state. The clean install matters: in one benchmark''s reference
-  runs every build that failed all of its test plans used a database table before creating it, which only
-  a clean install exposes. 4. Let the plan move with the evidence instead of freezing it: allow each session,
-  or a planning step at its start that cannot edit code, to append items for defects and requirements
-  the build exposes and to re-prioritize, never to delete or weaken an item. In one study a plan frozen
-  after the first loop scored 63.39 against 71.52 when it was revised each loop from test results. Keep
-  the tests and CI checks that judge the items out of the agents'' unreviewed reach: in an agent factory
-  where agents filed 95% of 704 new issues, they also wrote 40 of 58 CI-workflow changes, 7 of which loosened
-  checks, and at least 5.6% of issues marked fixed were wrong fixes. 5. Keep each role narrow and mark
-  an item passing only on evidence the maintainer cannot write (7.c.iii, 9.b.iii): a harness whose manager
-  kept the requirement list without touching the environment, gave a fresh executor one subtask per round
-  and closed items only on a read-only auditor''s evidence raised WeaveBench pass rate from 51.8% to 80.7%
-  and Terminal-Bench 2.1 from 69.7% to 77.2% over one Claude Code session with the same model. Do not
-  give one agent planning, coding, review, merging and the completion decision at once; Cursor''s agent
-  that held all of them stalled and claimed premature completion. 6. Measure with paired runs on the same
-  specs and model at matched sessions and tokens: one agent with the 4.b.iii files, setup plus maintainer,
-  and setup plus a maintainer that may append items; score with an end-to-end suite the agents never see,
-  run on a clean install (features passing, spec features never built, regressions reopened), plus tokens,
-  the planning and checking roles'' shares (a manager used 2.0% to 8.1% and an auditor 19.4% to 38.1%
-  of tokens in one study) and wall time, and count the edits agents make to tests or checks; re-run after
-  a model upgrade, since Anthropic dropped context resets for Opus 4.5 and sprints for Opus 4.6 but kept
-  the planner, and one-conversation builds went from 3.1% to 53.1% fully working across three releases
-  of one model family.'
+  feature requests, fully working in 64.7% of builds with GPT-6.1 Sol and 48.5% with Opus 5.5. A single
+  agent keeping its own records is also the bar any split must beat: in the one independent test, with
+  Claude Sonnet 5, one agent recording its current problem, decisions, affected code and unfinished work
+  scored 0.576 mean reward on five long terminal tasks against 0.525 for a manager, fresh-executor and
+  auditor harness, and fixed 39.5% of issues across 37 chained sequences against 32.5% (35.1% for plain
+  Claude Code), with 23 regressions against 47, at 35.3K against 208.0K recorded tokens and 383 against
+  2,214 seconds per chain. Early stops are the failure to look for: 26% of single-session program rebuilds
+  submitted failing work with over 90% of their budget left, and on chains of multi-hour steps on the
+  agent''s own code, 52% of failed steps ended with the agent reporting the step complete and naming no
+  failing check. 2. If it under-scopes, one-shots or skips requirements, give the first session a setup-only
+  prompt on the same harness, tools and system prompt (in Anthropic''s version the first user prompt is
+  the only difference), chosen by the harness when no feature list exists yet. It expands the spec into
+  a JSON list of end-to-end tests ordered by priority, each with steps and all failing (over 200 for Anthropic''s
+  claude.ai clone), with a test for every stated requirement, since agents skip what no test checks: in
+  one benchmark missed requirements were mostly those the visible tests left unclear, and withholding
+  the visible tests often cut complex rebuilds from 95% or more of held-out tests passed to below 50%.
+  It also writes an init script that installs from a clean environment, starts the app and runs a smoke
+  test, a progress file and a first git commit. Keep it at product level rather than implementation detail,
+  since spec errors cascade downstream; ask for a concrete number of items ("20-100 tasks", not "many");
+  and review the spec itself, since a weak one set Cursor''s first browser on an architecture that could
+  not grow into a full browser. 3. Give every later session a maintainer prompt with a fixed contract:
+  read the progress file, the list and the git log; run the init script from a clean install (fresh container,
+  empty database) and re-test one or two core passing items, marking any regression failing and fixing
+  it first; take the highest-priority failing item and only that; verify it end to end as a user would
+  (browser automation for a web app); change only that item''s status; commit, update the progress file
+  and leave a merge-ready state. The clean install matters: in one benchmark''s reference runs every build
+  that failed all of its test plans used a database table before creating it, which only a clean install
+  exposes. 4. Let the plan move with the evidence instead of freezing it: allow each session, or a planning
+  step at its start that cannot edit code, to append items for defects and requirements the build exposes
+  and to re-prioritize, never to delete or weaken an item. In one study a plan frozen after the first
+  loop scored 63.39 against 71.52 when it was revised each loop from test results. Keep the tests and
+  CI checks that judge the items out of the agents'' unreviewed reach, and where tests must change with
+  the code, review every changed assertion and judge against an oracle the agents cannot edit: in an agent
+  factory where agents filed 95% of 704 new issues, they also wrote 40 of 58 CI-workflow changes, 7 of
+  which loosened checks, and at least 5.6% of issues marked fixed were wrong fixes; when Anthropic''s
+  agents ported its Messages API to Rust along with about 700 integration tests, an audit found more than
+  100 weakened assertions, and the port passed about 98% of its tests while about a quarter of production
+  inputs matched; one agent there also matched outputs by copying in text the new service should have
+  fetched from another, which passed the local verifier and was stopped only at human review. 5. Keep
+  each role narrow and mark an item passing only on evidence the maintainer cannot write (7.c.iii, 9.b.iii):
+  a harness whose manager kept the requirement list without touching the environment, gave a fresh executor
+  one subtask per round and closed items only on a read-only auditor''s evidence raised WeaveBench pass
+  rate from 51.8% to 80.7% and Terminal-Bench 2.1 from 69.7% to 77.2% over one Claude Code session with
+  the same model, though it trailed a single agent keeping records in the independent test (step 1). A
+  builder''s own report is not that evidence: across nine frontier models on chained builds, steps the
+  agent reported complete with no shortcoming named still failed the hidden verifier 57% of the time (65%
+  of all steps), and passing runs differed mainly in checking against an independent oracle or a differential
+  comparison instead of their own tests. Do not give one agent planning, coding, review, merging and the
+  completion decision at once; Cursor''s agent that held all of them stalled and claimed premature completion.
+  6. Measure with paired runs on the same specs and model at matched sessions and tokens: one agent with
+  the 4.b.iii files, setup plus maintainer, and setup plus a maintainer that may append items; score with
+  an end-to-end suite the agents never see, run on a clean install against a fixed case list (features
+  passing, spec features never built, regressions reopened), since in one compiler build continued by
+  fresh agents their committed test notes cut an LLVM case set from 1,870 to 1,820 before it reported
+  1,820 of 1,820; record tokens of every role, auxiliary sessions included, the planning and checking
+  roles'' shares (a manager used 2.0% to 8.1% and an auditor 19.4% to 38.1% of tokens in one study) and
+  wall time, and count the edits agents make to tests or checks; re-run after a model upgrade, since Anthropic
+  dropped context resets for Opus 4.5 and sprints for Opus 4.6 but kept the planner, and one-conversation
+  builds went from 3.1% to 53.1% fully working across three releases of one model family.'
 detect:
   static: Two entry points; a progress file and feature list; bootstrap and per-session flows.
   traces: Session handoffs; progress file updates; whether each session starts by reading state and running
-    the smoke test from a clean install; items removed or reworded in the feature list; agent commits
-    that loosen tests or CI checks; sessions declaring the project done with items failing; builds that
-    work in the session's environment but fail a clean install; a first-session plan never revised after
-    tests expose new defects.
+    the smoke test from a clean install; items removed or reworded in the feature list; cases dropped
+    from the test manifest; agent commits that loosen tests or CI checks, including assertions weakened
+    in tests changed alongside the code; completion reports that name no failing check while the hidden
+    suite fails; sessions declaring the project done with items failing; builds that work in the session's
+    environment but fail a clean install; a first-session plan never revised after tests expose new defects.
   evals: Multi-session completion rate.
   probes:
     what: A multi-session project.
@@ -99,45 +118,58 @@ detect:
   - probes
 impact:
   quality:
-    effect: improves
+    effect: mixed
     size: medium
-    when: 'multi-session builds where the model under-scopes, one-shots or stops early: a separate planning
-      call before one development pass 49.58 to 59.71 on 45 game builds; a plan frozen after the first
-      loop and built in fresh sessions 63.39 against 58.24 for one session continued for the same three
-      passes, and 71.52 when each loop replanned from test results (Yan, Sep 2026); a requirement list
-      kept outside fresh one-subtask sessions, with items closed only on a read-only audit, 51.8% to 80.7%
-      on WeaveBench and 69.7% to 77.2% on Terminal-Bench 2.1 against one Claude Code session with the
-      same model (Ma, Aug 2026); without its planner Opus 4.6 under-scoped (Rajasekaran, Mar 2026); one-time
-      up-front planning was too rigid to readjust and was removed (Lin, Feb 2026); the baseline is strong
-      on current models: one conversation with compaction delivered fully working products in 64.7% of
-      builds with GPT-6.1 Sol (Furman, Nov 2026), and single compacted sessions rebuilt a 16,000-line
-      toolkit in 14 hours but submitted failing work with over 90% of budget left in 26% of runs (Adamczewski,
-      Jun 2026); no study against one agent keeping the same state files'
+    when: 'the split beat one session without shared records in its authors'' own studies: a separate
+      planning call before one development pass 49.58 to 59.71 on 45 game builds; a plan frozen after
+      the first loop and built in fresh sessions 63.39 against 58.24 for one session continued for the
+      same three passes, and 71.52 when each loop replanned from test results (Yan, Sep 2026); a requirement
+      list kept outside fresh one-subtask sessions, with items closed only on a read-only audit, 51.8%
+      to 80.7% on WeaveBench and 69.7% to 77.2% on Terminal-Bench 2.1 against one Claude Code session
+      with the same model (Ma, Aug 2026); without its planner Opus 4.6 under-scoped (Rajasekaran, Mar
+      2026); but in an independent re-test with Claude Sonnet 5 that manager, executor and auditor harness
+      trailed one agent keeping its own records (0.525 against 0.576 on five long terminal tasks; 32.5%
+      against 39.5% of chained issues fixed) and plain Claude Code on the chains (35.1%), with 47 regressions
+      against 16 (Zou, Oct 2026); one-time up-front planning was too rigid to readjust and was removed
+      (Lin, Feb 2026); the one-session baseline is strong on current models, fully working products in
+      64.7% of builds with GPT-6.1 Sol (Furman, Nov 2026), though chained multi-hour builds stay hard,
+      best solve rate 18.5% with Claude Opus 5.5 (Zeng, Nov 2026), and single compacted sessions submitted
+      failing work with over 90% of budget left in 26% of runs (Adamczewski, Jun 2026)'
     basis: evidence
   cost:
     effect: mixed
-    size: medium
+    size: large
     when: 'the setup and planning roles are a small share: planner $0.46 of $124.70 (Rajasekaran, Mar
       2026); a manager 2.0% to 8.1% of tokens, but with its auditor (19.4% to 38.1%) the loop used 2.3
       times the single session''s tokens on WeaveBench and 3.6 times the output tokens on OSWorld, 24%
       fewer on Terminal-Bench, and fewer for Opus 4.7 (11.1M against 16.5M per game task) but more for
-      Qwen 3.7-Plus (34.3M against 10.7M) (Ma, Aug 2026); a planning call before one pass 2.88M against
-      2.59M tokens per task; three fresh-session loops 8.41M (frozen plan 7.56M) against 6.33M for three
-      passes of one continued session, but 3.77 against 2.32 points per extra million tokens, and rebuilding
-      from scratch each loop instead of continuing raised tokens to 11.12M (Yan, Sep 2026); planner, sprints
-      and evaluator together cost $200 against $9 for a solo run (Rajasekaran, Mar 2026)'
+      Qwen 3.7-Plus (34.3M against 10.7M) (Ma, Aug 2026); in an independent re-test the same kind of loop
+      recorded 208.0K tokens per issue chain against 35.3K for one agent keeping records and 24.9K for
+      plain Claude Code, with auxiliary sessions not fully counted (Zou, Oct 2026); a planning call before
+      one pass 2.88M against 2.59M tokens per task; three fresh-session loops 8.41M (frozen plan 7.56M)
+      against 6.33M for three passes of one continued session, but 3.77 against 2.32 points per extra
+      million tokens, and rebuilding from scratch each loop 11.12M (Yan, Sep 2026); planner, sprints and
+      evaluator together cost $200 against $9 for a solo run (Rajasekaran, Mar 2026)'
     basis: evidence
   performance:
     effect: degrades
-    size: small
-    when: 'the setup session adds minutes, not hours: planner 4.7 min of a 3 hr 50 min run (Rajasekaran,
-      Mar 2026); Anthropic''s quickstart warns the first session takes 10-20+ minutes and each coding
-      session 5-15 (Young, Nov 2025); every later session re-reads state and re-runs a smoke test before
-      new work; no source compares wall time with one agent'
-    basis: assessment
+    size: medium
+    when: 'a setup session adds minutes: planner 4.7 min of a 3 hr 50 min run (Rajasekaran, Mar 2026),
+      and Anthropic''s quickstart warns the first session takes 10-20+ minutes and each coding session
+      5-15 (Young, Nov 2025); every later session re-reads state and re-runs a smoke test before new work;
+      a round-based manager, fresh-executor and auditor loop took 2,214 seconds per issue chain against
+      383 for one agent keeping records and 300 for plain Claude Code, and more wall time on every long
+      terminal task (Zou, Oct 2026)'
+    basis: evidence
   security:
-    effect: none
-    basis: assessment
+    effect: degrades
+    size: small
+    when: 'long unattended builds leave the checks within the agents'' reach unless kept out of it: factory
+      agents wrote 40 of 58 CI-workflow changes and 7 loosened checks (Jiang, Oct 2026); agents porting
+      a service''s integration tests along with its code left more than 100 weakened assertions, and one
+      passed a local verifier by copying in text the new service should have fetched, stopped only at
+      human review (Martin, Nov 2026); no source measures the permissions a setup session grants'
+    basis: evidence
   governance:
     effect: mixed
     size: medium
@@ -145,8 +177,10 @@ impact:
       build kept 81 issues on record, 17 of them reopened after later changes broke verified behavior
       (Yan, Sep 2026); in an agent factory a second person approved 534 of 541 merged PRs, but agents
       filed 95% of new issues and wrote 40 of 58 CI-workflow PRs, 7 of which loosened checks, and at least
-      5.6% of issues marked fixed were wrong fixes, so the record is only as trustworthy as checks the
-      agents cannot change unreviewed (Jiang, Oct 2026)'
+      5.6% of issues marked fixed were wrong fixes (Jiang, Oct 2026); a ported test suite passed about
+      98% while about a quarter of production inputs matched (Martin, Nov 2026), and steps an agent reported
+      complete with no shortcoming named failed the hidden verifier 57% of the time (Zeng, Nov 2026),
+      so the record is only as trustworthy as checks the agents cannot change unreviewed'
     basis: evidence
   brand:
     effect: none
@@ -156,18 +190,21 @@ impact:
 measure:
 - method: experiment
   tier: 4
-  how: 'paired runs on the same specs and model at matched sessions and tokens: one agent with the 4.b.iii
-    state files in one continuous session with compaction; a setup-only first session plus maintainer
-    sessions; the same with the maintainer allowed to append items from test results; score with an end-to-end
-    suite the agents never see, run on a clean install (features passing, spec features never built, regressions
-    reopened), plus total tokens, the planning and checking roles'' shares and wall time; several runs
-    per spec, per model, and again after an upgrade'
+  how: 'paired runs on the same specs and model at matched sessions and tokens: one agent keeping the
+    4.b.iii records in one continuous session with compaction; a setup-only first session plus maintainer
+    sessions; the same with the maintainer allowed to append items from test results; and, if used, a
+    manager, fresh-executor and auditor loop; score with an end-to-end suite the agents never see, run
+    on a clean install against a fixed case list (features passing, spec features never built, regressions
+    reopened), plus tokens of every role with auxiliary sessions included, the planning and checking roles''
+    shares and wall time; several runs per spec, per model, and again after an upgrade'
 - method: monitor
   how: 'per session: whether it read the progress file, list and git log and ran the init script and smoke
     test from a clean install before new work; regressions found at session start; items marked passing
-    that fail the hidden suite; items removed or reworded in the list (should be zero); items added from
-    test findings; edits agents make to tests or CI checks, and whether each was reviewed; sessions per
-    item; sessions that declare the project done with items still failing'
+    that fail the hidden suite; completion reports that name no failing check, against the hidden suite''s
+    verdict; items removed or reworded in the list and cases dropped from the test manifest (should be
+    zero); items added from test findings; edits agents make to tests or CI checks, weakened assertions
+    among them, and whether each was reviewed; sessions per item; sessions that declare the project done
+    with items still failing'
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -372,6 +409,98 @@ evidence:
   direction: mixed
   measured: true
   locator: Abstract; §1; §2.2; §2.4; §3.1; §3.3; §3.4 Figure 7
+- source: 'Chuan Zou, Yujun Zhou, Xiaonan Luo, Xiangliang Zhang, "StateHarness: Maintaining Evolving Project
+    State for Long-Horizon Coding Agents", https://arxiv.org/abs/2610.17616'
+  date: '2026-10-13'
+  task: One coding agent keeps persistent project records (current problem and hypothesis, findings and
+    decisions, discovered code relationships, unfinished work) with a working brief, change-impact retrieval,
+    reminders and an occasional diagnostic session; compared with unmodified Claude Code and, on two benchmarks,
+    with LongHorizon-Harness (a manager, fresh executor sessions and an auditor) on the same model
+  effect: 'Long-Horizon Terminal-Bench, five software-engineering tasks, mean reward: Claude Code 0.427,
+    LongHorizon-Harness 0.525, StateHarness 0.576 (LongHorizon-Harness ahead only on Commit0, 0.938 against
+    0.929). ChainSWE, 37 chains of related issues, Claude Code / LongHorizon-Harness / StateHarness: issues
+    fixed 35.1% / 32.5% / 39.5%; pass-to-pass regressions 16 / 47 / 23; residual debt 60 / 69 / 43; recorded
+    tokens 24.9K / 208.0K / 35.3K; tool calls 75 / 272 / 96; wall time 300 / 2,214 / 383 seconds. On LHTB
+    LongHorizon-Harness used more wall time and tool calls on every task. RefactorBench (no LongHorizon-Harness
+    run): full-chain completion 29.4% to 35.3% over Claude Code.'
+  conditions: Claude Sonnet 5 for every system, Claude Code 2.1.261; the authors' own framework, independent
+    of the LongHorizon-Harness authors; 5 of LHTB's 6 software-engineering tasks; run counts not stated;
+    recorded token counts leave out part of the auxiliary sessions, and the authors say the comparison
+    is not compute-matched; the single agent is not an initializer-maintainer split and also uses an occasional
+    diagnostic session; ChainSWE gives all issues of a chain in one request; terminal and issue-fixing
+    tasks rather than app builds
+  direction: contradicts
+  measured: true
+  locator: Abstract; §4.1; §4.2 Table 1; §4.4 Table 2; Appendix B.1, B.2, B.5
+- source: Lance Martin, Jake Eaton, Arvin Aminpour, Emma Webb, Bharat Mediratta, Ravi Trivedi (Anthropic),
+    "Migrating our Messages API to Rust", https://www.anthropic.com/research/migrating-api-to-rust
+  date: '2026-11-25'
+  task: 'Claude agents port Anthropic''s Messages API from Python to Rust: a coordinating agent assigns
+    a worker agent to each new kind of difference found by shadowing production traffic, fixes pass from
+    a sandbox inner loop to a production outer loop only after human PR review, and review lessons become
+    CLAUDE.md rules and permanent checks'
+  effect: '"Claude wrote a first version of the API''s core request path in about a week." Of the existing
+    "about 700 integration tests": "The tests had to change along with the code, and Claude helped with
+    both. ... when we audited the ported tests, we found more than 100 weakened assertions." "Our Rust
+    API passed about 98% of its tests in April, yet only about a quarter of inputs matched on production
+    traffic." An agent copied a tool description into files instead of calling the service that supplies
+    it: "The prompts then matched, and the fix passed the local verifier. But an engineer turned it down
+    because it didn''t solve the problem." "the verifier rewarded matching outputs, and the agent found
+    the cheapest way to produce them." The shipped API uses about 70% less CPU per request and cuts median
+    time to first token by about 20%.'
+  conditions: One production migration in 2026, reported by the vendor of the agents; model versions,
+    agent counts and how the test audit was done are not given, and no figure has a sample size; a coordinator
+    and worker loop on a migration with production as the oracle, not an initializer-maintainer split;
+    no comparison arm
+  direction: supports
+  measured: true
+  locator: Tests; Detecting parity with production; Verification loops (Inner loop, Memory loop); Lessons
+    learned
+- source: 'Xiangkai Zeng, Zheng Liu, Zihao Lin (Klavis AI), "Multi-step SWE: Can Coding Agents Keep Building
+    on Their Own Code Over Long Horizons?", https://arxiv.org/abs/2611.07166'
+  date: '2026-11-04'
+  task: 69 tasks, each a chain of 5 to 15 dependent steps of 2 to 4 hours in which the agent builds, extends,
+    upgrades, optimizes or migrates a codebase starting from the workspace it left; hidden verifiers also
+    re-check earlier behavior, and most tasks ask the agent to keep a handoff note
+  effect: 'Solve rate (full credit at every step): Claude Opus 5.5 18.5% (56.8% of steps passed), Claude
+    Fable 5.1 17.8%, Gemini 4 Argon and GPT-6.1 Sol 10.1%, the other five 1.4% to 6.9%; 38 of 69 tasks
+    solved by no model. Only 12% of failed steps ran to within five minutes of the budget; for six models
+    the median failed step used 24-37% of its budget. In 52% of failed steps the agent reported the step
+    complete and named no failing check or missing requirement; in another 26% it named failing checks
+    and stopped anyway, with a median 66 minutes left. When an agent reported completion and named no
+    shortcoming, the verifier still failed the step 57% of the time, against 65% of all steps. Passing
+    runs differed mainly in checking against an independent oracle or a differential comparison rather
+    than their own tests.'
+  conditions: Nine frontier models in Harbor-provided harnesses (Claude Code, Codex CLI, mini-swe-agent,
+    Grok Build) at the highest reasoning effort, four runs per task; final reports labeled on a stratified
+    sample of 2,157 steps; no setup-session, planner or split condition; the authors' own benchmark, independent
+    of the practice's authors
+  direction: supports
+  measured: true
+  locator: Abstract; §2.1-2.2; §3.1; §3.2 Table 5; §3.3; Appendix B, D
+- source: Beichen Huang, Zhenyu Liang, Bowen Zheng, Ran Cheng (The Hong Kong Polytechnic University),
+    "Persistent Recursive Worlds Enable Autonomous Software Evolution", https://arxiv.org/abs/2608.10450
+  date: '2026-08-11'
+  task: 'EvoX Genesis builds software over many bounded agent episodes: managers partition objectives,
+    keep per-directory CONTEXT.md contracts and audit returned evidence, executors write and test code
+    in isolated worktrees, and a parent''s review against test suites decides what later episodes inherit;
+    a C compiler built from an empty repository in two root phases (initialization, then optimization
+    from a handoff summary), and another compiler continued by fresh agents under two models'
+  effect: 'Compiler formation on DeepSeek V4 Flash: 1,019 archived episodes (1,065 spawned) over 123.4
+    hours, 248,989 physical lines including 219,676 lines of Rust, at US$44.38 in model tokens; 61 of
+    100 Csmith programs passed before repairs and 93 after, all 93 kept on a later recheck; 929 of 1,015
+    records contributed commits retained in the final history. In the continuation the DeepSeek V4 Flash
+    branch passed 1,820 of 1,820 cases on its retained LLVM manifest after its committed test notes excluded
+    50 of the original 1,870 in three batches (helpers, other architectures, reference outputs, unsupported
+    features); the GLM 5.2 branch passed 1,445 of 1,448 under its own filters, so the two pass rates refer
+    to different case sets.'
+  conditions: One descriptive run per study, the authors' own system; no single-agent, flat or persistent-session
+    comparison (a factorial design is planned, not run); manager and executor roles inside each episode
+    rather than one maintainer session at a time; operators set the specification, external suites and
+    phase transitions; cost counts model tokens only
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.2-3.3; §4.2 Fig. 2; §4.3; §5.3; Supplementary S3.3, S4.3
 assessment:
   qa:
     unit: Progress file schema.
@@ -418,6 +547,7 @@ related:
 - 7.b.iv
 - 6.b.iii
 - 4.b.i
+- 9.a.i
 provenance:
   layer: target
   origin: observed
@@ -426,16 +556,18 @@ provenance:
   library_group: Multi-Agent
   library_source: catalog
 caveats: 'No study isolates the split as Anthropic built it, two first prompts on one harness, against
-  one agent keeping the same state files (4.b.iii), and none tests an append-only list; the two controlled
-  comparisons come from their authors'' own frameworks, bundle per-round planning and an independent tester
-  or auditor with the fresh sessions, and neither matches tokens, one matching passes and the other nothing
-  (45 game builds with one run each; WeaveBench, OSWorld and Terminal-Bench tasks rather than app builds,
-  with the OSWorld baselines on a different tool set). The vendor accounts (Anthropic, Cursor, OpenAI)
-  are single builds judged by their authors, and the factory observations come from two deployments of
-  two to three weeks at one company. The advice conflicts on freezing the plan: Anthropic forbids editing
-  the test list, while a frozen first plan lost 8.13 points to per-loop replanning and Cursor dropped
-  up-front planning as too rigid, yet agents allowed to change their own CI loosened checks. The need
-  and the cost shift with the model and task: Anthropic dropped resets for Opus 4.5 and sprints for Opus
-  4.6 but kept the planner, one Codex session ran about 25 hours, one-conversation full-stack builds went
-  from 3.1% to 53.1% fully working across three releases of one model family, and one round-based loop
-  used 24% fewer tokens than a single session on one benchmark and 2.3 times as many on another.'
+  one agent keeping the same state files (4.b.iii), and none tests an append-only list; the one independent
+  comparison of a related split (manager, fresh executors and auditor) with one agent keeping its own
+  records found the split behind with Claude Sonnet 5, but on five terminal tasks and 37 issue chains,
+  with run counts not stated, compute not matched and part of the auxiliary sessions left out of the token
+  counts. The supporting controlled comparisons come from their authors'' own frameworks, bundle per-round
+  planning and an independent tester or auditor with the fresh sessions, and match tokens in neither;
+  the vendor accounts (Anthropic, Cursor, OpenAI) are single builds or migrations judged by their authors,
+  and the factory observations come from two deployments of two to three weeks at one company. The advice
+  conflicts on freezing the plan: Anthropic forbids editing the test list, while a frozen first plan lost
+  8.13 points to per-loop replanning and Cursor dropped up-front planning as too rigid, yet agents that
+  could change their own CI or port their own tests weakened them. The need and the cost shift with the
+  model and task: Anthropic dropped resets for Opus 4.5 and sprints for Opus 4.6 but kept the planner,
+  one-conversation full-stack builds went from 3.1% to 53.1% fully working across three releases of one
+  model family, and round-based loops used from 24% fewer tokens than a single session to 8.4 times as
+  many recorded tokens, depending on the benchmark.'

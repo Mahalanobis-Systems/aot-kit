@@ -26,13 +26,16 @@ summary: 'Replace one reasoning chain with a search: the model proposes several 
   search keeps the best or backtracks. It pays on narrow tasks where early steps decide the outcome and
   partial states can be judged reliably: Game of 24 rose from 4% with CoT to 74% on GPT-4, ToT with a
   rule check on each step reached 81.8% against 75.6% for 8-sample self-consistency on Qwen3-8B at similar
-  tokens, and on open-weight thinking models beam search over thinking steps scored by a hidden-state
-  probe beat 256-sample self-consistency on all 15 model and benchmark pairs with 19.7% to 68.5% fewer
-  tokens. Against cheaper baselines the gain often disappears: tree search needed an evaluator at least
-  90% accurate to beat re-ranking, PRM-guided tree search showed no significant gain over best-of-N despite
-  higher cost, DeepSeek-V3.2 with thinking on solved 92% of Game of 24 in one call against 30% for ToT
-  with thinking off, and on Blocksworld GPT-5 alone solved every instance it was given while Qwen3-14B
-  needed ToT with thinking on (47 of 50, against 23 in one call) at 330k tokens per instance. Its authors
+  tokens, beam search over thinking steps scored by a hidden-state probe beat 256-sample self-consistency
+  on all 15 open-weight model and benchmark pairs with 19.7% to 68.5% fewer tokens, and a search that
+  caps the nodes kept at each depth but can still back up beat best-of-N by 6.9 to 7.7 points on Qwen3
+  with fewer generator tokens. It needs a low-noise scorer: tree search needed an evaluator at least 90%
+  accurate to beat re-ranking, PRM-guided tree search showed no significant gain over best-of-N despite
+  higher cost, beams ranked by the model''s own perplexity gained nothing at any width, and a math step
+  verifier used on science, commonsense and logic questions left beam search below a single sample. Stronger
+  models need it less: DeepSeek-V3.2 with thinking on solved 92% of Game of 24 in one call against 30%
+  for ToT with thinking off, and on Blocksworld GPT-5 alone solved every instance it was given while Qwen3-14B
+  needed ToT with thinking on (47 of 50, against 23 in one call) at 330k tokens per instance; its authors
   put the cost at 5 to 100 times the generated tokens of CoT.'
 how: '1. Start from the cheap baselines on your own items: the same model in one call with thinking on
   or higher effort (1.b.i), and self-consistency or best-of-N at the same token budget (9.c.ii); consider
@@ -50,42 +53,66 @@ how: '1. Start from the cheap baselines on your own items: the same model in one
   exact arithmetic, state-transition and test checks on each step, ToT on Qwen3-8B averaged 81.8% over
   five tasks against 75.6% for 8-sample self-consistency, at 7.0k against 6.5k generated tokens), then
   a trained verifier, then the model''s own value or vote. Measure the evaluator''s ranking accuracy on
-  labeled partial solutions before wiring it in; tree search needed at least 90% to beat re-ranking. 4.
-  Use a search that can back up: depth-first or best-first with pruning of states rated impossible, not
-  a fixed-depth breadth-first pass (ToT''s BFS won 9.47% of 5-number Countdown games against 60.00% for
-  MCTS). When the checker can name the earlier decisions that make a state fail, jump back to the latest
-  of them and cache the failing combination rather than revising the last step: against ToT on Qwen3-8B
-  that raised mean success from 81.8% to 84.2% with 12.0 instead of 19.0 verifier calls. Cap nodes, tokens
-  and wall-clock, stop on the first verified solution, and return a fallback answer when the search ends
-  empty. 5. On an open-weight thinking model you serve yourself, search inside the reasoning trace rather
-  than across prompts: split the thinking at paragraph breaks, score each prefix with a small probe on
-  the model''s hidden states trained on labeled traces, and at fixed intervals (every 200 tokens in one
-  study) prune the lowest-scoring traces and branch from the best prefixes so the children share their
-  KV cache, starting only after enough reasoning has accumulated (12,000 tokens there). With 256 traces
-  per question this beat 256-sample self-consistency on all 15 model and benchmark pairs (HMMT-24 on Qwen3-4B-Thinking
-  50.8 to 65.0) with 19.7% to 68.5% fewer tokens; it needs hidden-state access, so it does not apply to
-  API-only models. 6. Branch only where a step needs it: a cheap check before each expansion cut ToT beam-search
+  labeled partial solutions before wiring it in; tree search needed at least 90% to beat re-ranking. Do
+  not rank candidates by the model''s own perplexity: on three 7B models over ten subjects that gained
+  nothing at any beam width (+0.1, -5.4 and -3.9 points at width 4), where a step PRM with the same models
+  and search gained 3.4 to 8.9 points. Check a trained verifier on your own domain, and prefer one that
+  predicts whether a prefix can still reach a correct answer over one that grades only the last step:
+  on a 1.5B model, beam search scored by a math step PRM beat one sample on MATH (77.4 against 70.6) but
+  fell below it on science, commonsense and logic questions (ScienceQA 44.8 against 56.0), while scoring
+  prefixes by a trained predictor of their chance of success averaged 58.7 against 46.0 over five benchmarks,
+  with fewer tokens. Before widening a beam, pilot width 2 against width 1 on labeled items and widen
+  only while it helps (the authors'' advice: a noisier scorer supports a narrower beam). 4. Use a search
+  that can back up: depth-first or best-first with pruning of states rated impossible, not a fixed-depth
+  breadth-first pass (ToT''s BFS won 9.47% of 5-number Countdown games against 60.00% for MCTS). Bound
+  how the tree grows: cap the nodes kept at each depth and expand only at or below the deepest full layer,
+  so the search still backtracks but grows linearly with depth instead of spending its budget on shallow
+  layers. With Qwen3-8B and Qwen3-14B proposing with thinking off and verifying with thinking on, that
+  beat best-of-N by 7.7 and 6.9 points on average with 16% and 18% fewer generator tokens, where MCTS
+  used 2.8 and 3.2 times best-of-N''s tokens for 4.3 and 2.4 points; at matched tokens on Qwen3-14B the
+  capped search without its optional extras scored 41.7 against 41.3 for beam search and 39.4 for best-of-N.
+  When the checker can name the earlier decisions that make a state fail, jump back to the latest of them
+  and cache the failing combination rather than revising the last step: against ToT on Qwen3-8B that raised
+  mean success from 81.8% to 84.2% with 12.0 instead of 19.0 verifier calls. Cap nodes, tokens and wall-clock,
+  stop on the first verified solution, and return a fallback answer when the search ends empty. 5. On
+  an open-weight thinking model you serve yourself, search inside the reasoning trace rather than across
+  prompts: split the thinking at paragraph breaks, score each prefix with a small probe on the model''s
+  hidden states trained on labeled traces, and at fixed intervals (every 200 tokens in one study) prune
+  the lowest-scoring traces and branch from the best prefixes so the children share their KV cache, starting
+  only after enough reasoning has accumulated (12,000 tokens there). With 256 traces per question this
+  beat 256-sample self-consistency on all 15 model and benchmark pairs (HMMT-24 on Qwen3-4B-Thinking 50.8
+  to 65.0) with 19.7% to 68.5% fewer tokens; it needs hidden-state access, so it does not apply to API-only
+  models. 6. Branch only where a step needs it: a cheap check before each expansion cut ToT beam-search
   output tokens by 78.3% and 78.9% on Qwen3-32B, at accuracy 0.97 and 0.86 against 0.98 and 0.87, but
-  on LLaMA3-8B the cuts were 37.8% to 73.4% with accuracy drops, so re-check accuracy on your model. Run
-  the b expansions and their evaluations in parallel, and to cut wall time expand the likely next branches
-  before the evaluator returns and end deep straggler branches early: across four ToT and MCTS algorithms
-  that gave average speedups of 1.8 to 3 times for depth-first and 1.2 to 1.9 times for breadth-first
-  search, with average accuracy unchanged or slightly higher. 7. Measure on held-out items with ground
-  truth the search never sees: accuracy against both baselines at matched tokens, split by difficulty,
-  plus tokens, LLM and verifier calls, p50 and p95 latency, and the share of searches that end without
-  a solution.'
+  on LLaMA3-8B the cuts were 37.8% to 73.4% with accuracy drops, so re-check accuracy on your model. A
+  signal that costs no extra call: give fewer children to steps whose sibling candidates are near-duplicates
+  and the full width where they differ; on Qwen3-32B that cut beam-search tokens by 21.6% to 27.1% at
+  comparable accuracy, and on GPT-4o, using the spread of PRM scores in place of embeddings, by 24.6%
+  to 47.7%, though single cells fell (MCTS on AIME24 with Qwen3-32B, 26.67 to 23.33). Run the b expansions
+  and their evaluations in parallel, and to cut wall time expand the likely next branches before the evaluator
+  returns and end deep straggler branches early: across four ToT and MCTS algorithms that gave average
+  speedups of 1.8 to 3 times for depth-first and 1.2 to 1.9 times for breadth-first search, with average
+  accuracy unchanged or slightly higher. 7. Measure on held-out items with ground truth the search never
+  sees: accuracy against both baselines at matched tokens, counting the verifier''s tokens as well as
+  the generator''s, split by difficulty and by whether the verifier was trained on that domain, plus LLM
+  and verifier calls, p50 and p95 latency, and the share of searches that end without a solution. Expect
+  latency to rise more than tokens: on Llama-3.1-8B a width-capped search took 8.29 s per problem against
+  1.19 s for best-of-N (15.58 s for MCTS) at 141% of best-of-N''s tokens.'
 detect:
   static: 'A search controller: several candidate next steps per node, an evaluator that scores partial
     solutions (the model''s value or vote, a trained verifier or hidden-state probe, or a rule or execution
     check), breadth-first or beam search keeping the best b, or depth-first with backtracking, and a node
     or token budget. Flag a one-prompt imitation ("imagine three experts") presented as ToT, a model self-evaluator
-    where a rule or execution check exists, a search that only revises the last step when the checker
-    can name the earlier decision that caused the failure, a search with no fallback answer when it ends
-    empty, and no comparison against the same model in one call with thinking on or against self-consistency
+    or perplexity ranking where a rule or execution check exists, a trained verifier used outside the
+    domain it was trained on with no check there, a beam widened without a pilot against a narrower one,
+    a tree with no cap on the nodes kept per depth, a search that only revises the last step when the
+    checker can name the earlier decision that caused the failure, a search with no fallback answer when
+    it ends empty, and no comparison against the same model in one call with thinking on or against self-consistency
     or best-of-N at equal tokens.'
-  traces: Nodes expanded, depth and branching per item; pruned and backtracked branches; LLM calls, tokens
-    and wall-clock per item; evaluator score of the chosen path next to the ground truth; share of searches
-    that hit the budget or end without a solution.
+  traces: Nodes expanded per depth, depth and branching per item; pruned and backtracked branches; LLM
+    and verifier calls, generator and verifier tokens, and wall-clock per item; the score margin between
+    the chosen and the best rejected candidate at each selection; evaluator score of the chosen path next
+    to the ground truth; share of searches that hit the budget or end without a solution.
   evals: Accuracy against the same model in one call with thinking on and against self-consistency or
     best-of-N at matched tokens, split by difficulty; evaluator ranking accuracy on labeled partial solutions;
     tokens and latency.
@@ -107,12 +134,16 @@ impact:
       GPT-4 (Yao, May 2023); logic proofs 72.0 to 83.1 on GPT-4o (He, Apr 2025); with a rule check per
       step 81.8% vs 75.6% for 8-sample self-consistency on Qwen3-8B (Song, Sep 2026); beam search over
       thinking steps above 256-sample self-consistency in all 15 cells, e.g. HMMT-24 50.8 to 65.0 on Qwen3-4B-Thinking
-      (Yang, Aug 2026); Blocksworld 47 of 50 with ToT and thinking on vs 23 of 50 in one call on Qwen3-14B
-      (Hamm, May 2026); no gain over cheaper selection when the evaluator is weak or the model strong:
-      tree search 67.5 vs re-ranking 70.3 on Spider (Chen, Feb 2024), PRM beam search 71.8 vs best-of-8
-      72.7 (Cinquin, Oct 2025), best-of-N best at 72B (Liu, Feb 2025); thinking on alone 92% vs ToT with
-      thinking off 30% on Game of 24 (Hao, Mar 2026); GPT-5 alone solved all Blocksworld instances it
-      was given (Hamm, May 2026)'
+      (Yang, Aug 2026); a width-capped search that backtracks 45.73 vs 38.80 for best-of-N on Qwen3-14B
+      with thinking off, 41.70 vs 39.39 at matched tokens without its extras (Xu, Nov 2026); Blocksworld
+      47 of 50 with ToT and thinking on vs 23 of 50 in one call on Qwen3-14B (Hamm, May 2026); no gain
+      or a loss when the evaluator is weak or the model strong: tree search 67.5 vs re-ranking 70.3 on
+      Spider (Chen, Feb 2024), PRM beam search 71.8 vs best-of-8 72.7 (Cinquin, Oct 2025), best-of-N best
+      at 72B (Liu, Feb 2025); beams ranked by the model''s perplexity +0.1 to -5.4 points at width 4 vs
+      +3.4 to +8.9 with a step PRM (Dalal, Mar 2026); math step-PRM beam search below one sample off its
+      domain, ScienceQA 44.8 vs 56.0 (Fadeeva, Nov 2026); thinking on alone 92% vs ToT with thinking off
+      30% on Game of 24 (Hao, Mar 2026); GPT-5 alone solved all Blocksworld instances it was given (Hamm,
+      May 2026)'
     basis: evidence
   cost:
     effect: degrades
@@ -120,23 +151,28 @@ impact:
     when: '$0.74 and 5.5k completion tokens per Game of 24 case vs $0.47 for 100 CoT samples; 5 to 100
       times CoT''s tokens by the authors'' estimate (Yao, May 2023); about 100 LLM calls per Game of 24
       problem vs about 2 in total for a coded search (Katz, Apr 2024); PRM beam search 20.2 vs 8.2 (x10^7)
-      generated tokens for best-of-8 at the same accuracy (Cinquin, Oct 2025); ToT with thinking on 330k
-      tokens per Blocksworld instance vs 231k with it off (Hamm, May 2026); cheaper than wide sampling
-      when branches share prefixes: 1.6M to 4.2M tokens per question for beam search over thinking steps
-      vs 2.3M to 8.5M for 256-sample self-consistency, 19.7% to 68.5% fewer (Yang, Aug 2026); branching
-      only where needed cut ToT output tokens 78.3% to 78.9% on Qwen3-32B; on LLaMA3-8B cuts were 37.8%
-      to 73.4%, with accuracy drops (Li, Sep 2025)'
+      generated tokens for best-of-8 at the same accuracy (Cinquin, Oct 2025); MCTS over steps 281% to
+      430% of best-of-N''s generator tokens, a width-capped search 82% to 141%, verifier tokens not counted
+      (Xu, Nov 2026); ToT with thinking on 330k tokens per Blocksworld instance vs 231k with it off (Hamm,
+      May 2026); cheaper than wide sampling when branches share prefixes: 1.6M to 4.2M tokens per question
+      for beam search over thinking steps vs 2.3M to 8.5M for 256-sample self-consistency, 19.7% to 68.5%
+      fewer (Yang, Aug 2026); branching only where needed cut ToT output tokens 78.3% to 78.9% on Qwen3-32B,
+      on LLaMA3-8B 37.8% to 73.4% with accuracy drops (Li, Sep 2025); fewer children at steps with near-duplicate
+      siblings cut tokens 21.6% to 27.1% for beam search on Qwen3-32B and 24.6% to 47.7% on GPT-4o (Huang,
+      Oct 2026)'
     basis: evidence
   performance:
     effect: degrades
     size: large
     when: 'serial generate-then-evaluate rounds: tree search 262.8 to 405.2 s per Bird example vs 16.4
       to 24.4 s for re-ranking (Chen, Feb 2024); ToT on GPT-4o 0.30 to 2.13 min per logic problem vs 0.08
-      to 0.12 for CoT and 0.21 to 1.02 for o3-mini (He, Apr 2025); beam search over thinking steps 1,177
-      to 2,179 s per competition-math question on Qwen3-4B vs 3,338 to 5,358 s for 256-sample self-consistency
-      on one GPU (Yang, Aug 2026); expanding likely branches before the evaluator returns gave 1.8 to
-      3 times average speedups for depth-first and 1.2 to 1.9 times for breadth-first ToT (Zhong, May
-      2026)'
+      to 0.12 for CoT and 0.21 to 1.02 for o3-mini (He, Apr 2025); per problem on Llama-3.1-8B best-of-N
+      1.19 s, beam search 2.66 s, width-capped search 8.29 s, MCTS 15.58 s (Xu, Nov 2026); beam search
+      over thinking steps 1,177 to 2,179 s per competition-math question on Qwen3-4B vs 3,338 to 5,358
+      s for 256-sample self-consistency on one GPU (Yang, Aug 2026); fewer children at steps with near-duplicate
+      siblings cut beam search on Qwen3-32B AIME24 from 997.66 to 520.17 s (Huang, Oct 2026); expanding
+      likely branches before the evaluator returns gave 1.8 to 3 times average speedups for depth-first
+      and 1.2 to 1.9 times for breadth-first ToT (Zhong, May 2026)'
     basis: evidence
   security:
     effect: none
@@ -155,12 +191,14 @@ measure:
   tier: 4
   how: 'paired eval on held-out items with ground truth the search never sees: ToT against the same model
     in one call with thinking on or higher effort, and against self-consistency or best-of-N at matched
-    tokens, split by difficulty; accuracy, tokens, LLM and verifier calls, p50 and p95 latency, share
-    of searches that end without a solution'
+    tokens counting the verifier''s tokens as well as the generator''s, split by difficulty and by whether
+    the verifier was trained on that domain; pilot beam width 2 against width 1 before widening; accuracy,
+    tokens, LLM and verifier calls, p50 and p95 latency, share of searches that end without a solution'
 - method: monitor
-  how: 'per item: nodes expanded, depth, branching and pruning, LLM and verifier calls, tokens and wall-clock,
-    budget-hit and fallback rates; on a regularly audited sample, the evaluator''s scores of partial states
-    against a rule check or ground truth'
+  how: 'per item: nodes expanded per depth, branching and pruning, LLM and verifier calls, tokens and
+    wall-clock, budget-hit and fallback rates, and the share of selections where the chosen and the best
+    rejected candidate scored almost the same; on a regularly audited sample, the evaluator''s scores
+    of partial states against a rule check or ground truth'
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -415,6 +453,103 @@ evidence:
   direction: supports
   measured: true
   locator: Abstract; §6.1-6.3; Figure 10; Table 2; §6.5
+- source: 'Jiacheng Xu, Fuxiang Zhang, Chaojie Wang, Bo An (Nanyang Technological University, Skywork
+    AI), "Backtracking with Linear-in-Depth Search-Space Growth: Width-Limited Tree Search for Large Language
+    Models", https://arxiv.org/abs/2611.36539'
+  date: '2026-11-26'
+  task: 'Width-Limited Tree Search (WLTS): tree search over reasoning steps that keeps backtracking (priority
+    selection, verifier scores backpropagated to ancestors) but caps the nodes kept at each depth and
+    expands only at or beyond the deepest full layer, with optional prefix deletion after each finished
+    answer and agreement-based early stopping; compared with a single pass, best-of-N, beam search, MCTS,
+    Q* and AB-MCTS at the same number of final candidates, then at matched tokens and in wall-clock time'
+  effect: 'Average accuracy and generator tokens (Table 1). Qwen3-14B: single pass 31.49; best-of-N 38.80
+    at 36.38k; beam search 40.70 at 47.91k (132%); MCTS 41.17 at 115.41k (317%); WLTS 45.73 at 29.65k
+    (82%). Qwen3-8B: single pass 24.90; best-of-N 30.66 at 39.29k; MCTS 34.99 (281%); WLTS 38.38 at 32.92k
+    (84%). Llama-3.1-8B with a PRM: single pass 39.62; best-of-N 54.25 at 15.13k; MCTS 56.14 (430%); WLTS
+    62.40 at 21.29k (141%). The authors: "existing tree-search baselines offer no compelling advantage
+    over Beam Search once their substantially higher token usage is considered." At matched tokens on
+    Qwen3-14B (Table 7): best-of-N 39.39 at 22.13k, beam search 41.28 at 20.76k, MCTS 38.72 at 32.89k,
+    WLTS without prefix deletion or early stopping 41.70 at 20.94k, full WLTS 45.73 at 29.65k. Wall-clock
+    per problem on Llama-3.1-8B (Table 8): best-of-N 1.19 s, beam search 2.66 s, WLTS 8.29 s, MCTS 15.58
+    s. On Qwen3-14B, 59 of 60 solved AIME24 instances and all 51 solved AIME25 instances came after at
+    least one backtracking event. With Llama-3.1-8B as its own verifier, WLTS averaged 45.12 against 40.24
+    for best-of-N (Table 3).'
+  conditions: Qwen3-8B and Qwen3-14B as proposers with thinking off and as their own generative verifiers
+    with thinking on; Llama-3.1-8B-Instruct with Skywork-o1-Open-PRM-Qwen-2.5-7B; AIME24 and AIME25 (10
+    runs each), ZebraLogic, LiveCodeBench, MATH500, OlympiadBench, AMC23, MBPP; token counts are the generator's
+    only, verifier tokens not reported; no run with the proposer in thinking mode or against one call
+    with thinking on
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.2; §4.2, Table 1; §4.3, Table 2; §4.5, Table 3; Appendix B.1; Appendix F, Table
+    7; Appendix G, Table 8
+- source: 'Gal Dalal, Assaf Hallak, Gal Chechik, Yftah Ziser (NVIDIA Research, Bar-Ilan University), "More
+    Test-Time Compute Can Hurt: Overestimation Bias in LLM Beam Search", https://arxiv.org/abs/2603.15377'
+  date: '2026-03-16'
+  task: Beam search over reasoning steps with the same models and algorithm under two scorers, the model's
+    own negative log-perplexity and a step PRM, at beam widths 1 to 4 (width 1 is single-sample decoding);
+    an extreme-value analysis predicts the widest useful beam from the scorer's signal-to-noise ratio
+  effect: 'Macro success rate, width 1 to width 4 (Tables 1-2). Perplexity scoring: Qwen 71.3 to 71.4
+    (+0.1), Llama 59.7 to 54.3 (-5.4), Mistral 42.4 to 38.5 (-3.9). PRM scoring: Qwen 71.7 to 75.1 (+3.4),
+    Llama 59.2 to 65.4 (+6.2), Mistral 42.3 to 51.2 (+8.9). With perplexity scoring "search provides no
+    benefit at any width tested"; 44% of perplexity-scored selections had negligible score margins. The
+    authors advise comparing width 2 with width 1 on a small labeled set and investing in the scorer rather
+    than the width, since widening past the useful width "actively degrades performance".'
+  conditions: Qwen2.5-7B-Instruct, Llama-3.1-8B-Instruct, Mistral-7B-Instruct-v0.3; math-shepherd-mistral-7b-prm;
+    MR-BEN, 5,975 questions in 10 subjects (math, science, medicine, logic); 3 seeds; depth 24, temperature
+    0.7; widths above 4 untested (about one A100-week per subject and seed at width 4); no best-of-N,
+    self-consistency or compute-matched baseline
+  direction: mixed
+  measured: true
+  locator: Abstract; §4.1-4.3, Tables 1-2; §5, Figure 3; §6.2; Limitations
+- source: Jianguo Huang, Zhiyi Lyu, Fuxiang Zhang, Yanchen Deng, Deheng Ye, Bo An (Nanyang Technological
+    University), "Uncertainty-Aware Budget Allocation for Efficient LLM Tree Search", https://arxiv.org/abs/2610.22858
+  date: '2026-10-16'
+  task: 'Uncertainty-Aware Allocation (UAA), a training-free add-on to beam search, MCTS, DVTS and REBASE
+    over reasoning steps: the spread of the sibling candidates at a step (embedding dispersion, or the
+    variance of confidence or PRM scores when embeddings are unavailable) decides how many candidates
+    to keep and how many children each gets, while the value function decides which; compared with each
+    base search and with LiteSearch'
+  effect: 'Abstract: tokens cut "by up to 90%" and latency "by up to 9x" at comparable accuracy; those
+    maxima are one cell, MCTS on Qwen3-32B MATH-500 with confidence scoring (134.47k to 14.12k tokens,
+    3,029.64 to 338.19 s, accuracy 88.00 to 89.00), whose baseline used about 13 times the tokens of beam
+    search on the same set. Beam search on Qwen3-32B (Table 1): tokens fell 21.6% to 27.1% across GSM8K,
+    MATH-500 and AIME24 under both scorers, e.g. AIME24 with confidence 33.33 to 40.00 at 33.61k to 24.50k
+    tokens and 997.66 to 520.17 s; on Llama3.1-8B GSM8K 89.17 to 88.00 at 3.12k to 2.58k tokens. Some
+    cells fell: MCTS on AIME24 with confidence, Qwen3-32B 26.67 to 23.33 and Llama 7.78 to 6.11. GPT-4o,
+    PRM-guided beam search with PRM-score variance as the signal (Table 4): tokens 17.18k to 12.96k, 37.98k
+    to 22.76k and 71.75k to 37.50k on GSM8K, MATH-500 and AIME24, accuracy 94.00 to 95.00, 68.00 to 67.00
+    and 13.33 to 13.33. Beyond math with confidence scoring on Qwen3-32B (Table 3): StrategyQA 64.33 to
+    72.00 and simulator-checked Blocksworld 62.16 to 67.57, with fewer tokens.'
+  conditions: 'Llama3.1-8B-Instruct, Qwen3-32B (thinking mode not stated), GPT-4o; GSM8K, MATH-500, AIME24,
+    StrategyQA, Blocksworld; scorers: mean token log-probability or a Llama3.1-8B PRM trained on RLHFlow
+    and DeepSeek PRM data; accuracy is a majority vote over surviving paths; compared only with the base
+    searches and LiteSearch, not with one call or self-consistency'
+  direction: supports
+  measured: true
+  locator: Abstract; §3.1; §4; §5.2, Tables 1-2; §6, Tables 3-5
+- source: 'Ekaterina Fadeeva, Xueyan Li, Mrinmaya Sachan, Maxim Panov (ETH Zürich, MBZUAI, Max Planck
+    Institute for Intelligent Systems), "Verifier-Guided Self-Consistency: Test-Time Reasoning with Imperfect
+    Generators and Verifiers", https://arxiv.org/abs/2611.06606'
+  date: '2026-11-04'
+  task: Step-level beam search scored by a step-correctness PRM (BS-Step) or by a trained predictor of
+    a prefix's chance of reaching a correct answer (BS-Future), with and without a final vote, compared
+    with one sample, self-consistency, verifier-weighted self-consistency and the authors' stochastic
+    accept-or-resample decoding over steps (VGSC)
+  effect: 'Qwen2.5-Math-1.5B-Instruct with Qwen2.5-Math-PRM-7B, 5 seeds (Table 2): one sample averaged
+    47.9 (MATH 70.6, ScienceQA 56.0, CommonsenseQA 35.1, Knights&Knaves 44.2); BS-Step 46.0 (MATH 77.4,
+    ScienceQA 44.8, CommonsenseQA 31.1, Knights&Knaves 38.0) at 19,837 tokens per MATH example; BS-Future
+    58.7 at 12,337; self-consistency over 25 samples 56.2 at 14,778; verifier-weighted self-consistency
+    over 25 59.4 at 14,791; VGSC best 63.1 at 15,179. On 100-item subsets, beam-search variants "degrade
+    as the budget grows" on OlympiadBench and ScienceQA, which the authors treat as out of the verifier''s
+    domain, while staying competitive on MATH.'
+  conditions: Qwen2.5-Math-1.5B-Instruct in the main table, Llama 3.2 3B and Gemma3 4B in Appendix F;
+    MATH (500), OlympiadBench (675), ScienceQA (500), CommonsenseQA (500), Knights&Knaves (100); 5 chains
+    and 5 candidates per chain for beam search; future-outcome predictor trained on PRM800K continuations;
+    token counts are per MATH example
+  direction: mixed
+  measured: true
+  locator: §1; §4.1-4.3, Table 2; §4.4, Figure 3; Appendix F
 assessment:
   qa:
     unit: Search terminates within budget.
@@ -467,17 +602,18 @@ provenance:
   library_group: Reasoning & Search
   library_source: catalog
 caveats: 'Most gains come from puzzles built to break left-to-right decoding (Game of 24, crosswords,
-  Sudoku, Countdown, Blocksworld) or synthetic logic and contest math, often with a programmatic move
-  generator or checker doing part of the work, and the headline 74% is against single-sample CoT: self-consistency
-  over 100 samples scored 9.0%, and the 49% best-of-100 baseline is an oracle. The studies that compare
-  against re-ranking or best-of-N with a trained or model evaluator (Chen, Snell, Liu, Cinquin) find tree
-  search ties or trails them except on harder items with weaker models and a reliable evaluator; the two
-  2026 studies where search beat self-consistency used a rule check on every step (Song, one team, thinking
-  mode not stated) or a probe trained on the model''s own hidden states, which needs open weights and
-  labeled traces (Yang, 30-problem contest sets, 256 traces and 1.6M to 4.2M tokens per question, no single-call
-  baseline). The only ToT run with thinking on is one small Blocksworld study (Hamm: one model, 50 instances,
-  results that swung with prompt configuration, and tables that do not match its text), and there GPT-5
-  alone solved every instance it was given; the closest other evidence shows thinking alone far above
-  ToT with thinking off (Hao). Several studies are small (100 items per task in Hao and Li, 50 in Hamm,
-  one model in Cinquin, 1,790 items in He), Katz''s ToT call counts are estimates, not runs, and branching
-  only where a check calls for it held accuracy on Qwen3-32B but cost accuracy on LLaMA3-8B (Li).'
+  Sudoku, Countdown, Blocksworld) or contest math and synthetic logic, often with a programmatic checker
+  doing part of the work, and the headline 74% is against single-sample CoT (self-consistency over 100
+  samples scored 9.0%; the 49% best-of-100 is an oracle). Studies that compare against re-ranking, best-of-N
+  or one sample with a trained or model scorer (Chen, Snell, Liu, Cinquin, Dalal, Fadeeva) find tree search
+  ties, trails or falls below a single sample unless the scorer is reliable on that domain, and the 2026
+  wins over best-of-N or self-consistency used a rule check per step (Song), a probe on the model''s hidden
+  states (Yang) or a thinking-mode verifier whose tokens were not counted while the proposer ran with
+  thinking off (Xu); the efficiency methods (Huang, Li, Zhong) are compared only with the base search,
+  not with one call or self-consistency, and their headline cuts are best cases. The only ToT run with
+  thinking on is one small Blocksworld study (Hamm: one model, 50 instances, results that swung with prompt
+  configuration, and tables that do not match its text), where GPT-5 alone solved every instance it was
+  given, and no study yet runs tree search on a current frontier API reasoning model against one call
+  at higher effort. Several studies are small or use small models (100 items per task in Hao and Li, 50
+  in Hamm, 7B models and beam widths up to 4 in Dalal, 1.5B to 4B generators in Fadeeva), and Katz''s
+  ToT call counts are estimates, not runs.'

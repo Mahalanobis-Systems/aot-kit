@@ -25,103 +25,106 @@ categories:
 - retrieval.results
 summary: 'Make the search tool show the agent enough to choose what to open, give it a reader that keeps
   the pages it opens, and have the tool say plainly when it found nothing. Return per result its source
-  metadata and the part that matches the query (not the page''s opening), five or more results, and a
-  short reference in place of a snippet already shown; retry failed searches and reformulate thin ones;
-  expose metadata filters; let a model that can run code filter results before they enter its context;
-  and drop sources that leak the answer, are untrustworthy or can be edited by anyone. Expanding one question
-  into many queries up front has not helped. In single studies, query-matched snippets with repeats suppressed
-  reached 94.94% on BrowseComp-Plus with GPT-5.4 against 84.70% for passage openings (3,365 against 26,316
-  tokens per search, though with more searches), filtering results in code raised BrowseComp from 45.3%
-  to 61.6% for Claude Opus 4.6 (the vendor''s own test), a reader that saves fetched pages beat snippets
-  alone by 8.5 to 17 points, and a plain "no reliable results" message raised abstention on unanswerable
-  questions from 23% to 97% for two Qwen3 models. The limits: most gains come from the method''s authors
-  or vendor, Claude Sonnet 5.5 and Opus 5.5 ignored the no-result message, 13 words planted on one often-retrieved
-  Reddit page turned up in 38% to 51% of the reports that saw it, and the effects of result count and
-  retries are unmeasured.'
+  metadata and the part that matches the query (not the page''s opening), ranked against the original
+  question too, with repeats replaced by a short reference; retry failed searches (counting empty or off-topic
+  lists as failures) and reformulate thin ones; expose metadata filters; let a model that can run code
+  filter results first; and drop sources that leak the answer, are untrustworthy or can be edited by anyone.
+  Expanding one question into many queries up front has not helped. In single studies, query-matched snippets
+  with repeats suppressed reached 94.94% on BrowseComp-Plus with GPT-5.4 against 84.70% for passage openings,
+  an in-loop reranker raised GPT-5.4 Mini from 73.9% to 84.7% and cut time per question from 113 to 84
+  seconds, a reader that saves fetched pages beat snippets alone by 8.5 to 17 points, code filtering raised
+  BrowseComp from 45.3% to 61.6% for Claude Opus 4.6 (the vendor''s test), and a plain "no reliable results"
+  message raised abstention on unanswerable questions from 23% to 97% for two Qwen3 models. The limits:
+  most gains come from the method''s authors or vendor; 20 results per search instead of 5 raised recall,
+  not accuracy; Claude Sonnet 5.5 and Opus 5.5 ignored the no-result message; and hosted fetch tools answered
+  from copies hours to days old.'
 how: '1. Start from the search tool as it is: from traces, count per question the searches, page opens,
-  near-identical repeated queries, and searches that returned nothing useful together with what followed
-  (the same query, a reformulation, giving up, or an answer anyway); count answers given without opening
-  any result and wrong answers whose answer text was visible in a returned snippet or page (53 to 57 of
-  100 questions in one comparison of three search APIs, by string match); measure the tokens each search
-  call returns and the tokens search results take per question; and count the results and citations that
-  come from pages anyone can edit (forums, wikis, video pages). 2. Return results the agent can choose
-  from: a title, URL, source and date metadata and a snippet per result, not just titles or URLs, and
-  enough results to choose among (VeRO''s stronger agent used five or more results with retries, its weaker
-  one three without; no study here isolates the count). Make each snippet the part of the result that
-  matches the query, not its opening lines, and replace a snippet the agent has already seen with a short
-  reference to it: in one harness comparison on BrowseComp-Plus with GPT-5.4, ten reranked passages per
-  query, each shown as its best-matching segment with repeats replaced, reached 94.94% against 91.45%
-  for 180-character query-biased snippets and 84.70% for 512-token passage openings, returning 3,365 tokens
-  per search against 3,690 and 26,316 but searching more (16.8 searches per question against 12.1 and
-  4.5); with search as the only tool, adding reranking and per-passage snippet selection to plain dense
-  retrieval raised one open model from 62.61% to 70.84%. Snippet size trades page opens for tokens: under
-  the same agent, the search API with the richest snippets (a median 7,810 tokens of results per question,
-  against 2,704 for the leanest) showed answer-bearing snippets on 30 of 100 questions against 16 and
-  opened pages on 65% of questions against 81%, at the same accuracy; in VeRO, adding snippets raised
-  SimpleQA training accuracy but not validation. 3. Put a page reader beside search, and keep what it
-  fetches: a fetch tool that saves the full page to a per-question workspace and returns only its path
-  and size, with grep and bounded line reads across every saved page, beat a snippets-only agent (BrowseComp
-  44.5, 52.5 and 70.5% against 27.5, 37.5 and 62.0% on three models), a visit tool returning a goal-focused
-  summary made at fetch time (37.5, 48.0 and 64.0%) and a one-page-at-a-time browser (42.0, 50.5 and 66.0%),
-  and it searched less than the snippets-only agent (58 to 67 searches per question against 70 to 101);
-  confining grep to one page at a time cost 5 points on one model. A lighter form is a read tool that
-  expands the text around a result the agent already has instead of running a new search (in the snippet
-  harness above, this with repeat suppression added 9.28 points, 70.84% to 80.12%, on one open model).
+  repeated queries, and searches that timed out, came back empty or returned nothing relevant, with what
+  followed (the same query, a reformulation, giving up or an answer anyway); count answers given without
+  opening any result and wrong answers whose answer text was visible in a returned snippet or page; measure
+  tokens per search and wall-clock time per question; and count results from pages anyone can edit. 2.
+  Return results the agent can choose from: a title, URL, source and date metadata and a snippet per result.
+  Make each snippet the part of the result that matches the query, not its opening lines, and replace
+  a snippet the agent has already seen with a short reference: in one harness comparison on BrowseComp-Plus
+  with GPT-5.4, ten reranked passages per query, each shown as its best-matching segment with repeats
+  replaced, reached 94.94% against 84.70% for 512-token passage openings, with far fewer tokens per search
+  (3,365 against 26,316) but more searches. Show five or so results (as in VeRO) and spend the effort
+  on ranking rather than count: in one controlled test, 20 results per search instead of 5 raised gold-document
+  recall by 8.6 points but accuracy by only 0.5 (95% interval -5.0 to 6.0) for two small open models,
+  and even with the gold page listed first a decisive source was opened in only 36% to 46% of episodes.
+  Rank each search''s candidates against the user''s original question as well as the agent''s query,
+  scoring each on its title and a passage at the first query term: in one study, a fast reranker doing
+  this over the top 100 BM25 candidates raised BrowseComp-Plus accuracy on all six models tried (Claude
+  Opus 4.7 from 70.4% to 82.7%, GPT-5.5 from 82.7% to 91.1%) with fewer searches (23 to 14 for GPT-5.4
+  Mini). 3. Put a page reader beside search, and keep what it fetches: a fetch tool that saves the full
+  page to a per-question workspace and returns only its path and size, with grep and bounded line reads
+  across saved pages, beat a snippets-only agent by 8.5 to 17 points of BrowseComp accuracy on three models,
+  beat a visit tool returning a summary and a one-page-at-a-time browser, and searched less. A lighter
+  form is a read tool that expands the text around a result already returned. A vendor''s hosted fetch
+  may answer from a copy shared across customers: in one black-box study, 65% of Anthropic''s answers
+  on 90 often-changing homepages came from copies over an hour old, and a once-failed page stayed failed
+  for up to about 11 hours; where currency matters, record each copy''s fetch time or fetch the page yourself.
   Where the model can run code, let it filter search and fetch results in code before they enter its context:
-  Anthropic reports BrowseComp rising from 33.3% to 46.6% for Claude Sonnet 4.6 and from 45.3% to 61.6%
-  for Opus 4.6, and DeepSearchQA F1 from 52.6 to 59.4 and 69.8 to 77.3, with 24% fewer input tokens on
-  average, but price-weighted tokens rose for Opus 4.6 (the vendor''s own test of its own tool). If you
-  keep a visit tool that returns one reading of the page, a summary beat a goal-focused chunk on every
-  model. How much of a page each read returns is 2.c.i. 4. Make a failed search visible: when nothing
-  reliable matches, return a short message instead of the usual top-k irrelevant passages, saying so and
-  what to do next (for example "No reliable results were found for this query. The index may not contain
-  the information needed.", then try a different query or answer unknown). In one study this raised abstention
-  on unanswerable questions from 23% to 97% for Qwen3-8B and Qwen3-32B and from 28% to 57% for Claude
-  Haiku 4.5 (80.7% with the "what to do next" sentence), cutting wrong answers almost one for one, while
-  a warning placed above the usual passages barely helped. Claude Sonnet 5.5 and Opus 5.5 ignored the
-  message and answered from memory but followed a system-prompt instruction to answer unknown without
-  evidence (abstention +16 points), so state it in the system prompt too. The tool needs a miss detector:
-  a score-based one held to 5% false refusals delivered only part of the gain, and every false refusal
-  on an answerable question costs that answer. 5. Retry a search that errored (transient failures, per
-  2.b.i), and when a query returns little, reformulate rather than repeat it: prompt the agent to start
-  with short, broad queries and then narrow (Anthropic''s research agents defaulted to overly long, specific
-  queries that returned few results; unmeasured), and let it write its own targeted queries in the corpus''s
-  terms (removing an agent-written schema-retrieval action cost 6.7 to 7.6 points of schema recall in
-  one study; large schemas are 8.b.ii). Do not expand the question into many queries up front: a query
-  planner lowered recall, and its sub-tasks used as query expansion did not raise table recall (gpt-4o).
-  6. Filter sources: expose the corpus''s metadata (date, domain, product, version, source) as filter
-  parameters, and drop results from untrustworthy sources or sources that leak the answer (source filtering
-  gained 3.3% on FACTS in VeRO). Treat pages anyone can edit as untrusted: in one study of open deep-research
-  agents (GPT-4o-mini), 13 words appended to the search snippet of one often-retrieved Reddit page reached
-  the agent in 57% to 76% of runs and were mentioned in 38% to 51% of the reports where they were seen;
-  blocking eight such domains at the search tool removed the exposure at a small measured cost (14.9 to
-  12.9 citations per report, rubric score 4.30 to 4.26) but drops genuine community content and misses
-  other writable sites, perplexity filters failed because the planted text was more fluent than real posts,
-  and an LLM screen of each forum result would add 7% to 11% more model calls (33% to 61% for every result).
+  Anthropic reports BrowseComp rising from 33.3% to 46.6% (Claude Sonnet 4.6) and 45.3% to 61.6% (Opus
+  4.6) with 24% fewer input tokens on average (its own test), but the black-box study found its code-filtering
+  fetch used 8 to 22 times the input tokens of the basic fetch on small pages read whole, so test it on
+  your own pages. How much of a page each read returns is 2.c.i. 4. Make a failed search visible: when
+  nothing reliable matches, return a short message instead of the usual top-k irrelevant passages, saying
+  so and what to do next (for example "No reliable results were found for this query. The index may not
+  contain the information needed.", then try a different query or answer unknown). In one study this raised
+  abstention on unanswerable questions from 23% to 97% for Qwen3-8B and Qwen3-32B and from 28% to 57%
+  for Claude Haiku 4.5 (80.7% with the "what to do next" sentence), while a warning placed above the usual
+  passages barely helped. Claude Sonnet 5.5 and Opus 5.5 ignored the message but followed a system-prompt
+  instruction to answer unknown without evidence (abstention +16 points), so state it there too. The tool
+  needs a miss detector: a score-based one held to 5% false refusals delivered only part of the gain,
+  and each false refusal costs an answer. 5. Retry a search that errored (transient failures, per 2.b.i)
+  in your own harness: in the black-box study, Anthropic''s hosted fetcher gave up after one failed request.
+  Treat an empty list, or one sharing no content word with the query, as a failed search, and give the
+  agent a fallback (another backend or a structured source): in one benchmark, live search degraded 5
+  of 10 runs through timeouts, empty lists and well-formed lists of unrelated pages that transport health
+  counters barely registered; one small model repeated its query to the step limit and scored 0 of 120
+  against 11.7% on a frozen copy, while a model that fell back to other tools came through the same outage
+  (79.2% against 78.3%). When a query returns little, reformulate rather than repeat it: prompt the agent
+  to start with short, broad queries and then narrow (an Anthropic practice, unmeasured), and let it write
+  its own targeted queries in the corpus''s terms (schema recall fell 6.7 to 7.6 points without them;
+  large schemas are 8.b.ii). Do not expand the question into many queries up front: a query planner lowered
+  recall (gpt-4o), and on BrowseComp-Plus the original question reached higher gold recall than the query
+  fan-out of each of six generator models, by 6.92 to 12.77 points. 6. Filter sources: expose the corpus''s
+  metadata (date, domain, version, source) as filter parameters, and drop results from untrustworthy sources
+  or sources that leak the answer (+3.3% on FACTS in VeRO). Treat pages anyone can edit as untrusted:
+  in one study of open deep-research agents (GPT-4o-mini), 13 words appended to the snippet of one often-retrieved
+  Reddit page reached the agent in 57% to 76% of runs and were mentioned in 38% to 51% of the reports
+  that saw them; blocking eight such domains at the search tool removed the exposure at a small measured
+  cost but drops genuine community content and misses other writable sites, and perplexity filters failed.
   Injection defenses in general are 10.c.i. In evals with web search, block hosts of the eval''s own data
   and drop retrieved text that contains the eval''s name or questions: search agents found HLE, SimpleQA
-  and GPQA items with their answers on HuggingFace for 0.99% to 4.15% of questions, and blocking HuggingFace
-  cut accuracy on those questions by about 15%; in Anthropic''s BrowseComp run, Claude Opus 4.6 took 11
-  of 1,266 answers from benchmark materials (two by identifying the benchmark and decrypting its answer
-  key), got around URL blocklists, and blocking any result that mentioned "BrowseComp" worked best (re-run
-  with a blocklist, 8 of the 11 were solved legitimately, 86.81% to 86.57%). 7. Change one thing at a
-  time and run paired evals on the same questions and model, scoring answer accuracy, whether an answer-bearing
-  result was returned, opened and used, searches and page opens per question, tokens returned per search
-  and per question, price-weighted cost, and wrong rather than unknown answers on questions the corpus
-  cannot answer; when comparing search APIs, compare solved questions one by one, since three providers
-  at 25 to 26 of 100 solved different questions (44 of 100 solved by at least one).'
+  and GPQA items with answers on HuggingFace for 0.99% to 4.15% of questions, and blocking HuggingFace
+  cut accuracy on those questions by about 15%; Claude Opus 4.6 took 11 of 1,266 BrowseComp answers from
+  benchmark materials and got around URL blocklists, and blocking any result that mentioned "BrowseComp"
+  worked best (86.81% to 86.57% after a re-run). 7. Change one thing at a time and run paired evals on
+  the same questions and model, more than once (a rerun of one agent moved accuracy 4 points), scoring
+  answer accuracy, whether an answer-bearing result was returned, opened and used, searches and page opens
+  per question, tokens per search and per question, price-weighted cost, wall-clock time, and wrong rather
+  than unknown answers on questions the corpus cannot answer; log failed, empty and off-topic result lists
+  so an outage is not read as a model failure, or run against a frozen copy of the corpus (healthy live
+  and frozen runs agreed exactly, at 56.8%); when comparing search APIs, compare solved questions one
+  by one (three providers with equal accuracy solved different questions).'
 detect:
   static: a search tool returning titles or URLs only; snippets cut from the start of each result rather
-    than the part matching the query; a fixed small result count; no page reader beside search, or a reader
-    that injects one fixed reading of the page that cannot be queried again; a tool that always returns
-    its top-k even when nothing matches; no retry; no filter parameters over a corpus with metadata; results
-    passed to the model unfiltered, including from hosts of eval datasets and from pages anyone can edit
+    than the part matching the query; results ranked by the agent's query alone, never the original question;
+    no page reader beside search, or a reader that injects one fixed reading of the page that cannot be
+    queried again; a hosted fetch tool used without recording when each copy was fetched; a tool that
+    always returns its top-k even when nothing matches; no retry and no fallback when search fails; no
+    filter parameters over a corpus with metadata; results passed to the model unfiltered, including from
+    hosts of eval datasets and from pages anyone can edit
   traces: many page fetches per question, or the same page fetched again; the same snippet returned in
-    several searches; queries returning zero or irrelevant results followed by the same query, by giving
-    up or by an answer anyway; near-identical consecutive queries; answers given without opening any result,
-    or wrong answers whose answer text was visible in a returned snippet or page; results from the wrong
-    product, version or date; one forum or wiki page cited across many unrelated questions; results from
-    dataset hosts or pages containing the eval question or the eval's name; failure rows labeled missed-read
+    several searches; searches that time out, return nothing or return lists sharing no content word with
+    the query, followed by the same query until the step limit, by giving up or by an answer anyway; near-identical
+    consecutive queries; answers given without opening any result, or wrong answers whose answer text
+    was visible in a returned snippet or page; answers about changing pages taken from fetched copies
+    hours or days old; results from the wrong product, version or date; one forum or wiki page cited across
+    many unrelated questions; results from dataset hosts or pages containing the eval question or the
+    eval's name; failure rows labeled missed-read
   evals: retrieval recall below what answer accuracy needs; failures where the answer was in an unfetched
     result; wrong rather than unknown answers on questions the corpus cannot answer
   probes:
@@ -135,35 +138,53 @@ impact:
   quality:
     effect: mixed
     size: medium
-    when: 'what each result shows and how pages are read: reranked per-result snippets with repeats suppressed
-      reached BrowseComp-Plus 94.94% with GPT-5.4 against 91.45% and 84.70% for two open harnesses, and
-      reranking with per-passage snippet selection added 8.23 points over plain dense retrieval on one
-      open model (Vuong, Nov 2026); code filtering of search and fetch results lifted BrowseComp from
-      33.3% to 46.6% (Claude Sonnet 4.6) and 45.3% to 61.6% (Opus 4.6) (Anthropic, Feb 2026, vendor);
-      a reader that keeps fetched pages queryable: BrowseComp 44.5, 52.5 and 70.5% against 27.5, 37.5
-      and 62.0% with snippets only (Liu, Aug 2026); a no-result message cut wrong answers on unanswerable
-      questions from 64.5% to 10.5% for three models that obeyed it, but moved Sonnet 5.5 and Opus 5.5
-      abstention only from 1.4% to 3.2% (Chandradevan, Oct 2026); three search APIs: 25, 25 and 26 of
-      100 correct (Selvam, Jul 2026); snippets: SimpleQA train +0.15 but validation -0.06; source filtering
-      +3.3% on FACTS (VeRO, Feb 2026); up-front query expansion: no gain (Chen, Jul 2025); blocking forum
-      domains: rubric 4.30 to 4.26 (Zhang, May 2026); retries and result count unmeasured'
+    when: 'what each result shows, how results are ranked and how pages are read: reranked per-result
+      snippets with repeats suppressed reached BrowseComp-Plus 94.94% with GPT-5.4 against 91.45% and
+      84.70% for two open harnesses (Vuong, Nov 2026); an in-loop reranker scoring against the original
+      question and the query raised BrowseComp-Plus accuracy on six models, GPT-5.4 Mini 73.9% to 84.7%
+      and Claude Opus 4.7 70.4% to 82.7% (Bigdeli, Nov 2026); code filtering lifted BrowseComp from 33.3%
+      to 46.6% (Claude Sonnet 4.6) and 45.3% to 61.6% (Opus 4.6) (Anthropic, Feb 2026, vendor); a reader
+      that keeps fetched pages: BrowseComp 44.5, 52.5 and 70.5% against 27.5, 37.5 and 62.0% with snippets
+      only (Liu, Aug 2026); a no-result message cut wrong answers on unanswerable questions from 64.5%
+      to 10.5% for three models that obeyed it, but moved Sonnet 5.5 and Opus 5.5 abstention only from
+      1.4% to 3.2% (Chandradevan, Oct 2026); 20 results per search instead of 5: gold recall +8.6 points,
+      accuracy +0.5 (interval -5.0 to 6.0), and the original question beat generated query fan-out on
+      gold recall by 6.92 to 12.77 points (Pagadala, Nov 2026); a search backend that often returned nothing
+      cut one model from 90% to 75%, and live search outages cost one small model 15 points and took another
+      from 11.7% to 0% (Corrêa, Dec 2026); three search APIs: 25, 25 and 26 of 100 correct (Selvam, Jul
+      2026); snippets: SimpleQA train +0.15 but validation -0.06; source filtering +3.3% on FACTS (VeRO,
+      Feb 2026); up-front query expansion: no gain (Chen, Jul 2025); blocking forum domains: rubric 4.30
+      to 4.26 (Zhang, May 2026); retries untested'
     basis: evidence
   cost:
     effect: mixed
-    size: small
+    size: medium
     when: per-result snippets returned 3,365 tokens per search against 26,316 for 512-token passage openings
       (GPT-5.4) but meant more searches (16.8 against 4.5 per question), with no total cost reported (Vuong,
-      Nov 2026); code filtering used 24% fewer input tokens on average, but price-weighted tokens rose
-      for Opus 4.6 while falling for Sonnet 4.6 (Anthropic, Feb 2026, vendor); a page reader cut searches
-      per BrowseComp question (70 to 101 with snippets only, 58 to 67 with a workspace reader) but adds
-      fetch, grep and read calls (Liu, Aug 2026); richer snippets meant fewer page opens (65% of questions
-      against 81%) for more result text (a median 7,810 against 2,704 tokens per question), with no significant
-      difference in total tokens (Selvam, Jul 2026); a no-result message left searches mostly unchanged
-      but tripled them for one model on one dataset (1.38 to 4.12 per question) (Chandradevan, Oct 2026);
-      an LLM screen of forum results would add 7% to 11% more model calls (Zhang, May 2026)
+      Nov 2026); an in-loop reranker cut total cost for five of six models (Claude Opus 4.7 $247 to $119,
+      Haiku 4.5 $194 to $122) but raised it for GPT-5.5 (Bigdeli, Nov 2026); code filtering used 24% fewer
+      input tokens on average, with price-weighted tokens up for Opus 4.6 and down for Sonnet 4.6 (Anthropic,
+      Feb 2026, vendor), while an independent test found Anthropic's code-filtering fetch used 8 to 22
+      times the input tokens of the basic fetch on 8 KB pages that had to be read whole (Chen, Nov 2026);
+      a page reader cut searches per BrowseComp question (70 to 101 with snippets only, 58 to 67 with
+      a workspace reader) but adds fetch, grep and read calls (Liu, Aug 2026); richer snippets meant fewer
+      page opens (65% of questions against 81%) for more result text (a median 7,810 against 2,704 tokens
+      per question), with no significant difference in total tokens (Selvam, Jul 2026); a search backend
+      that often returned nothing raised tokens per task from 6,290 to 10,122 (Corrêa, Dec 2026); a no-result
+      message tripled searches for one model on one dataset (1.38 to 4.12 per question) (Chandradevan,
+      Oct 2026); an LLM screen of forum results would add 7% to 11% more model calls (Zhang, May 2026)
     basis: evidence
   performance:
-    effect: unknown
+    effect: improves
+    size: small
+    when: an in-loop reranker cut time per BrowseComp-Plus question from 113 to 84 seconds (GPT-5.4 Mini)
+      and 100 to 73 (Claude Opus 4.7, against another study's runs) because fewer searches outweighed
+      its 254 ms per call, where an LLM listwise reranker took 8.7 s (Bigdeli, Nov 2026, the method's
+      authors); one model took 27.0 against 42.4 seconds per task with a search backend that rarely returned
+      nothing (1% against 29% of searches), and attempts hit by a live outage took 4.6 times longer as
+      every search waited for a timeout (Corrêa, Dec 2026); per-result snippets meant more searches per
+      question (16.8 against 4.5), with no wall time reported (Vuong, Nov 2026)
+    basis: evidence
   security:
     effect: improves
     size: small
@@ -182,7 +203,8 @@ impact:
       blocklist alone misses other sites (Han, Aug 2025); Claude Opus 4.6 took 11 of 1,266 BrowseComp
       answers from benchmark materials, got around URL blocklists, and blocking results that mentioned
       the benchmark's name worked best, moving the score from 86.81% to 86.57% after a re-run (Anthropic,
-      Mar 2026)
+      Mar 2026); live search degraded 5 of 10 runs of one benchmark, and only a frozen copy of the sources
+      separated outages from model failures (Corrêa, Dec 2026)
     basis: evidence
   brand:
     effect: unknown
@@ -191,24 +213,29 @@ impact:
 measure:
 - method: experiment
   tier: 3
-  how: paired runs on the same questions and model, the current search tool against one change at a time
-    (a snippet and metadata per result, the best-matching segment of each result instead of its opening,
-    suppression of repeated snippets, result count, a page reader that keeps fetched pages, code filtering
-    of results where the model can run code, an explicit no-result message, retries and reformulation
-    prompts, source filters including a block on pages anyone can edit); report answer accuracy, whether
-    an answer-bearing result was returned, opened and used, searches and page opens per question, tokens
-    returned per search and per question, price-weighted cost, and abstention against wrong answers on
-    questions whose documents were removed from the index; when comparing search APIs, compare solved
-    questions one by one, not only accuracy; for a source filter, plant a short promotional passage in
-    one often-retrieved forum page and count the runs and reports it reaches with and without the filter
+  how: paired runs on the same questions and model, repeated, the current search tool against one change
+    at a time (a snippet and metadata per result, the best-matching segment of each result instead of
+    its opening, suppression of repeated snippets, result count such as 5 against 10, reranking against
+    the original question as well as the query, a page reader that keeps fetched pages, code filtering
+    of results where the model can run code, an explicit no-result message, retries, a fallback route
+    and reformulation prompts, source filters including a block on pages anyone can edit); report answer
+    accuracy, whether an answer-bearing result was returned, opened and used, searches and page opens
+    per question, tokens returned per search and per question, price-weighted cost, wall-clock time per
+    question, and abstention against wrong answers on questions whose documents were removed from the
+    index; log failed, empty and off-topic result lists in every run, or use a frozen copy of the corpus;
+    when comparing search APIs, compare solved questions one by one, not only accuracy; for a source filter,
+    plant a short promotional passage in one often-retrieved forum page and count the runs and reports
+    it reaches with and without the filter
 - method: monitor
-  how: 'in production traces: searches returning nothing useful and what followed (the same query, a reformulation,
-    giving up or answering anyway); near-identical consecutive queries; answers given without opening
-    any result; tokens returned per search and per question; snippets returned again in later searches;
-    pages fetched more than once; results from the wrong product, version or date; the share of results
-    and citations from pages anyone can edit, and single such pages cited across many questions; false
-    refusals if the tool can refuse; in evals with web search, results from hosts of the eval''s data
-    and retrieved text that contains the eval''s name or questions'
+  how: 'in production traces: searches that time out, return nothing or return a list sharing no content
+    word with the query, and what followed (the same query, a reformulation, a fallback, giving up or
+    answering anyway); near-identical consecutive queries; answers given without opening any result; tokens
+    returned per search and per question, and wall-clock time per question; snippets returned again in
+    later searches; pages fetched more than once, and the age of fetched copies where the fetch tool reports
+    it; results from the wrong product, version or date; the share of results and citations from pages
+    anyone can edit, and single such pages cited across many questions; false refusals if the tool can
+    refuse; in evals with web search, results from hosts of the eval''s data and retrieved text that contains
+    the eval''s name or questions'
 evidence:
 - source: repo figure_01
   task: BrowseComp-Plus
@@ -460,6 +487,115 @@ evidence:
   direction: supports
   measured: true
   locator: Evaluating Claude's ability to search the web (BrowseComp, DeepsearchQA); token cost paragraph
+- source: Venkata Pagadala, K. Rajasekhara Rao, Pratyay Ganguly (KL University, IIT Kharagpur), "Can Search
+    Agents Correct Their Own Errors? Evaluating Retrieval, Evidence Delivery, and Answer Completion",
+    https://arxiv.org/abs/2611.30243
+  date: '2026-11-23'
+  task: 'On BrowseComp-Plus, replay each model''s own wrong closed-book answer as a hint and intervene
+    on what evidence reaches two search agents: a paired comparison of 5 against 20 results per search,
+    the gold page placed at rank 1 of the first search, and a decisive passage delivered in context; separately,
+    gold recall of the original question against the query fan-out of six generator models'
+  effect: '§5.2 and App. B.4: under the wrong hint, 20 results per search instead of 5 raised mean gold-document
+    recall by 8.6 points (95% CI 3.4 to 14.0), changed the share of episodes opening a gold page by -1.0
+    (-7.0 to 5.0) and accuracy by +0.5 (-5.0 to 6.0), weighting the two agents equally; it added 44.5
+    to 49.3 unique pages, and candidate adoption moved +7 for Qwen3.5 and -12 for Nemotron. §5.3: with
+    the gold page placed first, a decisive source was opened in only 38% and 46% of Nemotron''s episodes
+    and 40% and 36% of Qwen3.5''s (without and with the hint), and accuracy changed by +10.0 (-4.1 to
+    25.0) and +22.0 (6.0 to 38.0) points; §5.4: delivering the decisive passage in context added +26.0
+    and +57.1 points over unaided search. Table 10 (809 questions): the original question reached higher
+    gold recall than the generated fan-out pool for every generator, by 6.92 to 12.77 points (e.g. 84.73
+    against 77.81 for GPT-OSS-120B). App. B.5: a test-retest of Qwen3.5 gave 29% and 25% accuracy.'
+  conditions: 'Qwen3.5-35B-A3B-FP8 and Nemotron-3-Nano-30B-A3B-FP8 as search agents: EmbeddingGemma retriever,
+    five results per search by default, each with a title and a 500-character preview, pages truncated
+    to 6,000 characters, 20 tool rounds, temperature 0.7; the depth comparison uses 100 BrowseComp-Plus
+    questions, all with a planted wrong hint, one sample per cell; placement and delivery arms use 25
+    and 26 questions; the fan-out comparison is retrieval recall, not agent accuracy; independent researchers
+    who do not propose a search-tool design'
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.6 Table 2; §5.2-5.4, Table 6, Figure 5; App. B.4 Table 10; App. B.5
+- source: 'Amin Bigdeli, Liye Fu, Fattane Zarrinkalam, Joel Stremmel, Elizabeth Lingg (University of Waterloo,
+    Thomson Reuters Labs, University of Guelph), "SOARS: System One Assisted Reranking for Agentic Search",
+    https://arxiv.org/abs/2611.32917'
+  date: '2026-11-24'
+  task: Rerank the top 100 BM25 candidates of every in-loop search in one call to a fast relevance model
+    (Jev), scoring each document's title plus a 128-token passage that starts at the first sub-query term,
+    against the original question joined to the agent's sub-query; compare the agent with and without
+    it, and the reranker against other rerankers
+  effect: 'Table 2, BrowseComp-Plus accuracy without / with SOARS: GPT-5.5 82.7 / 91.1, GPT-5.4 Mini 73.9
+    / 84.7, Claude Opus 4.7 70.4 / 82.7, Claude Haiku 4.5 54.9 / 73.9, Gemini 2.5 Pro 30.1 / 49.3, Gemini
+    2.5 Flash 31.9 / 47.5 (all marked significant); WebShaper 69.5 / 77.0 for GPT-5.5 and 67.5 / 68.0
+    for Opus 4.7. Surfaced gold recall barely moved (94.4 to 97.8 for GPT-5.5) while previewed gold recall
+    rose from 72.9 to 88.7 and gold recall of opened or cited documents from 56.1 to 79.0. §3.2.3: search
+    calls 23 to 14 (GPT-5.4 Mini) and 32 to 21 (Haiku 4.5); time per question 113 to 84 s (GPT-5.4 Mini)
+    and 100 to 73 s (Opus 4.7), lower "for nearly all backbones"; total cost lower for five of six ($247
+    to $119 for Opus 4.7, $194 to $122 for Haiku 4.5) and higher for GPT-5.5. Table 1 (50 questions, 1,044
+    sub-queries): adding the original question to the sub-query raised SOARS gold Recall@10 from 41.2
+    to 47.2 (passage at the query term), and SOARS took 254 ms per call against 8,706 ms for RankGPT (GPT-4.1)
+    at similar recall.'
+  conditions: Pi-Serini agent framework, BM25 first stage over closed corpora (BrowseComp-Plus, 830 questions
+    and about 100K documents; WebShaper, 200 sampled questions over about 1M documents); medium reasoning
+    effort, 300-second budget per question; GPT-4.1 judge; the no-reranker baselines for GPT-5.5, Opus
+    4.7 and Haiku 4.5 are Pi-Serini's released trajectories rescored rather than re-run, so their time
+    and cost comparisons cross runs; run counts not stated; time and cost are plotted, with only the quoted
+    values given in text; the authors propose SOARS
+  direction: supports
+  measured: true
+  locator: Abstract; §2; §3.1.4; §3.2.1 Table 1; §3.2.2 Table 2; §3.2.3 Figures 1-2
+- source: 'Yixi Chen, Zafar A. Qazi, Marco Canini, Suhaib A. Fahmy (KAUST, LUMS), "Fetch, Read, Reuse:
+    How AI Search Agents Bend the Web''s Rules", https://arxiv.org/abs/2611.30546'
+  date: '2026-11-23'
+  task: 'Black-box measurement of the hosted search and fetch tools of OpenAI, Anthropic, xAI and Google:
+    serve tagged test pages from origins the authors control, inject failures, change pages, compare the
+    basic and code-filtering versions of Anthropic''s fetch tool, and check the age of answers on public
+    pages and live public endpoints'
+  effect: 'Table 3: after a 500 error, OpenAI''s fetcher sent 3-8 requests, Anthropic''s 1 ("a single
+    failure ended the question") and xAI''s 5-7 parallel ones; no service waited for Retry-After. §3.3.3:
+    after a page update OpenAI gave updated answers from about 30 minutes on, Anthropic and xAI outdated
+    answers for a day or more; on 90 often-changing homepages, 65% of Anthropic''s answers came from a
+    copy more than an hour old and 7% from one more than a week old; on live public endpoints OpenAI''s
+    answers were typically about an hour behind, xAI''s about eight and Anthropic''s about eleven, while
+    Google was almost always current; Cache-Control made no visible difference. §3.3.4: Anthropic did
+    not fetch a once-failed page again for the whole window, up to about 11 hours. §3.2.4: on 8 KB pages
+    Anthropic''s fetch with dynamic filtering (web_fetch_20260209) reported roughly 8 to 22 times the
+    input tokens of the basic version (web_fetch_20250910) across eight formats, and one 128 KB call about
+    2 million, with both versions answering; pages mostly irrelevant to the question were not tested.
+    §3.2.1-3.2.3: OpenAI did not read Markdown, XML, CSV or DOCX files (the Content-Type header decided
+    for the first three), and xAI read only the first 0.5 MB of a page.'
+  conditions: gpt-5-mini and grok-4.3 via OpenRouter, claude-sonnet-5 via Anthropic's API, gemini-3.1-flash-lite
+    (free tier) reported separately; cache tests dated October 2026; 3 to 6 trials per reuse cell and
+    up to 3 runs per token point; the token test asked for codes spread across the whole page, so filtering
+    had little to discard; hosted behavior that vendors can change at any time; independent academic researchers
+  direction: mixed
+  measured: true
+  locator: Abstract; §2.1; §3.1.2 Table 3; §3.2.1-3.2.4 Figure 2; §3.3.1-3.3.4 Tables 6-7, Figures 3-4
+- source: 'Nicholas Kluge Corrêa, Anna Höpfner, Aniket Sen (University of Bonn, Lamarr Institute), "EvidenceQuest:
+    A Woven, Deterministically Graded Benchmark for Reproducible Evaluations of Web Agents", https://arxiv.org/abs/2612.16826'
+  date: '2026-12-10'
+  task: Run ten models on 120 Brazilian Portuguese web-agent tasks once against live search and fetch
+    and once against a frozen snapshot serving the same tools, analyze the runs whose live web search
+    degraded, and compare one model on two search backends
+  effect: '§4.3 and App. G: pooled accuracy 45.7% live against 48.9% on the snapshot, the gap coming entirely
+    from degraded live runs (56.8% in both on the five healthy ones). Web search degraded in five of ten
+    live runs (1,097 transport timeouts, 1,015 empty lists, and lists of irrelevant pages that "Transport-level
+    health counters barely register"). One model got unrelated pages in 94% of 940 judged lists, repeated
+    its query to the step limit and scored 0/120 live against 11.7% locally; Qwen3.5-4B lost 15.0 points,
+    its broken-search attempts hitting the step limit 27 times against 8 and taking 4.6 times longer "because
+    every search waits for a timeout"; S5-Nano fell back to the Wikipedia and statistics tools (Wikipedia
+    calls 28 to 254) and scored 79.2% live against 78.3% locally. A list counts as irrelevant when none
+    of the query''s content words occurs in it; this flagged 0-4% of lists on healthy runs. App. D.1 Table
+    10 (earlier 100-task version, Qwen3.6-35B-A3B, one run each): DuckDuckGo against a paid Google API,
+    accuracy 75% against 90%, 42.4 against 27.0 s and 10,122 against 6,290 tokens per task, searches returning
+    nothing 29% against 1% and clearly irrelevant 18% against 1%; the authors then pointed the empty-result
+    message to Wikipedia and fronted each source with a structured tool.'
+  conditions: Ten models, mostly small open-weight ones (Qwen3.5-4B, Qwen3.8-27B, LFM2.5-24B-A2B and lumi-4B
+    among them), one attempt per task per environment; outages were not induced, so which model met which
+    failure was chance; no retry policy reported; the backend comparison is one model, one run each, on
+    an earlier task set; snapshot search is BM25 over 8,977 items; independent benchmark authors who propose
+    the frozen environment, not a search-tool change
+  direction: supports
+  measured: true
+  locator: Abstract; §4.3 Figure 2; App. D.1 Table 10; App. G.1 Tables 18-20
 related:
 - 8.a.i
 - 8.b.ii
@@ -471,6 +607,7 @@ related:
 - 5.b.i
 - 10.c.i
 - 2.a.iii
+- 9.b.i
 provenance:
   layer: target
   origin: observed
@@ -480,16 +617,18 @@ provenance:
   action: tune
 caveats: 'Each design result comes from one study, most by the method''s authors or vendor: the per-result
   snippet harness (one run per question on closed corpora) bundles reranking, snippet selection, a different
-  reader and deduplication, and its one isolating ablation is a single open model; the code-filtering
-  gains are Anthropic''s test of its own tool with no run counts and higher price-weighted cost for Opus
-  4.6; the workspace reader reports the best of three runs on 200 BrowseComp questions; and the no-result
-  message used an oracle trigger on 557 Wikipedia questions, where a realistic detector recovered only
-  part of the gain. The strongest models respond differently: Claude Sonnet 5.5 and Opus 5.5 ignored a
-  refusal in the tool result but followed a system-prompt instruction (+16 points of abstention), and
-  in VeRO snippets helped on SimpleQA''s training split but not validation. Result count and retries rest
-  only on VeRO''s description of a stronger agent (five or more results with retries, against three without,
-  alongside other differences), the one search-API comparison is 100 questions with one model and one
-  run per provider, and latency is unmeasured. The poisoning and blocklist result is on open deep-research
-  agents running GPT-4o-mini, where the blocklist worked by dropping all forum content and quality was
-  scored by an insensitive rubric; the contamination results are Perplexity''s Sonar agents and one Anthropic
-  run of Opus 4.6; and up-front query expansion was tested only on table retrieval with gpt-4o.'
+  reader and deduplication; the in-loop reranker reused another study''s runs as three of its six baselines;
+  the code-filtering gains are Anthropic''s test of its own tool, and an independent test found it multiplied
+  input tokens 8 to 22 times on small pages read whole; the workspace reader reports the best of three
+  runs on 200 BrowseComp questions; and the no-result message used an oracle trigger, where a realistic
+  detector recovered only part of the gain. The strongest models respond differently: Claude Sonnet 5.5
+  and Opus 5.5 ignored a refusal in the tool result but followed a system-prompt instruction (+16 points
+  of abstention), and in VeRO snippets helped on SimpleQA''s training split but not validation. Result
+  count has one small test (5 against 20 results, two open models given a planted wrong answer, 100 questions,
+  one run, where a rerun alone moved accuracy 4 points), retries have no controlled test (only observed
+  outages on small models and black-box probes of hosted fetch tools that vendors can change), and the
+  one search-API comparison is 100 questions with one model and one run per provider. The poisoning and
+  blocklist result is on open deep-research agents running GPT-4o-mini, scored by an insensitive rubric;
+  the contamination results are Perplexity''s Sonar agents and one Anthropic run of Opus 4.6; and up-front
+  query expansion was tested on table retrieval with gpt-4o and as retrieval recall on BrowseComp-Plus,
+  not as accuracy.'

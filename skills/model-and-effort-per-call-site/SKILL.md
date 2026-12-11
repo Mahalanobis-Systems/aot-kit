@@ -90,6 +90,7 @@ Most effort sweeps on agentic tasks run each setting once (the eight-model sweep
 - `aot-kit:language-agent-tree-search` (7.c.v, Language Agent Tree Search (LATS))
 - `aot-kit:self-discover-reasoning` (3.c.i, Self-Discover reasoning structures)
 - `aot-kit:reflection-loop` (7.c.i, Reflection loop)
+- `aot-kit:self-critique-evaluator` (7.c.ii, Self-critique evaluator loop)
 - `aot-kit:multi-agent-debate` (7.c.vi, Multi-agent debate)
 - `aot-kit:llm-map-reduce` (6.b.ii, LLM map-reduce)
 - `aot-kit:discrete-phase-separation` (5.c.i, Discrete phase separation)

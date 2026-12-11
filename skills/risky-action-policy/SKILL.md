@@ -73,6 +73,8 @@ The measured evidence is recent, from benchmarks and small samples, and mostly f
 - `aot-kit:filesystem-checkpoints` (4.b.i, Filesystem-based agent state and checkpoints)
 - `aot-kit:code-then-execute` (6.c.i, Code-then-execute (CaMeL))
 - `aot-kit:choose-action-interface` (2.a.iii, Choose how the agent acts: typed tools, code execution, or shell, matched to the model and task)
+- `aot-kit:bound-tool-output` (2.c.i, Bound tool output: cap it, or write it to a file the agent can read)
+- `aot-kit:restructure-system-prompt` (3.a.iv, Restructure the system prompt: every requirement once, up front, in named sections; nothing the model doesn't need)
 - `aot-kit:detect-loops-and-stalls` (7.b.i, Detect stalls and loops: warn, then stop early)
 - `aot-kit:tool-use-guidance` (2.b.ii, Tell the agent when to use each tool, in context it always sees)
 - `aot-kit:fail-soft-tools` (2.b.i, Make tool calls and tool results fail soft, and retry transient failures)

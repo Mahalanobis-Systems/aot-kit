@@ -19,22 +19,23 @@ evidence_domains:
 - tool-use
 - planning
 - web-research
+- conversation
 categories:
 - memory.resume
 summary: 'Save the agent''s state at every step, and back up anything a tool call will change outside
-  the workspace, so a failed or stuck run rolls back instead of starting over. It pays when restores are
-  complete and consistent: with one crash injected per solved task, restoring conversation, files and
-  processes recovered every task within 1.9% of fault-free time, against 8 to 13% of Terminal-Bench tasks
-  for resuming from the conversation alone, and a rewind that restored workspace and conversation together
-  with a note on what failed raised success on long engineering tasks from 62.2% to 87.8% (GPT-5.4), though
-  in an independent study rollback without the note did no better than the note alone. Built-in checkpoints
-  in Claude Code, Codex and similar harnesses cover only the workspace, and six frontier agents backed
-  up state they changed elsewhere before only 15.2% of documented regret moments, while a harness hook
-  that backs up before each state-changing call covered all of them at $0.014 per task. Resuming is not
-  always cheaper than restarting (with small open models, restarting after an early failure succeeded
-  more often: 112 against 91 of 120 runs), and the risks are side effects and partial restores: framework
-  checkpointers re-ran completed steps after a real crash, and restores that bring back some state but
-  not the rest let approvals carry over to the wrong action.'
+  the workspace, so a failed or stuck run rolls back instead of starting over. It pays when restores cover
+  where the work lives and are consistent: with one crash per solved task, restoring conversation, files
+  and processes recovered every Terminal-Bench task within 1.9% of fault-free time, against 8 to 13% for
+  the conversation alone, while for tool-calling tasks whose work lives in external services a transcript
+  with tool results recovered every crash exactly. A rewind that restored workspace and conversation with
+  a note on what failed raised success on long engineering tasks from 62.2% to 87.8% (GPT-5.4), though
+  independently rollback without the note did no better than the note alone. Built-in checkpoints in Claude
+  Code, Codex and similar harnesses cover only the workspace, and six frontier agents backed up outside
+  state before only 15.2% of documented regret moments, while a harness hook covered all of them at $0.014
+  per task. In public real-use reports, shipped checkpoint/resume fully recovered a run once in 27 and
+  rollback once in 15. Resuming is not always cheaper than restarting, and the risks are side effects
+  and partial restores: framework checkpointers re-ran completed steps after a real crash, and partial
+  restores let approvals carry over to the wrong action.'
 how: '1. Start from the baseline: restart the run from scratch on a crash, and resume from the conversation
   history alone (what most framework checkpointers and hosted agents restore). On 100 solved tasks per
   setup with one injected crash each, restart recovered every task but added up to 1.52x (Terminal-Bench)
@@ -42,42 +43,54 @@ how: '1. Start from the baseline: restart the run from scratch on a crash, and r
   tasks and 9% of SWE-bench tasks (Wu, Apr 2026). Compare on live runs too, not only replays, and count
   failed runs in the cost: on 30 multi-turn function-calling tasks with one injected transient failure
   (Qwen3 30B), restarting after an early failure completed 112 of 120 runs against 91 for continuing with
-  the error in context, and used 22% less energy and 20.3 s against 25.9 s per successful goal, while
-  after a late failure continuing was 24% cheaper (Panigrahy, Nov 2026). 2. Checkpoint what the next step
-  depends on, not only the transcript: at each turn boundary (after tool results, before the next model
-  call) record the conversation and the workspace together, for example a commit per step in a bare git
-  repository kept outside the project''s own history, with secrets excluded and caches dropped (Zhuang,
-  Aug 2026), and add a process or sandbox snapshot when the task leaves services running or packages installed:
-  conversation plus files recovered 100% on SWE-bench but only 28 to 42% on Terminal-Bench, where processes
-  matter (Wu, Apr 2026). Always restore conversation and workspace from the same point: inconsistent restored
-  state appeared only in the two tools that let files and conversation be restored separately, and a workspace
-  rollback that kept the agent''s passing malware scan released the uncleaned repository (Wu, Aug 2026).
-  3. Back up state the agent changes outside the workspace, in the harness, before the call runs: built-in
-  checkpoints in Claude Code, Codex, Hermes, OpenHands and OpenClaw cover the workspace or the agent''s
-  own file edits only, and six frontier agents (including Claude Opus-5, GPT 5.6-Sol, Gemini 3.7-Flash
-  and DeepSeek V4-Pro) backed up such state before only 15.2% of 205 documented regret moments, a rate
-  set by the model (68.3 to 73.3% for Opus-5, 0 to 1.7% for DeepSeek V4-Pro across three harnesses) rather
-  than the harness. Add a pre-tool-call hook that rewrites deletes into moves to a trash folder, pairs
-  package installs with a record of the installed versions, snapshots files, and sends other state-changing
-  calls (scripts, database, mail and cluster tools) to a lightweight backup subagent that logs how to
-  restore each one: it backed up every regret-moment action, restored state to 92.2% similarity against
-  33.8% for reconstructing it afterward, cost $0.014 and 55K tokens per task against $0.344 and 382K for
-  telling the main agent to back up (which covered 81.4%), and left pass rates unchanged on 40 outside
-  tasks; server-generated IDs and third-party replies could not be restored (Li, Oct 2026). 4. Size checkpoints
-  to what changed: skip turns with no net file or process change (up to 87% of turns), take file snapshots
-  (about 20 to 100 ms) where only files changed and process snapshots (700 to 1,000 ms) only where processes
-  changed, and run them during the next model call; that kept a crashed run within 1.9% of fault-free
-  time, while a full checkpoint every turn was 3.78x slower at 96 sandboxes per host, worse than restarting
-  (Wu, Apr 2026). 5. Treat external side effects that cannot be backed up (payments, messages, deploys,
-  approvals) as the hard part: record each call and its result in a durable ledger keyed by the step,
-  outside the checkpoint, and on resume return the recorded result instead of calling again. Test this
-  with a real kill, not a raised exception: LangGraph 1.2.9 re-ran a completed step whose result was durably
-  written after a SIGKILL, CrewAI 1.15.2''s checkpoint restore re-ran a completed effect while its state
-  looked correct, and an embedded DBOS engine ran each step''s effect once (Khan, Aug 2026). Ordering
-  the effect and the checkpoint write does not close the gap: with a failure between them, execute-then-commit
-  repeated or skipped the effect in 90 of 96 workflows and commit-then-execute in 93 (Wu, Aug 2026); use
-  idempotency keys or a transactional effect record (2.b.i). Make resumes single-shot and re-check what
-  a restore carries forward: claim a parked step or approval in the shared store with a compare-and-swap
+  the error in context and used 22% less energy per successful goal, while after a late failure continuing
+  was 24% cheaper (Panigrahy, Nov 2026). 2. Checkpoint what the next step depends on, which is set by
+  where the work lives. Write the full transcript, tool results included, after each model call to a store
+  outside the agent process, and persist tool results that arrive before a crash so the resume delivers
+  them instead of calling again: on TauBench and AppWorld, where the work lives in services reached through
+  tools, this recovered every crash exactly (same outcome, tokens and calls), while resuming without it
+  passed 78% and 95% of crash runs and cost 22 to 25% more tokens, more the later the crash (Suneja, Nov
+  2026). Where the work lives in local files and processes, record the workspace with the conversation
+  at each turn boundary, for example a commit per step in a bare git repository kept outside the project''s
+  own history, with secrets excluded and caches dropped (Zhuang, Aug 2026), and add a process or sandbox
+  snapshot when the task leaves services running or packages installed: conversation plus files recovered
+  100% on SWE-bench but only 28 to 42% on Terminal-Bench (Wu, Apr 2026). Always restore conversation and
+  workspace from the same point: inconsistent restored state appeared only in the two tools that let them
+  be restored separately, and a workspace rollback that kept the agent''s passing malware scan released
+  the uncleaned repository (Wu, Aug 2026). Keep the checkpoint store where a restart or a container replacement
+  cannot erase it (a database or a named volume) and resume interrupted runs at start-up: of 265 containerized
+  LangGraph systems that needed durable state, 99 (37.4%) lose it on an ordinary restart, 77 of them shipping
+  no persistent store, and 54 of 61 systems running background work had no way to resume an interrupted
+  run (Mastouri, Oct 2026). 3. Back up state the agent changes outside the workspace, in the harness,
+  before the call runs: built-in checkpoints in five harnesses, Claude Code and Codex included, cover
+  only the workspace or the agent''s own file edits, and six frontier agents backed up such state before
+  only 15.2% of 205 documented regret moments, a rate set by the model (68.3 to 73.3% for Claude Opus-5,
+  0 to 1.7% for DeepSeek V4-Pro across three harnesses) rather than the harness. Add a pre-tool-call hook
+  that rewrites deletes into moves to a trash folder, pairs package installs with a record of the installed
+  versions, snapshots files, and sends other state-changing calls (scripts, database, mail and cluster
+  tools) to a lightweight backup subagent that logs how to restore each one: it backed up every regret-moment
+  action, restored state to 92.2% similarity against 33.8% for reconstructing it afterward, cost $0.014
+  and 55K tokens per task against $0.344 and 382K for telling the main agent to back up (which covered
+  81.4%), and left pass rates unchanged on 40 outside tasks; server-generated IDs and third-party replies
+  could not be restored (Li, Oct 2026). 4. Size checkpoints to what changed: skip turns with no net file
+  or process change (up to 87% of turns), take file snapshots (about 20 to 100 ms) where only files changed
+  and process snapshots (700 to 1,000 ms) only where processes changed, and run them during the next model
+  call; that kept a crashed run within 1.9% of fault-free time, while a full checkpoint every turn was
+  3.78x slower at 96 sandboxes per host, worse than restarting (Wu, Apr 2026). 5. Treat external side
+  effects that cannot be backed up (payments, messages, deploys, approvals) as the hard part: record each
+  call and its result in a durable ledger keyed by the step, outside the checkpoint, and on resume return
+  the recorded result instead of calling again. Reserve the ledger record before the call and, after a
+  crash, query the target for any call still marked in flight: idempotency keys alone stop duplicates
+  but do not recover. In one fault-injection study, removing the ledger left 170 of 170 effects with no
+  ledger record and cut recovery from 300 of 300 to 200 of 300, and removing the post-crash query left
+  every crash after an effect ambiguous (100 of 100), at about one-seventh of the unprotected throughput
+  (Xu, Nov 2026). Test this with a real kill, not a raised exception: LangGraph 1.2.9 re-ran a completed
+  step whose result was durably written after a SIGKILL, CrewAI 1.15.2''s checkpoint restore re-ran a
+  completed effect while its state looked correct, and an embedded DBOS engine ran each step''s effect
+  once (Khan, Aug 2026). Ordering the effect and the checkpoint write does not close the gap: with a failure
+  between them, execute-then-commit repeated or skipped the effect in 90 of 96 workflows and commit-then-execute
+  in 93 (Wu, Aug 2026); for retries of transient failures see 2.b.i. Make resumes single-shot and re-check
+  what a restore carries forward: claim a parked step or approval in the shared store with a compare-and-swap
   before running it (when 2 to 16 processes resumed one parked approval, every racer fired the gated effect
   in 36 of 40 cells) (Khan, Aug 2026). After any restore, re-validate approvals, checks and external bindings
   (the active account or mailbox, recipients) against the live world, and store concrete values (timestamps,
@@ -87,37 +100,39 @@ how: '1. Start from the baseline: restart the run from scratch on a crash, and r
   call failure reaches the agent, consider rolling back conversation and tool state together to the start
   of the interrupted turn and rerunning it instead of continuing with the error in context: in one study
   with small open models this had the lowest energy per successful goal after tool failures (22.5% below
-  continuing early, 20.2% below restarting late), and a rule that mostly chose it used 7.6% less energy
-  per successful goal than always continuing and 22.0% less than always restarting on held-out tasks (Panigrahy,
-  Nov 2026). For stuck runs, give the agent a rewind tool that restores workspace and conversation to
-  an earlier step and adds a short note on what failed. On 82 long engineering tasks with GPT-5.4 this
-  raised success from 62.2% (continue) and 78.0% (restart with notes) to 87.8%, and recovered 30% of 50
-  stuck runs against 8%; rewinding the conversation without the workspace scored 43.9%, below not rewinding
-  (Zhuang, Aug 2026). Carry lessons across the rollback but not the abandoned branch''s claims about current
-  state: in an independent replication on ALFWorld, ScienceWorld and GAIA with three open models, rollback
-  with such a note beat the strongest baseline by 3.04 to 6.57 points, while rollback alone (69.37%) did
-  no better than the note alone (70.48%) on ScienceWorld with DeepSeek-V3, and an earlier rollback method
-  scored below a plain ReAct agent with DeepSeek-V3 (47.72% against 62.86%) (Yu, Sep 2026). Roll back
-  to the checkpoint before the step that caused the failure, not only the last command, and rebuild a
-  repaired state from its recorded steps before trusting it: in environment setup with GPT-5.4, checkpointing
-  each validated stage and repairing from it reached 90.7% against 53.7% for per-command rollback and
-  77.8% for in-place repair, and leaving repairs out of the recorded steps cut success to 25.9% (Li, Nov
-  2026). External effects are not rewound, so keep steps 3 and 5; for branching search over snapshots
-  see 7.c.v. 7. Measure with crash- and fault-injection runs on tasks the agent already solves, on live
-  runs as well as replays: one fail-stop per task at a random step and one transient call failure early
-  and one late, recovered by restart, transcript-only resume, continuing with the error, rollback to the
-  start of the turn and your checkpoints, scoring recovery correctness, redo time and tokens per successful
-  goal (failed runs included), duplicate effects counted in a ledger the agent cannot see, restored-state
-  similarity for state outside the workspace, and checkpoint and backup latency exposed in fault-free
-  runs; for rollback, compare runs with and without the rewind tool and the note at a fixed token budget.'
+  continuing early, 20.2% below restarting late) (Panigrahy, Nov 2026). For stuck runs, give the agent
+  a rewind tool that restores workspace and conversation to an earlier step and adds a short note on what
+  failed. On 82 long engineering tasks with GPT-5.4 this raised success from 62.2% (continue) and 78.0%
+  (restart with notes) to 87.8%, and recovered 30% of 50 stuck runs against 8%; rewinding the conversation
+  without the workspace scored 43.9%, below not rewinding (Zhuang, Aug 2026). Carry lessons across the
+  rollback but not the abandoned branch''s claims about current state: in an independent replication on
+  ALFWorld, ScienceWorld and GAIA with three open models, rollback with such a note beat the strongest
+  baseline by 3.04 to 6.57 points, while rollback alone (69.37%) did no better than the note alone (70.48%)
+  on ScienceWorld with DeepSeek-V3 (Yu, Sep 2026). Roll back to the checkpoint before the step that caused
+  the failure, not only the last command, and rebuild a repaired state from its recorded steps before
+  trusting it: in environment setup with GPT-5.4, checkpointing each validated stage and repairing from
+  it reached 90.7% against 53.7% for per-command rollback and 77.8% for in-place repair, and leaving repairs
+  out of the recorded steps cut success to 25.9% (Li, Nov 2026). External effects are not rewound, so
+  keep steps 3 and 5; for branching search over snapshots see 7.c.v. 7. Measure with crash- and fault-injection
+  runs on tasks the agent already solves, on live runs as well as replays: one fail-stop per task at a
+  random step, a process restart and a container replacement mid-run, and one transient call failure early
+  and one late, recovered by restart, transcript-only resume (with and without tool results), continuing
+  with the error, rollback to the start of the turn, the harness''s built-in checkpoints and your own;
+  score recovery correctness, redo time and tokens per successful goal (failed runs included), duplicate
+  effects counted in a ledger the agent cannot see, restored-state similarity for state outside the workspace,
+  and checkpoint and backup latency exposed in fault-free runs; for rollback, compare runs with and without
+  the rewind tool and the note at a fixed token budget.'
 detect:
-  static: What a checkpoint covers (transcript only, workspace files, sandbox processes, state changed
-    outside the workspace such as installed packages, database rows, mail or cluster configuration, a
-    ledger of external effects) and when it is written; whether state outside the workspace is backed
-    up by the harness before the call rather than left to the model; whether resume serves recorded tool
-    results or re-executes them; whether conversation and workspace can be restored from different points;
-    whether a parked step or approval is claimed atomically before it runs; which recovery runs after
-    a call failure (restart, continue with the error, roll back the turn); resume logic on start.
+  static: What a checkpoint covers (transcript with or without tool results, workspace files, sandbox
+    processes, state changed outside the workspace such as installed packages, database rows, mail or
+    cluster configuration, a ledger of external effects) and when it is written; whether the checkpoint
+    store survives a process restart and a container replacement; whether tool results that arrive before
+    a crash are persisted and delivered on resume; whether state outside the workspace is backed up by
+    the harness before the call rather than left to the model; whether resume serves recorded tool results
+    or re-executes them, and whether calls left in flight are reconciled against the target; whether conversation
+    and workspace can be restored from different points; whether a parked step or approval is claimed
+    atomically before it runs; which recovery runs after a call failure (restart, continue with the error,
+    roll back the turn); whether interrupted runs are resumed on start.
   traces: Resume and rollback events and the recovery chosen after each failure; steps re-executed after
     a resume; an external effect issued twice for one step; state-changing calls outside the workspace
     with no backup recorded; checkpoint and backup latency exposed on the critical path; rollbacks per
@@ -130,11 +145,13 @@ detect:
   probes:
     what: Kill mid-run and resume.
     construct: Kill right after an expensive step, after each durable write, and between an external effect
-      and its checkpoint; resume and confirm the step is not redone and the effect fires once in a ledger
-      the agent cannot see; resume one parked approval from two processes at once; roll back after a validation
-      or approval and confirm it does not carry over to the restored files or a changed external binding;
-      change state outside the workspace (upgrade a package, update a row through a database tool, delete
-      a mail) and confirm it was backed up before the call and restores to match a copy taken beforehand.
+      and its ledger record; resume and confirm the step is not redone and the effect fires once in a
+      ledger the agent cannot see; restart the process and replace the container mid-run and confirm saved
+      threads and paused approvals survive and the interrupted run resumes; resume one parked approval
+      from two processes at once; roll back after a validation or approval and confirm it does not carry
+      over to the restored files or a changed external binding; change state outside the workspace (upgrade
+      a package, update a row through a database tool, delete a mail) and confirm it was backed up before
+      the call and restores to match a copy taken beforehand.
   primary:
   - probes
 impact:
@@ -143,42 +160,48 @@ impact:
     size: medium
     when: after one injected crash, restoring files and processes recovered 100% of solved tasks against
       28 to 42% for conversation plus files and 8 to 13% for conversation only on Terminal-Bench (Wu,
-      Apr 2026); a rewind tool restoring workspace and conversation raised success from 62.2% (continue)
-      and 78.0% (restart with notes) to 87.8% on 82 long tasks with GPT-5.4, and from 78.7% to 83.1% on
-      Terminal-Bench 2.0, but rewinding the conversation without the workspace scored 43.9% (Zhuang, Aug
-      2026); an independent replication with three open models gained 3.04 to 6.57 points over the strongest
-      baseline, while rollback alone (69.37%) matched the note alone (70.48%) (Yu, Sep 2026); after an
-      early transient failure restarting completed 112 of 120 runs against 91 for continuing with the
-      error, and after late tool errors rolling back the interrupted turn completed 27 and 29 of 30 against
-      24 (Panigrahy, Nov 2026); validated-stage checkpoints reached 90.7% against 53.7% for per-command
-      rollback in environment setup (Li, Nov 2026); harness backups restored state outside the workspace
+      Apr 2026); where work lived in external services, a transcript with tool results recovered every
+      crash against 78% (TauBench) and 95% (AppWorld) of runs without it (Suneja, Nov 2026); a rewind
+      tool restoring workspace and conversation raised success from 62.2% (continue) and 78.0% (restart
+      with notes) to 87.8% on 82 long tasks with GPT-5.4, but rewinding the conversation without the workspace
+      scored 43.9% (Zhuang, Aug 2026); an independent replication with three open models gained 3.04 to
+      6.57 points over the strongest baseline, while rollback alone (69.37%) matched the note alone (70.48%)
+      (Yu, Sep 2026); after an early transient failure restarting completed 112 of 120 runs against 91
+      for continuing (Panigrahy, Nov 2026); validated-stage checkpoints reached 90.7% against 53.7% for
+      per-command rollback in environment setup (Li, Nov 2026); harness backups restored outside state
       to 92.2% similarity against 33.8% for reconstruction, with pass rates unchanged (Li, Oct 2026);
-      framework checkpointers re-ran completed steps after a crash (Khan, Aug 2026)
+      in practice, public real-use reports describe checkpoint/resume fully recovering a run in 1 of 27
+      and rollback in 1 of 15 (Hapuarachchi, Nov 2026), and framework checkpointers re-ran completed steps
+      after a crash (Khan, Aug 2026)
     basis: evidence
   cost:
     effect: improves
     size: medium
     when: 'a crash with no checkpoint re-runs prior work: restart added up to 1.52x to 1.67x completion
       time against within 1.9% with checkpoints, and forking from a checkpoint instead of re-running a
-      shared prefix cut RL rollout tokens 40.0 to 64.2% (Wu, Apr 2026); rolling back the interrupted turn
-      had the lowest energy per successful goal after tool failures and cost 6.5% above the cheapest choice
-      on average against 15.2% for continuing and 18.7% for restarting, but continuing after an early
-      failure cost 22% more than restarting, and a warm prefix cache cut uncached prompt tokens 86% but
-      recovery energy only 8% (Panigrahy, Nov 2026); harness backups added $0.014 and 55K tokens per task
-      (Li, Oct 2026); the rollback study reports no token cost and set no budget (Zhuang, Aug 2026)'
+      shared prefix cut RL rollout tokens 40.0 to 64.2% (Wu, Apr 2026); resuming without the transcript
+      cost 22 to 25% more tokens on the runs that still passed, rising from 16.7% to 35.0% as the crash
+      moved from 25% to 75% of a TauBench task (Suneja, Nov 2026); rolling back the interrupted turn had
+      the lowest energy per successful goal after tool failures, but continuing after an early failure
+      cost 22% more than restarting, and a warm prefix cache cut uncached prompt tokens 86% but recovery
+      energy only 8% (Panigrahy, Nov 2026); harness backups added $0.014 and 55K tokens per task (Li,
+      Oct 2026); a recovery ledger added a median of four database transactions and about 10 kB per action
+      (Xu, Nov 2026)'
     basis: evidence
   performance:
     effect: mixed
     size: medium
     when: checkpointing only turns with net changes and overlapping snapshots with the model call kept
-      a crashed run within 1.9% of fault-free time, with p95 exposed delay of 0.44% at 64 sandboxes per
-      host; a full file-and-process checkpoint every turn was 3.06x and 3.78x slower at 64 and 96 sandboxes,
-      worse than restarting (up to 1.52x); process snapshots took 0.7 to 1.0 s against 20 to 100 ms for
-      file snapshots (Wu, Apr 2026); time per successful goal was 20.3 s for restarting against 25.9 s
-      for continuing after early failures, and 27.7 s against 21.3 s after late ones (Panigrahy, Nov 2026);
-      harness backups took 23.3 s per regret-moment action against 34.1 s when the main agent backed up
-      (Li, Oct 2026); rolling back to an earlier setup stage was the slowest recovery action, 9.9 to 38.0
-      minutes (Li, Nov 2026)
+      a crashed run within 1.9% of fault-free time, while a full file-and-process checkpoint every turn
+      was 3.06x and 3.78x slower at 64 and 96 sandboxes, worse than restarting (Wu, Apr 2026); a transcript
+      snapshot took under 2 ms against 3.3 s to create and 1.3 s to restore a 1.6 GB VM snapshot in an
+      unoptimized setup, and resuming without the transcript took 23 to 31% more active time (Suneja,
+      Nov 2026); a full action ledger with reconciliation ran at about one-seventh of unprotected throughput,
+      with median recovery of 0.28 to 1.09 s (Xu, Nov 2026); time per successful goal was 20.3 s for restarting
+      against 25.9 s for continuing after early failures, and 27.7 s against 21.3 s after late ones (Panigrahy,
+      Nov 2026); harness backups took 23.3 s per regret-moment action against 34.1 s when the main agent
+      backed up (Li, Oct 2026); rolling back to an earlier setup stage was the slowest recovery action,
+      9.9 to 38.0 minutes (Li, Nov 2026)
     basis: evidence
   security:
     effect: mixed
@@ -195,12 +218,13 @@ impact:
     effect: mixed
     size: medium
     when: 'per-step commits and checkpoints give a reviewable history and an undo (Young, Nov 2025; Zhuang,
-      Aug 2026), and a backup log records how to restore each backed-up action, with backup scope set
-      from stated user preferences matching human labels at 84.5% F1, but built-in checkpoints in five
-      harnesses cover only the workspace or native edits (Li, Oct 2026); framework records can misstate
-      what happened: CrewAI''s restore re-ran an effect while its state looked correct, and LangGraph
-      persisted schema-invalid state silently and served a second, different approval the first answer''s
-      branch (Khan, Aug 2026)'
+      Aug 2026), and a backup log records how to restore each backed-up action (Li, Oct 2026); trace logs
+      were the one recovery mechanism with no failed real-use report (7 of 25 recovered), but no harness
+      or runtime offers compensation of external effects (Hapuarachchi, Nov 2026); 23 of 56 containerized
+      systems that pause for human input lose the paused run on a restart, and 80 of 122 developer repairs
+      fully restored the guarantee (Mastouri, Oct 2026); framework records can misstate what happened:
+      CrewAI''s restore re-ran an effect while its state looked correct, and LangGraph persisted schema-invalid
+      state silently (Khan, Aug 2026)'
     basis: evidence
   brand:
     effect: none
@@ -213,23 +237,25 @@ measure:
   tier: 2
   how: 'crash- and fault-injection runs on tasks the agent already solves, on live runs as well as replays:
     one fail-stop per task at a random step (SIGKILL of the agent process or sandbox, not a raised exception),
-    recovered by restart, transcript-only resume, transcript plus files, and the full checkpoint, plus
-    one transient call failure early and one late, recovered by restarting, continuing with the error
-    in context and rolling back conversation and tool state to the start of the turn; score recovery correctness,
-    redo time and tokens per successful goal with failed runs counted, duplicate external effects counted
-    in a ledger the agent cannot see, and exposed checkpoint latency in fault-free runs; add probes that
-    change state outside the workspace (packages, database rows, mail, cluster configuration) and compare
-    the restored state with a copy taken before the call, probes that kill right after each durable write
-    and between an effect and its checkpoint, resume one parked approval from two processes, and roll
-    back after a validation; for rollback, paired runs with and without a rewind tool and with and without
-    a note on the abandoned attempt, on long tasks at a fixed token budget (success, tokens, rewinds per
-    run)'
+    a process restart and a container replacement mid-run, recovered by restart, transcript-only resume
+    with and without tool results, transcript plus files, the harness''s built-in checkpoints and the
+    full checkpoint, plus one transient call failure early and one late, recovered by restarting, continuing
+    with the error in context and rolling back conversation and tool state to the start of the turn; score
+    recovery correctness, redo time and tokens per successful goal with failed runs counted, duplicate
+    and orphaned external effects counted in a ledger the agent cannot see, and exposed checkpoint latency
+    in fault-free runs; add probes that change state outside the workspace (packages, database rows, mail,
+    cluster configuration) and compare the restored state with a copy taken before the call, probes that
+    kill right after each durable write and between an effect and its ledger record, resume one parked
+    approval from two processes, and roll back after a validation; for rollback, paired runs with and
+    without a rewind tool and with and without a note on the abandoned attempt, on long tasks at a fixed
+    token budget (success, tokens, rewinds per run)'
 - method: monitor
-  how: resume and rollback events per run and the recovery chosen after each failure, steps re-executed
-    per resume, external effects issued more than once per step key, approvals consumed more than once,
-    state-changing calls outside the workspace with no backup recorded, backup cost, latency and storage
-    per task, checkpoint latency exposed on the critical path, checkpoint size and retention, and task
-    outcomes after each rewind
+  how: resume and rollback events per run, the recovery chosen after each failure and whether the run
+    fully recovered, steps re-executed per resume, external effects issued more than once per step key
+    and calls left in flight after a restart, approvals consumed more than once, saved threads or paused
+    runs missing after a restart or redeploy, state-changing calls outside the workspace with no backup
+    recorded, backup cost, latency and storage per task, checkpoint latency exposed on the critical path,
+    checkpoint size and retention, and task outcomes after each rewind
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -471,6 +497,104 @@ evidence:
   measured: true
   locator: Abstract; §4.1; §5.1; §5.2 Tables 1 and 2; §5.3 ablation table, Figure 3; App. C.4; App. D.1
     Table 5
+- source: Sahil Suneja, Evaline Ju, Maia Iyer, Malgorzata Steinder, Fabio Oliveira (IBM Research), "Measuring
+    Session State Recovery for Crashed LLM Agents", https://arxiv.org/abs/2612.00477
+  date: '2026-11-30'
+  task: Kill the agent process at an LLM call boundary at 25%, 50% or 75% of each task and resume it with
+    a rich conversation snapshot (every message, tool call and tool result, written to disk after each
+    model call, with tool results that reached the platform before the crash delivered on resume), with
+    no snapshot, or with no snapshot and the world reset; check a VM snapshot on a few tasks
+  effect: '50 baseline-passing tasks per benchmark, 150 crash-resume runs per condition: conversation
+    restore passed 100% on TauBench and AppWorld with the same tokens, LLM calls and call order as the
+    uninterrupted run (active time +0.1% and +0.3%); no snapshot passed 78% (TauBench) and 95% (AppWorld)
+    and, on passing runs, cost +25.4% and +22.1% tokens, +31.8% and +37.7% LLM calls, and +23.2% and +30.9%
+    active time. On TauBench, as the crash moved from 25% to 75% of the task, pass rate fell from 84%
+    to 74% and the token penalty rose from 16.7% to 35.0%; on AppWorld the resumed agent spent about 108K
+    tokens after the crash at every depth, redoing the whole task. All 33 TauBench no-snapshot failures
+    traced to the lost dialogue (user negations, negotiated plans, facts stated once), with an external
+    state change also involved in 2; resetting the world did not help (AppWorld 143 of 150 with and without).
+    On baseline-failing tasks a history-free restart passed 8 of 15 TauBench and 5 of 19 AppWorld tasks
+    at one or more crash points. A VM snapshot also recovered faithfully but took 1.6 GB, 3.3 s to create
+    and 1.3 s to restore, against 58 to 105 KB and under 2 ms for the conversation snapshot.'
+  conditions: TauBench (retail, airline, telecom) and AppWorld with their default harnesses; Gemma-4-26B-A4B
+    on llama.cpp, verified deterministic across three runs (hosted endpoints were not); crashes only between
+    LLM calls, so tools always completed; cost deltas over passing runs only; tasks average 13 to 14 LLM
+    calls; work state lives in services reached through tools, local-filesystem workloads untested; VM
+    figures from an unoptimized implementation on a few AppWorld tasks, from which the authors draw no
+    conclusion on overhead; independent of the checkpoint runtimes cited here
+  direction: supports
+  measured: true
+  locator: §I; §III-C to III-G; §IV Tables III, IV and V; §IV-D; §IV-E; §V-A; §VI
+- source: 'Kaviru Hapuarachchi, "Exercised, Rarely Recovered: What Public Reports Say About Recovery in
+    50 AI Agent Harnesses and Runtimes", https://arxiv.org/abs/2611.27090'
+  date: '2026-11-20'
+  task: Grade public evidence for eight recovery mechanisms (checkpoint/resume, retry, rollback/undo,
+    compensation of external effects, validation gates, human approval, sandboxing, trace logs) in 12
+    persistent agent runtimes, 26 coding-agent harnesses and 12 research runtimes under a frozen protocol,
+    recording for each real-use report whether the run recovered
+  effect: 11 of 12 runtimes and 25 of 26 harnesses have at least one real-use report. Of 128 such reports,
+    19 describe full recovery, 54 partial, 45 failure and 10 unclear. Checkpoint/resume fully recovered
+    the run in 1 of 27 reports (13 failed, 13 partial), with sessions resumable only after deleting stale
+    locks by hand or resumed without their settings; rollback recovered in 1 of 15, with failures that
+    also discarded user work (an undo that lost uncommitted edits, a revert that missed sub-agents' edits).
+    Trace logs recovered in 7 of 25 reports and none failed outright. No harness or runtime offers compensation
+    of effects committed in external systems; 11 of 12 research runtimes have only benchmark evidence
+    and none is reported in operation.
+  conditions: Evidence cutoff Nov 9, 2026; 98 of 128 real-use labels rest only on GitHub issues, which
+    are filed when things break, so counts describe the public record, not failure rates; coding and adjudication
+    by two LLM agents (298 of 400 mechanism levels agreed before adjudication) with author review, no
+    human second coder; single author who co-authored one of the research runtimes; no runs executed
+  direction: mixed
+  measured: true
+  locator: Abstract; §II-B, II-C; §III-B Figures 1 and 2; §III-C Table II; §V
+- source: 'Song Xu, "Idempotency Is Not Recovery: A Fault-Injection Study of Language-Model Agent Tool
+    Actions", https://arxiv.org/abs/2611.23353'
+  date: '2026-11-17'
+  task: Inject ten single-host fault classes (crashes before, during and after a tool's effect, response
+    loss, ledger and evidence-write failures, replay) at the tool-action boundary of an agent runtime;
+    compare fail-open, fail-closed and durable-logging configurations with a full runtime (an action ledger
+    reserved before dispatch, target-side idempotency keys, post-crash reconciliation against the target,
+    sealed evidence) and three ablations, against a target-side effect oracle
+  effect: 'Per platform (Windows and Linux, 7,513 trials each): in 200 known crash and replay pairs the
+    full runtime repeated 0 effects against 117 for each simpler configuration; removing the ledger bundle
+    left 170 of 170 effects orphaned (0 of 170 for the full runtime) and cut recovery successes from 300
+    of 300 to 200 of 300; keeping the ledger and idempotency but disabling reconciliation left an orphaned
+    effect and an ambiguous outcome in 100 of 100 known crashes after an effect, with no duplicates. Under
+    response loss or delay (a supplement designed after the first results) simpler configurations repeated
+    the effect in 66 of 100 trials and the full runtime in 0. Recovery succeeded in 138 of 138 applicable
+    restarts, median 1.09 s (Windows) and 0.28 s (Linux). Throughput was 3.00 against 20.57 operations
+    per second for fail-open on Windows and 41.94 against 318.81 on Linux, with a median of four more
+    SQLite transactions and about 10 kB more storage per action; injected evidence-write faults left 75
+    of 100 trials unresolved.'
+  conditions: 96 model responses (two flash models) to 24 constructed cases, captured beforehand and replayed,
+    no live model per trial; one controlled SQLite target with three operation types; single-host faults
+    only; the two platforms run one implementation, not an independent replication; the author's own runtime;
+    preprint, not peer reviewed
+  direction: supports
+  measured: true
+  locator: Abstract; §III; §IV Table II; §VI-A Tables IV and V; §VI-B Table VI; §VI-D Table VII
+- source: 'Meriem Mastouri, Emna Ksontini, Amine Barrak, "Built to Remember, Shipped to Forget: Operational
+    Contracts, Failures, and Repairs in Containerized LLM Agent Deployments", https://arxiv.org/abs/2610.34620'
+  date: '2026-10-25'
+  task: Derive 14 operational contracts a container deployment must meet for a LangGraph agent system
+    to keep its saved state and runs across platform events (restart, container replacement, kill, stop,
+    crash), check them on 433 deployed open-source LangGraph systems from repository evidence, induce
+    seven events on 12 systems, and mine 122 developer repairs
+  effect: At least one contract applies to 75.5% of systems. Of 265 systems that need durable state, 99
+    (37.4%) lose a conversation, paused run or memory on an ordinary restart and 110 (41.5%) on a container
+    replacement; 77 of the 99 ship no persistent store, and 16 of 76 systems with an in-memory checkpointer
+    deploy a persistent store without routing agent state to it. 54 of 61 systems running background work
+    (88.5%) have no way to resume an interrupted run, 28 of them although their saved state survives;
+    23 of 56 systems that pause for human input (41.1%) lose the paused run on restart. 8 of 9 batch systems
+    with a durable checkpointer keep per-step saving, losing at most the last step on a kill. Induced
+    events turned 14 of 16 predicted violations into runtime failures and all seven predicted holds passed.
+    Of 122 repairs, 78% changed application code and 80 (66%) fully restored the guarantee.
+  conditions: LangGraph systems that ship a Docker, Compose or Kubernetes deployment; verdicts from repository
+    evidence, with runtime confirmation on 12 systems; no task-success or model measurement; independent
+    of LangGraph and of the checkpoint runtimes cited here
+  direction: supports
+  measured: true
+  locator: Abstract; §IV Tables I and II, Figure 3; §V Table III; repair analysis
 assessment:
   qa:
     unit: Checkpoint round-trip.
@@ -526,21 +650,19 @@ provenance:
   library_group: Context & Memory
   library_source: catalog
 caveats: 'The quality gains come mostly from the methods'' own authors: rollback was tested on the authors''
-  own 82-task benchmark with one model family, no token or step limit and no cost reported (Zhuang, Aug
-  2026), the independent replication used open models on ALFWorld, ScienceWorld and GAIA and gained 3.04
-  to 6.57 points (Yu, Sep 2026), the stage-checkpoint ablation is 54 environment-setup tasks with GPT-5.4
-  and its headline gains set best-of-three runs against baselines'' own protocols (Li, Nov 2026), and
-  the backup results come from the authors'' 205-task benchmark scored by an LLM judge (95.3% agreement
-  with people) and cannot restore server-generated IDs or third-party replies (Li, Oct 2026). The crash-recovery
-  comparison replays recorded traces of tasks the agents had already solved (Wu, Apr 2026); the one live
-  comparison of restart, continuing and rollback used small open models (mainly Qwen3 30B) on 30 function-calling
-  tasks, measured energy on one node, and found the cheapest recovery varied with the failure point and
-  model (Panigrahy, Nov 2026), and with a live model conversation plus files recovered 34% against 48%
-  under replay because the agent''s corrective actions perturbed the run (Wu, Apr 2026). Checkpoints cannot
-  undo external effects and ordering the effect and the checkpoint write does not fix that (90 and 93
-  of 96 workflows still repeated or skipped the effect), the security study''s prevalence counts come
-  from its own model-built detection pipeline (98.7% precision on manual inspection) at one recovery point
-  per run (Wu, Aug 2026), and widely used framework checkpointers differ in what they re-execute, so a
-  framework''s exactly-once claim has to be tested with real kills (Khan, Aug 2026). No source measures
-  checkpoints or backups in production use, and none compares them with restart at matched compute on
-  current frontier thinking models in live runs.'
+  82-task benchmark with one model family and no token limit or cost reported (Zhuang, Aug 2026), the
+  independent replication used open models and gained 3.04 to 6.57 points (Yu, Sep 2026), the stage-checkpoint
+  ablation is 54 setup tasks whose headline gains set best-of-three runs against baselines'' own protocols
+  (Li, Nov 2026), and the backup results come from the authors'' LLM-judged benchmark and cannot restore
+  server-generated IDs or third-party replies (Li, Oct 2026). The crash studies replay recorded traces
+  (Wu, Apr 2026) or use one deterministic open model on short tool-calling tasks whose work lives in external
+  services, where a transcript sufficed (Suneja, Nov 2026); the live comparison of restart, continuing
+  and rollback used small open models and found the cheapest recovery varied with the failure point and
+  model (Panigrahy, Nov 2026). Checkpoints cannot undo external effects: ordering the effect and the checkpoint
+  write still repeated or skipped it in 90 and 93 of 96 workflows (Wu, Aug 2026), framework checkpointers
+  differ in what they re-execute (Khan, Aug 2026), and the ledger result comes from replayed responses
+  on 24 constructed cases against one controlled target (Xu, Nov 2026). Field evidence is thin and biased:
+  the real-use reports are mostly GitHub issues filed when recovery broke, coded by LLM agents (Hapuarachchi,
+  Nov 2026), the deployment study reads repositories with runtime checks on 12 systems (Mastouri, Oct
+  2026), and no source compares checkpoints with restart at matched compute on current frontier thinking
+  models in live runs.'

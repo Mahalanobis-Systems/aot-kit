@@ -22,82 +22,119 @@ evidence_domains:
 - reasoning
 - incident-response
 - retrieval
+- tool-use
+- conversation
 categories:
 - orchestration.extra-compute
 summary: 'Run the agent as a Monte Carlo tree search over its own actions: sample several next actions,
   execute each, score the new states with the model, reflect on failed endings, and back the scores up
   the tree until a branch succeeds or the budget runs out. It is only as good as its value signal, and
-  it needs an environment whose states can be restored and kept free of irreversible side effects: against
-  a single ReAct run it raised success on web, coding and incident-diagnosis tasks (VisualWebArena 18.9%
-  to 26.4%, SWE-bench Lite +23% relative across five models, root-cause accuracy 39.8% to 91.3%, though
-  those baselines got about a quarter of the tokens), but on Terminal-Bench 2.1 with GPT-5.6 Luna, where
-  model critics ranked early states barely better than chance, MCTS moved success only from 63.4% to 64.0%
-  at 3.81 times the cost, while checking only claimed-final states in a forked sandbox reached 72.4% at
-  2.2 times. At matched spend the results split: retries beat LATS on HumanEval (92.0% at $2.51 against
-  88.0% at $134.50) and no search policy beat best-of-N significantly on MLE-bench, while tree search
-  beat re-ranking whole runs on VisualWebArena (32.0% against 30%), MCTS beat best-of-N on OSWorld with
-  GPT-5-mini (64.27% against 54.29%, with more samples and about 3.6 times the wall time per solved task),
-  and a value-guided tree beat majority voting at equal tool-call and token budgets on multi-hop QA, where
-  an unguided tree lost. It cost 3.8 to 14.1 times the tokens or dollars of a single run in most studies
-  (over 50 times simple retries on HumanEval) and 7.6 to about 10 times the wall time.'
+  it needs states that can be restored and kept free of irreversible side effects: against a single ReAct
+  run it raised success on web, coding and incident-diagnosis tasks (VisualWebArena 18.9% to 26.4%, SWE-bench
+  Lite +23% relative across five models, root-cause accuracy 39.8% to 91.3%, though those baselines got
+  about a quarter of the tokens), but on Terminal-Bench 2.1 with GPT-5.6 Luna, where model critics ranked
+  early states barely better than chance, MCTS moved success only from 63.4% to 64.0% at 3.81 times the
+  cost, while checking only claimed-final states in a forked sandbox reached 72.4% at 2.2 times. At matched
+  spend the results split: retries beat LATS on HumanEval (92.0% at $2.51 against 88.0% at $134.50), fresh
+  retries solved 17 of 25 terminal-task runs against 6 of 25 for branching from sandbox snapshots, and
+  no search policy beat best-of-N significantly on MLE-bench, while forking from restored earlier states
+  beat best-of-five runs on six agent benchmarks with fewer tokens (AutomationBench with GPT-5.6 Sol,
+  71.83 against 59.83), tree search beat re-ranking whole runs on VisualWebArena (32.0% against 30%),
+  MCTS beat best-of-N on OSWorld with GPT-5-mini (64.27% against 54.29%, with more samples and about 3.6
+  times the wall time per solved task), and a value-guided tree beat majority voting at equal tool-call
+  and token budgets on multi-hop QA. Where states cannot be restored, a strong verifier picking each next
+  action before it runs lifted a 9B terminal agent from 50.00% to 68.03%. It cost 3.8 to 14.1 times the
+  tokens or dollars of a single run in most studies (over 50 times simple retries on HumanEval), 3.6 to
+  8.7 times the output tokens for per-action selection, and 7.6 to about 10 times the wall time.'
 how: '1. Start from the cheap baselines on the same model and tasks: the ReAct loop (7.d.iii) with retries
-  on failed checks, best-of-N whole runs picked by a vote, a judge or a test (9.c.ii), and a completion
-  check in a forked sandbox (step 4), each given the tokens and wall time the search would get; add search
-  only where a gap remains. Read-only diagnosis (searching over hypotheses with tools that only list,
-  search and compare logs and metrics) suits it best, since every branch is safe to explore. 2. Make every
-  node restorable before searching: checkpoint filesystem and process state together (rolling back only
-  the filesystem leaves the process with stale state), preferably with incremental copy-on-write snapshots:
-  on SWE-bench MCTS trajectories, restoring by replaying the recorded actions took 27.7 s on average and
-  other coupled snapshot methods 0.8 to 3.4 s, against 1.86 ms for an incremental sandbox, and state management
-  took 23% to 48% of search time on a VM-snapshot runtime against 1% to 2%. Check that a restored state
-  matches the original and count failed snapshots. Stock Docker checkpointing does not preserve background
-  processes reliably and replays can diverge; where states cannot be restored, use one-step lookahead
-  (sample K actions, a critic picks one) plus selection among whole runs, or simulate candidate actions
-  with an LLM world model instead of executing them. 3. Validate each proposed action before running it,
-  before adding any search: that alone raised WebArena-lite success from 47.74% to 53.55%, most of the
-  gain, while adding naive tree search lowered it to 51.61% until destructive actions were handled. Keep
-  exploration off irreversible actions: flag likely destructive actions before execution (form submits,
-  Enter, buttons that are not navigation) and confirm after (POST, PUT, DELETE or PATCH requests), defer
-  them until the search commits, drop the states they make unreachable, and on live systems restrict expansion
-  to non-destructive actions or gate them (10.b.i). 4. Measure the value signal before building on it:
-  score states at several depths and compare the scores with the outcomes of a few continuations from
-  each state. Never expand without one: at the same budget an unguided tree scored 0.215 exact match against
-  0.268 for majority voting, and a value-guided one 0.309. On terminal tasks, critics ordered states a
-  quarter of the way in correctly 49% to 56% of the time (chance is 50%) and MCTS on them added nothing;
-  there, spend the critic on claimed-final states instead: give it execute access to disposable forks
-  of the candidate and the initial state, and on rejection resume the actor from the candidate with the
-  findings (63.4% to 72.4% at 2.2 times the cost; restarting from scratch scored 66.3% at 1.6 times the
-  cost of resuming), capped at about three claims (9.b.iii). 5. Build the search: select by UCT, expand
-  3 to 5 deduplicated sampled actions and execute each, and score the new states with the model after
-  it sees the observation, judging siblings jointly rather than one at a time (64.27% against 57.96% on
-  OSWorld) plus self-consistency over several samples with state-specific value prompts; where a sound
-  signal such as tests or the environment''s reward exists, use it (9.a.i). Write a reflection on each
-  failed ending and feed it to later expansions, and backpropagate, backing up the maximum value where
-  one success is enough (a mean backup fell to 45.42%). 6. Bound, parallelize and check the pick: cap
-  iterations or nodes per task and search time per state, shift from exploring to exploiting as the budget
-  runs out (budget-aware selection raised exact match from 0.309 to 0.388), expand siblings and environments
-  concurrently with prefix caching on (4.4 and 2.1 times faster on OSWorld), and on reasoning models choose
-  the effort setting that leaves room for enough nodes in the time budget (maximum effort completed 18.5
-  search nodes per run against 62.8 at medium, 1.b.i). Choose the final answer with a checked selector:
-  the value function picked the resolving patch 73% of the time and a separate discriminator 84%, so compare
-  the selector''s choice with outcomes. 7. Measure against step 1 at matched tokens and wall time, per
-  model and task difficulty: success, tokens, LLM calls, wall time, restore time and failed restores,
-  the critic''s ranking accuracy at intermediate states, and destructive actions executed during exploration;
-  re-check after a model upgrade, since the gain flipped with backbone capability and a completion critic
-  stopped helping significantly with stronger actors.'
+  on failed checks, best-of-N whole runs picked by a vote, a judge or a test (9.c.ii), per-action selection
+  (step 2) and a completion check in a forked sandbox (step 4), each given the tokens and wall time the
+  search would get; add search only where a gap remains. Fresh retries are a strong baseline: on five
+  Terminal-Bench tasks with Claude Haiku 4.5 at one million tokens per seed, three fresh attempts solved
+  17 of 25 task-seeds against 6 of 25 for branching from saved sandbox snapshots, while a retrospective
+  tree search that forked from earlier states beat best-of-five runs picked by the same scorer on six
+  agent benchmarks and every backbone tested, with best-of-five using 1.06 to 1.19 times its tokens (GPT-5.6
+  Sol on AutomationBench 71.83 against 59.83). Read-only diagnosis (searching over hypotheses with tools
+  that only list, search and compare logs and metrics) suits it best, since every branch is safe to explore.
+  2. Make every node restorable before searching, and restore what holds the progress: checkpoint filesystem
+  and process state together (rolling back only the filesystem leaves the process with stale state), preferably
+  with incremental copy-on-write snapshots: on SWE-bench MCTS trajectories, restoring by replaying the
+  recorded actions took 27.7 s on average and other coupled snapshot methods 0.8 to 3.4 s, against 1.86
+  ms for an incremental sandbox, and state management took 23% to 48% of search time on a VM-snapshot
+  runtime against 1% to 2%. Full machine snapshots pay where progress lives outside the repository (on
+  a task whose progress sat in a SQLite database, a restored snapshot solved 4 of 5 against 0 of 5 for
+  a git diff or a clean restart); where it lives in files, a git diff or replayed commands did as well.
+  Check that a restored state matches the original (in one study restored state hashes matched in 99.4%
+  to 99.8% of restores) and count failed snapshots. Stock Docker checkpointing does not preserve background
+  processes reliably and replays can diverge; where states cannot be restored, select each next action
+  before it runs: sample several candidate actions per turn and have a verifier pick one, so nothing else
+  executes. It needs a strong verifier: on 98 terminal tasks a GPT-5.6 Sol verifier choosing among 8 sampled
+  actions raised a 9B agent from 50.00% to 68.03%, while doubling the candidates under the 9B model''s
+  own listwise check moved it only from 49.32% to 51.02%; open selectors stronger than the generator raised
+  Qwen3.6-35B from 47.5% to 55.2% and K2-Horizon-375B from 73.3% to 77.9% on Terminal-Bench 2.1, at 3.6
+  to 8.7 times the output tokens. Combine it with selection among whole runs (per-action selection plus
+  best-of-three reached 66.33% against 59.18% for best-of-seven at lower estimated cost), or simulate
+  candidate actions with an LLM world model instead of executing them. 3. Validate each proposed action
+  before running it, before adding any search: that alone raised WebArena-lite success from 47.74% to
+  53.55%, most of the gain, while adding naive tree search lowered it to 51.61% until destructive actions
+  were handled. Keep exploration off irreversible actions: flag likely destructive actions before execution
+  (form submits, Enter, buttons that are not navigation) and confirm after (POST, PUT, DELETE or PATCH
+  requests), defer them until the search commits, drop the states they make unreachable, and on live systems
+  restrict expansion to non-destructive actions or gate them (10.b.i). Where branches must touch shared
+  resources, stage each branch''s writes in a private overlay and publish only the chosen trajectory''s
+  changes after revalidating them against the live state, as one production agent host does; an overlay
+  isolates only what it mediates, so defer or exclude irreversible external effects. 4. Measure the value
+  signal before building on it: score states at several depths and compare the scores with the outcomes
+  of a few continuations from each state. Never expand without one: at the same budget an unguided tree
+  scored 0.215 exact match against 0.268 for majority voting, and a value-guided one 0.309. On terminal
+  tasks, critics ordered states a quarter of the way in correctly 49% to 56% of the time (chance is 50%)
+  and MCTS on them added nothing; there, spend the critic on claimed-final states instead: give it execute
+  access to disposable forks of the candidate and the initial state, and on rejection resume the actor
+  from the candidate with the findings (63.4% to 72.4% at 2.2 times the cost; restarting from scratch
+  scored 66.3% at 1.6 times the cost of resuming), capped at about three claims (9.b.iii). Choosing which
+  saved state to resume from is a value judgment too: activity proxies (file edits, test runs, claimed
+  completion) kept misleading states, and a restored state keeps its mistakes, so a resumed agent tends
+  to keep editing around a wrong partial solution. 5. Build the search: select by UCT, expand 3 to 5 deduplicated
+  sampled actions and execute each, and score the new states with the model after it sees the observation,
+  judging siblings jointly rather than one at a time (64.27% against 57.96% on OSWorld) plus self-consistency
+  over several samples with state-specific value prompts; where a sound signal such as tests or the environment''s
+  reward exists, use it (9.a.i). Write a reflection on each failed ending and feed it to later expansions,
+  and hand a branch resumed in a fresh context the parent''s findings (one resumed child spent about 190,000
+  tokens over 26 steps where a successful fresh retry used about 90,000 over 11); backpropagate, backing
+  up the maximum value where one success is enough (a mean backup fell to 45.42%). 6. Bound, parallelize
+  and check the pick: cap iterations or nodes per task and search time per state, but do not split a run''s
+  budget so thin that branches cannot finish (snapshot children often ran out of budget); shift from exploring
+  to exploiting as the budget runs out (budget-aware selection raised exact match from 0.309 to 0.388),
+  and decide per state whether a fork is worth it (a learned fork policy cut raw tokens by 36.2% on average
+  with open models at +0.23 points, and by 22.2% to 41.2% with GPT-5.6 Sol and Opus 4.8, where it scored
+  69.00 against 71.83 and 66.67 against 70.83 for full search on AutomationBench). Expand siblings and
+  environments concurrently with prefix caching on (4.4 and 2.1 times faster on OSWorld), and on reasoning
+  models choose the effort setting that leaves room for enough nodes in the time budget (maximum effort
+  completed 18.5 search nodes per run against 62.8 at medium, 1.b.i). Choose the final answer with a checked
+  selector: the value function picked the resolving patch 73% of the time and a separate discriminator
+  84%, so compare the selector''s choice with outcomes. 7. Measure against step 1 at matched tokens and
+  wall time, per model and task difficulty: success, tokens, LLM calls, wall time, restore time, failed
+  restores and restored-state mismatches, tokens a resumed branch spends before new progress, the critic''s
+  ranking accuracy at intermediate states, and destructive actions executed during exploration; re-check
+  after a model upgrade, since the gain flipped with backbone capability, a completion critic stopped
+  helping significantly with stronger actors, and per-action selection should also be compared with running
+  the selector model as the actor.'
 detect:
   static: 'A search loop over agent actions: UCT or best-first selection, expansion of several sampled
     actions executed in the environment, a model-scored value (often with self-consistency), reflections
     on failed endings, backpropagation, and a way to restore earlier states (reset and replay, a commit
-    per node, snapshots). Flag search over actions with side effects and no restore path or destructive-action
-    gate, search guided by a critic of intermediate states whose ranking accuracy was never measured,
-    and search with no simpler baseline at a matched budget.'
+    per node, snapshots). Flag search over actions with side effects and no restore path, destructive-action
+    gate or private write overlay, search guided by a critic of intermediate states whose ranking accuracy
+    was never measured, resumption from saved states ranked only by activity proxies (file edits, test
+    runs, claimed completion), and search with no simpler baseline at a matched budget.'
   traces: Nodes expanded and LLM calls per item; tokens and wall time per item; restore or replay time,
-    its share of wall time and failed snapshots; the critic's value of intermediate states against the
-    outcomes of continuations from them; value of the chosen trajectory against its actual outcome; destructive
+    its share of wall time, failed snapshots and restored-state hash mismatches; tokens and steps a resumed
+    branch spends before new progress; the critic's value of intermediate states against the outcomes
+    of continuations from them; value of the chosen trajectory against its actual outcome; destructive
     actions executed during exploration.
-  evals: Success against ReAct with retries, best-of-N with a vote or judge, and a completion check in
-    a forked sandbox, at equal tokens and wall time, per model and task difficulty.
+  evals: Success against ReAct with fresh retries, best-of-N with a vote or judge, per-action selection
+    with a verifier at least as strong as the generator, and a completion check in a forked sandbox, at
+    equal tokens and wall time, per model and task difficulty.
   judge: Rate reflections used as value estimates.
   probes:
     what: Multi-step tasks with recoverable mistakes.
@@ -115,11 +152,17 @@ impact:
       (Kapoor, Jul 2024), GAIA best-of-N 63.03 against beam search 56.97 and tree search 55.76 at equal
       sampling width (Zhu, Jun 2025), no search policy significantly better than best-of-N (Brilliantov,
       Sep 2026), Terminal-Bench 2.1 MCTS 64.0% against 63.4% without search while a completion check in
-      a forked sandbox reached 72.4% (Xu, Oct 2026); search won: VisualWebArena 32.0% against 30% for
-      re-ranking at about equal compute (Koh, Jul 2024), MCTS beat best-of-N at equal trajectory count
+      a forked sandbox reached 72.4% (Xu, Oct 2026), fresh retries 17 of 25 against 6 of 25 for snapshot
+      branching at one million tokens (Graviet, Oct 2026); search won: VisualWebArena 32.0% against 30%
+      for re-ranking at about equal compute (Koh, Jul 2024), MCTS beat best-of-N at equal trajectory count
       on 3 of 4 backbones (Chen, Feb 2025), OSWorld 64.27% against 54.29% for best-of-N with N=3 (Tang,
       Feb 2026), a value-guided tree 0.338 exact match at 5 tool calls against 0.334 for majority voting
-      at 20 (Li, Mar 2026)'
+      at 20 (Li, Mar 2026), retrospective tree search above best-of-five on every benchmark and backbone
+      tested while best-of-five used 1.06 to 1.19 times its tokens, AutomationBench 71.83 against 59.83
+      with GPT-5.6 Sol (Zeng, Oct 2026); per-action selection without restores: 50.00% to 68.03% with
+      a GPT-5.6 Sol verifier, and with best-of-three 66.33% against 59.18% for best-of-seven at lower
+      estimated cost (Kang, Sep 2026), Terminal-Bench 2.1 Qwen3.6-35B 47.5% to 55.2% and K2-Horizon-375B
+      73.3% to 77.9% (Bhandari, Nov 2026)'
     basis: evidence
   cost:
     effect: degrades
@@ -128,7 +171,10 @@ impact:
       against $40.86 with GPT-4o and about 5x on four other models (Antoniades, Oct 2024); MCTS agents
       used 7.2x to 10.1x ReAct's tokens (Yu, Oct 2024); LATS averaged 71.0 LLM calls per request (Kim,
       Jun 2025); 156K against 41K tokens per investigation (Naakka, May 2026); MCTS cost 3.81x no search
-      on Terminal-Bench 2.1, the critic 31.3% of it (Xu, Oct 2026)
+      on Terminal-Bench 2.1, the critic 31.3% of it (Xu, Oct 2026); a single Opus 4.8 run used 0.295x
+      the raw tokens of retrospective tree search (Zeng, Oct 2026); per-action selection used 3.6x to
+      8.7x a single run's output tokens (Bhandari, Nov 2026); a child resumed from a snapshot spent about
+      190,000 tokens where a fresh retry solved with about 90,000 (Graviet, Oct 2026)
     basis: evidence
   performance:
     effect: degrades
@@ -139,7 +185,8 @@ impact:
       Jul 2024); restoring by replay took 27.7 s per restore, and state management took 23% to 48% of
       MCTS time on a VM-snapshot sandbox against 1% to 2% with incremental checkpoints (Dong, May 2026);
       expanding 16 children in parallel instead of 1 cut LATS latency by 196.3 s on average (Kim, Jun
-      2025)
+      2025); per-action selection took about 40% to 50% fewer turns, but time-limit endings rose from
+      2.0% to 4.4% of attempts under the same 8-hour limit (Bhandari, Nov 2026)
     basis: evidence
   security:
     effect: degrades
@@ -148,7 +195,10 @@ impact:
       form) cannot be backtracked, so search outside a sandbox needs a non-destructive action space or
       gating (Koh, Jul 2024; Gu, Nov 2024); a conservative pre-execution check flagged actions of which
       about 37% were truly destructive (Dihan, Dec 2025); sandbox forks do not isolate writes to external
-      databases or shared services (Xu, Oct 2026)
+      databases or shared services (Xu, Oct 2026); a production host staged each branch's writes in session-local
+      overlays and published only the chosen trajectory's changes, but isolation covers only resources
+      that layer mediates (Zeng, Oct 2026); per-action selection executes only the chosen action, so rejected
+      candidates never touch the environment (Bhandari, Nov 2026)
     basis: evidence
   governance:
     effect: none
@@ -164,14 +214,16 @@ measure:
   tier: 4
   how: 'before building the search, the critic''s pairwise accuracy on states at several depths against
     the outcomes of a few continuations from each; then a paired eval of the tree search against ReAct
-    with retries, best-of-N with a vote or judge, and a completion check in a forked sandbox, at matched
-    tokens and wall time, same model and value signal, split by task difficulty and per model and reasoning-effort
-    setting: success, tokens, LLM calls, wall time, destructive actions executed during exploration'
+    with fresh retries, best-of-N with a vote or judge, per-action selection with a verifier at least
+    as strong as the generator, and a completion check in a forked sandbox, at matched tokens and wall
+    time, same model and value signal, split by task difficulty and per model and reasoning-effort setting:
+    success, tokens, LLM calls, wall time, destructive actions executed during exploration'
 - method: monitor
   how: nodes expanded and budget-hit rate per task; tokens, LLM calls and p50/p95 wall time; state restore
-    or replay time, its share of wall time, failed snapshots and replay divergence; agreement between
-    the chosen trajectory's value and its actual outcome; critic false accepts and false rejects at claimed-final
-    states; destructive actions flagged, blocked and executed
+    or replay time, its share of wall time, failed snapshots, restored-state hash mismatches and replay
+    divergence; tokens a resumed branch spends before new progress; agreement between the chosen trajectory's
+    value and its actual outcome; critic false accepts and false rejects at claimed-final states; destructive
+    actions flagged, blocked and executed
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -485,6 +537,111 @@ evidence:
   direction: supports
   measured: true
   locator: Abstract; §2.2; §6.1; §6.2.1 Table 2, Figure 6
+- source: Jalaj Bhandari, Dhawal Gupta, Hongli Zhan, Zhenting Wang, Varad Pimpalkhute, Zhengzhong Liu,
+    Eric Xing, Rupesh Srivastava, "On Turn-Level Best-of-N Sampling for Scaling LLM Agents", https://arxiv.org/abs/2611.06868
+  date: '2026-11-04'
+  task: 'Turn-level best-of-N for a terminal agent: at each turn a generator samples N candidate actions
+    and an off-the-shelf selector model picks one (listwise) before anything executes; against the same
+    generator without selection, four trials per task, with token counts, how attempts end, and a reward-hacking
+    audit'
+  effect: 'Terminal-Bench 2.1 pass@1, pooled over the two selectors (Table 2): K2-Horizon-375B 73.3% baseline,
+    77.9% at N=4, 76.7% at N=8; Qwen3.6-35B 47.5%, 52.8%, 55.2%. Passing attempts out of 356 (Table 7),
+    Kimi-K3 / DeepSeek-V4.1-Flash selector: K2-Horizon 261 baseline, 278 / 277 at N=4, 275 / 271 at N=8;
+    Qwen3.6 169, 189 / 187, 207 / 186. Total output tokens 3.6x to 6.3x baseline for K2-Horizon and 5.2x
+    to 8.7x for Qwen3.6 (Table 1); "about 40% fewer turns than the baseline" at N=4 and "about 50% fewer"
+    at N=8. Time-limit endings under the same 8-hour limit: Qwen3.6 2.0%, 2.7%, 4.4%; K2-Horizon 0.0%,
+    0.4%, 1.5%. Reward hacking: 17 of 2,300 passing attempts, baseline 0.9% against 0.7% under selection,
+    no setting significantly different. Selectors alone: "average pass@1 for Kimi-K3 and Deepseek-v4.1-Flash
+    is around 88% and 82% respectively" (public evaluations, other harness). The authors call it "more
+    of a thought experiment rather than a practical approach" because of the compute.'
+  conditions: mini-SWE-agent harness; generators Qwen3.6-35B and K2-Horizon-375B; selectors Kimi-K3 (max
+    reasoning) and DeepSeek-V4.1-Flash (high); all 89 Terminal-Bench 2.1 tasks, four trials; no significance
+    test on pass rates; no best-of-N, tree-search or stronger-actor baseline
+  direction: mixed
+  measured: true
+  locator: Abstract; §1; §3.1 Table 1, Figures 2-3; §4.1 Table 2; Appendix 12 Table 7
+- source: 'Daniel Thi Graviet, Tanmay Shah, "Returning to Development States: When Full Sandbox Snapshots
+    Help Coding Agents", https://arxiv.org/abs/2610.13841'
+  date: '2026-10-09'
+  task: Go-Explore-style search over full Daytona sandbox snapshots (save promising states ranked by file
+    edits and test activity; after a failed root run restore one and start a fresh agent there) against
+    independent retries from the initial state at the same total token budget; plus a planted checkpoint
+    on a task whose progress lives in a SQLite database outside git
+  effect: 'Pre-registered set, 1,000,000 tokens per seed: independent retry 17/25 (68%), snapshot branching
+    6/25 (24%); per task, retry against branch: git-multibranch 5/5 vs 1/5, extract-elf 4/5 vs 3/5, custom-memory-heap-crash
+    3/5 vs 1/5, code-from-image 3/5 vs 1/5, large-scale-text-editing 2/5 vs 0/5; "reliable restoration
+    alone is not sufficient to improve test-time scaling". In a follow-up, branching recovered 67% of
+    failed roots on extract-elf and 13% on regex-log. staged-service-repair with 200,000 remaining tokens:
+    clean restart 0/5, git diff 0/5, full snapshot 4/5, the snapshot runs solving with 21k to 41k tokens;
+    on extract-elf, children restored from a git diff or replayed commands succeeded on 4/4 seeds. Failure
+    modes: budget fragmentation, wrong-state attractors ("Restoration faithfully preserves mistakes as
+    well as progress"), handoff cost (a child consumed "roughly 190,000 tokens over 26 steps, while a
+    successful fresh retry required about 90,000 tokens over 11 steps"), weak state selection.'
+  conditions: Claude Haiku 4.5 on Terminal-Bench 2.0 through Harbor on Daytona; five tasks screened for
+    intermediate difficulty, five seeds each; retry = three fresh attempts, branching = one root plus
+    up to two restored children with a fresh context and uniform budget split; no best-of-N judging or
+    MCTS baseline; authors from Daytona, the snapshot provider
+  direction: contradicts
+  measured: true
+  locator: §1; §4.1-4.2; §5 Table 1, Figure 3; §6 Figures 4-5; §7; §8
+- source: 'Xinyue Zeng, Shivam Shandilya, Guilherme Potje, Leonardo Nunes, Rakshanda Agarwal, Ranveer
+    Chandra, Emre Kiciman, Dawei Zhou, Tusher Chakraborty, "ForkPilot: Self-Evolving Policy for Retrospective
+    Search in Long-Horizon Agents", https://arxiv.org/abs/2610.04889'
+  date: '2026-10-04'
+  task: 'Retrospective tree search (RTS: after a rollout, restore earlier states and fork alternative
+    continuations, three beams, branches prioritized by a common scorer) against best-of-five whole runs
+    picked by the same scorer, continuation from the final state only (RDS) and memory or prompt-learning
+    baselines, on six agent benchmarks and seven backbone families with token ratios; and ForkPilot, a
+    learned policy that decides when and how much to fork; frontier-model runs on a production agent host
+    with session-isolated sandboxes'
+  effect: 'Tables 1-2: RTS scored above BoN-5 on every benchmark and backbone pair while BoN-5 used 1.06
+    to 1.19 times RTS raw tokens (e.g. SWE-bench Verified, DeepSeek-V4-Flash, 78.8 against 72.0; AutomationBench,
+    Qwen3.8-27B, 30.5 against 18.0). Table 3: GPT-5.6 Sol AutomationBench RTS 71.83 against BoN-5 59.83
+    (BoN-5 at 2.030 times RTS raw tokens), tau3-Bench 67.53 against 59.28 (0.989); Opus 4.8 AutomationBench
+    70.83 against 55.17 (1.491), tau3-Bench 44.67 against 44.44 (1.137). Table 12: Opus 4.8 single run
+    (BoN-1) 0.4233 at 0.295 times RTS raw tokens. ForkPilot "reduces raw and uncached inference tokens
+    by 36.2% and 30.3%, respectively, while slightly improving task score by +0.23 points relative to
+    full RTS" (open backbones); with GPT-5.6 Sol and Opus 4.8 it used 58.8% to 77.8% of RTS raw tokens
+    and scored 69.00, 64.43, 66.67 and 48.31 against RTS 71.83, 67.53, 70.83 and 44.67. Restore agreement
+    (restored state and permission hashes) 99.4% to 99.8% per benchmark (Table 6). Host isolation: "Writes
+    are staged in session-local overlays"; "only the final selected trajectory''s staged changes are eligible
+    for publication to live assets"; "Irreversible external effects must be deferred or excluded from
+    speculative execution."'
+  conditions: DeepSeek-V4-Flash, Kimi-K3, DeepSeek-R1-671B, Qwen3.8-27B and Qwen3.5 4B to 122B (Tables
+    1-2); GPT-5.6 Sol and Opus 4.8 (Table 3); AutomationBench, tau3-Bench, SWE-bench Verified, MM-ToolSandbox,
+    WorkArena++, VitaBench; one hard host cap for all search methods; no intervals on Tables 1-3, and
+    the Opus records "do not establish a noninferiority interval or a matched-cost superiority result";
+    Figure 1(b) shows RTS 77.0 and ForkPilot 75.0 for GPT-5.6 Sol on AutomationBench where Table 3 has
+    71.83 and 69.00
+  direction: supports
+  measured: true
+  locator: §4.1; §4.2 Table 1; §4.3 Table 2; §4.4 Table 3; Appendix B.2 Table 6 and isolation paragraph;
+    B.6; C.5 Table 12
+- source: 'Minki Kang, Ryo Hachiuma, Shaokun Zhang, Subhashree Radhakrishnan, Yonggan Fu, Jindong Jiang,
+    Mingjie Liu, Ehsan Hosseini-Asl, Yi Dong, Yu-Chiang Frank Wang, Byung-Kwan Lee, "Mid-Harness: Scaling
+    Actions Between Model and Harness for Terminal Agents", https://arxiv.org/abs/2609.39982'
+  date: '2026-09-30'
+  task: 'One-step lookahead for a terminal agent: sample N candidate actions per step and have a verifier
+    (listwise, pointwise or pairwise; the generator itself, a copy distilled from GPT-5.6 Sol, or GPT-5.6
+    Sol) pick one to execute, nothing else runs; against the base agent, best-of-T whole runs picked by
+    a pivot tournament and sequential refinement, with reference-priced token cost'
+  effect: 'TerminalBench-Lite, TMAX-9B: GPT-5.6 Sol listwise verifier 64.63% at N=4 and 68.03% at N=8
+    against 50.00% for the base agent; zero-shot listwise self-verification from N=4 to N=8 "changes Pass@1
+    only from 49.32% to 51.02%"; pairwise 54.76%, distilled 57.14%. Best-of-T at T=3 55.10%; with zero-shot
+    or distilled Mid-Harness generating those runs 61.22% and 66.33% ("an 11.23 pp gain with the same
+    three environment executions"); distilled Mid-Harness at N=8 "matches Best-of-T at T=5 (57.14%) at
+    about one-third of its reference-priced token cost", and with Best-of-T at T=3 reaches 66.33%, "exceeding
+    Best-of-T at T=7 (59.18%) at lower reference-priced token cost". 95% bootstrap CIs against the base
+    agent (N=8): distilled 9B +7.14 [+1.36, +12.93], distilled 27B +5.10 [+0.34, +9.86]; the four other
+    intervals include zero (zero-shot 9B +4.76 [-0.68, +10.20]). Terminal-Bench 2.1, zero-shot: TMAX-9B
+    21.72% to 27.34%, Nemotron3 Ultra 50.94% to 56.18%.'
+  conditions: TMAX-4B, 9B and 27B (RL-trained from Qwen3.5) in the Vanillux2 harness, plus Qwen3.5-9B,
+    Nemotron3.5 Lightning and Nemotron3 Ultra in Terminus-2; TerminalBench-Lite 98 tasks and Terminal-Bench
+    2.1 89 tasks, three runs per task; temperature 0.8, at most 64 steps; costs estimated at Qwen3.5-9B
+    OpenRouter prices; no interval for the GPT-5.6 Sol verifier result
+  direction: supports
+  measured: true
+  locator: §3; §4.1-4.3 Figure 2; §6.1 Figures 5-6; §6.2 Table 2; Appendix C.4 Table 10
 assessment:
   qa:
     unit: UCB selection and backprop.
@@ -540,21 +697,27 @@ provenance:
   sub_type: planning
   library_group: Reasoning & Search
   library_source: catalog
-caveats: 'Most gains are measured against a single ReAct run; where spend was matched, retries beat LATS
-  on HumanEval, best-of-N led on GAIA (matched on samples, not tokens), no search policy beat best-of-N
-  significantly on MLE-bench and MCTS added 0.6 points (not significant) on Terminal-Bench 2.1, while
-  tree search beat re-ranking on VisualWebArena, MCTS beat best-of-N on three of four backbones with a
-  trained reward model, a value-guided tree beat voting at small budgets with 20B to 30B open models (one
-  study, no confidence intervals), and MCTS beat best-of-N on OSWorld in a comparison that gave the search
-  5 children and 20 iterations against N=3 with no token counts, so not at equal compute despite the paper''s
-  claim. The value signal is the bottleneck: a ground-truth reward reached 43.5% against 37.0% with GPT-4o''s
-  estimate, terminal-task critics ordered states a quarter of the way in correctly 49% to 56% of the time
-  (chance 50%), an unguided tree fell below voting (0.215 against 0.268 exact match), naive tree search
-  lowered WebArena-lite success from 54.84% to 51.61% until destructive-action handling was added, and
-  SWE-Search''s value function picked the resolving patch 73% of the time. Search needs states that can
-  be restored: live websites and stock Docker checkpointing do not reliably provide them, incremental
-  sandboxes now restore in 1.86 ms but that study measured overhead, not success, and the one production
-  study fell from 91.3% on its benchmark to 65.1% on 37 incidents. Gains shrink as models get stronger:
-  the Terminal-Bench MCTS arm used a light configuration (at most two children, a snapshot every five
-  turns), a completion critic gained nothing significant with GPT-6 Astra or Claude Opus 5.5 actors on
-  15 hard tasks, and on MLE-bench maximum reasoning effort starved the search of nodes.'
+caveats: 'Where spend was matched, results split: retries beat LATS on HumanEval, best-of-N led on GAIA
+  (matched on samples, not tokens), no search policy beat best-of-N significantly on MLE-bench, MCTS added
+  0.6 points (not significant) on Terminal-Bench 2.1, and snapshot branching lost to fresh retries 6 of
+  25 against 17 of 25 (one small model, five screened tasks, retries the only baseline), while retrospective
+  tree search beat best-of-five across six benchmarks (no intervals, Opus 4.8 records that "do not establish
+  a noninferiority interval or a matched-cost superiority result", and a figure and table that disagree
+  on the GPT-5.6 Sol scores), tree search beat re-ranking on VisualWebArena, MCTS beat best-of-N on three
+  of four backbones with a trained reward model, a value-guided tree beat voting at small budgets with
+  20B to 30B open models (one study, no confidence intervals), and MCTS beat best-of-N on OSWorld in a
+  comparison that gave the search 5 children and 20 iterations against N=3 with no token counts. The value
+  signal is the bottleneck: a ground-truth reward reached 43.5% against 37.0% with GPT-4o''s estimate,
+  terminal-task critics ordered states a quarter of the way in correctly 49% to 56% of the time (chance
+  50%), an unguided tree fell below voting (0.215 against 0.268 exact match), naive tree search lowered
+  WebArena-lite success from 54.84% to 51.61% until destructive-action handling was added, activity proxies
+  kept misleading snapshots, and per-action selection gained little with a weak verifier (49.32% to 51.02%)
+  while its larger gains came from verifiers stronger than the generator (selectors reported at around
+  82% and 88% alone lifted a 73.3% generator only to 77.9%, so running the stronger model as the actor
+  may beat both). Search needs states that can be restored: live websites and stock Docker checkpointing
+  do not reliably provide them, incremental sandboxes now restore in 1.86 ms but that study measured overhead,
+  not success, full snapshots helped mainly where progress lived outside the repository, and the one production
+  root-cause study fell from 91.3% on its benchmark to 65.1% on 37 incidents. Gains shrink as models get
+  stronger: the Terminal-Bench MCTS arm used a light configuration (at most two children, a snapshot every
+  five turns), a completion critic gained nothing significant with GPT-6 Astra or Claude Opus 5.5 actors
+  on 15 hard tasks, and on MLE-bench maximum reasoning effort starved the search of nodes.'

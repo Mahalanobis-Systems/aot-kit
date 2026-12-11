@@ -23,72 +23,100 @@ categories:
 - prompts.caching
 - tools.misuse
 summary: 'Keep every tool defined for the whole session and change only which ones the agent may call.
-  When availability changes by mode, phase or permission, declare every tool once, keep the definitions
-  byte-stable, and restrict the choice another way: OpenAI''s allowed_tools or tool_choice "none", Anthropic''s
-  appended tool_removal and tool_addition blocks (a beta on listed recent models, not Sonnet 5 or Opus
-  4.7 and earlier; inside a Claude message thread, tools and tool_choice
-  cannot change at all), a grammar or logit mask on self-hosted models, and a harness check that rejects
-  calls outside the allowed set. It pays in long sessions, because an edited tool list re-reads the whole
-  cached conversation and, on Claude Fable 5.2, makes replayed thinking blocks fail unless the request sets the (beta) drop behavior
-  for mismatched prefixes;
-  caching cut agent cost 41-80% against a prefix broken on every call, and in one small coding study a
-  visible-but-disallowed interface behind the same check ran no forbidden actions, as removal did. No
-  study measures masking against removal on cost within a session, and visibility has measured costs:
-  one unneeded tool cut answer rates from 98.2% to 63.5%, and on single requests over about 450 tools,
-  pruning to 10 per request with the authors'' own retrieval cost about the same as a cached full
-  list (the difference was inconclusive) while scoring higher (0.840 against
-  0.787).'
-how: '1. Start from the baseline: find where the harness rebuilds the tool list per turn (by mode, phase,
-  permission or connected MCP servers) and log a hash of the tools array on every request with the cache
-  read and write tokens, so each mid-session change and the cache miss after it is visible. 2. Declare
-  the full tool set once at session start, in a fixed order with deterministic serialization, and give
-  tools that switch on and off together a shared name prefix (browser_, shell_) so a group can be allowed
-  or blocked as one. Add tools unknown at the start by appending them (tool search with defer_loading,
-  OpenAI''s additional_tools input item, Anthropic''s tool_addition block, a beta on listed recent models), never by editing the array.
-  On Claude, keep at least one declared tool not deferred (if every tool is deferred, the first tool defined
-  in a message costs one full cache miss) and pin an MCP connector server''s tool list, since a server
-  that returns a different list edits the prefix. 3. Write availability as a state machine in the harness
-  (state to allowed set) and enforce it without touching the definitions: on OpenAI, tool_choice {"type":
-  "allowed_tools", ...} or "none"; on Claude, an appended system message with tool_removal or tool_addition
-  blocks (a beta on listed recent models, not Sonnet 5 or Opus 4.7 and earlier, and not documented
-  inside message threads), because changing tool_choice re-reads the message history and is not allowed inside a
-  message thread (it returns a 400), and forced tool choice and prefill are rejected on recent models;
-  on self-hosted models, a grammar or logit mask over the allowed names, or a prefill up to the shared
-  name prefix, compiled once per state and reused: in one engine a grammar rebuilt per request around
-  a different 100-tool subset lost all whole-grammar reuse and took 219.50 ms to compile against 4.18
-  ms, while constrained tool calling itself added 0.8% to 6.2% end-to-end latency. 4. Keep a harness-side
-  check whatever the provider: validate every call against the current allowed set (not the set in force
-  when a permission was granted) and the full registry, return an error result that names what is allowed
-  instead of executing or silently dropping the call, and leave earlier calls to now-unavailable tools
-  in the history. In one coding-agent study the check decided the outcome: behind it, a visible-but-disallowed
-  interface executed 0 of 20 forbidden actions, as removal did, while a design that never revoked a temporary
-  capability let it be reused 10 of 10 times. 5. Keep the model able to stop and to decline: do not force
-  a tool call on every turn, and keep a final-answer or no-tool path inside any mask. 6. Check what visibility
-  costs. If tools stay visible but disallowed for long stretches, check accuracy, since a visible unneeded
-  tool can lower answer rates: add a one-sentence note that tools are optional and narrow in scope, and
-  move groups that are rarely allowed behind deferred loading (see 2.a.i). Where the tool list itself
-  is most of the prompt (hundreds of tools, short sessions), also test pruning per request: on single
-  requests over about 450 tools, a cached full list (98.9% cache hits) cost about the same per request
-  as retrieving 10 tools per request with the authors'' own method (the cost difference was inconclusive),
-  and the pruned list was more accurate (0.840 against 0.787) and
-  1.43 s faster, so the cache case for masking is strongest in long sessions, where an edit re-reads the
-  whole conversation. 7. Measure with paired runs on sessions that change availability midway, the list
-  rebuilt per state against the stable list plus a restriction (and a per-request pruned list where the
-  catalog is large): cache read share, cost per task, time to first token, calls to unavailable or undefined
+  When availability changes by mode, phase, permission or connected server, declare every tool once, keep
+  the definitions byte-stable and in a fixed order, and restrict the choice another way: OpenAI''s allowed_tools
+  or tool_choice "none", Gemini''s allowed_tools in tool_choice (whether changing it keeps the cache is
+  undocumented), Anthropic''s appended tool_removal and tool_addition blocks (a beta on listed recent
+  models, not Sonnet 5 or Opus 4.7 and earlier; inside a Claude message thread, tools and tool_choice
+  cannot change at all), appended or deferred definitions for tools unknown at the start, a grammar or
+  logit mask on self-hosted models, and a harness check that rejects calls outside the allowed set. It
+  pays in long sessions: OpenAI, Anthropic and Google all document that editing the tool list re-reads
+  the whole cached conversation, and on the newest OpenAI and Claude models an edit also drops or rejects
+  earlier reasoning; caching cut agent cost 41-80% against a prefix broken on every call, Claude Code
+  moved to a byte-stable tool list after tool-list rewrites cost it cache hits and earlier thinking, and
+  in one small coding study a visible-but-disallowed interface behind the same check ran no forbidden
+  actions, as removal did. No study measures masking against removal on cost within a session, and visibility
+  has measured costs: one unneeded tool cut answer rates from 98.2% to 63.5%, and on single requests over
+  about 450 tools, pruning to 10 per request with the authors'' own retrieval cost about the same as a
+  cached full list (the difference was inconclusive) while scoring higher (0.840 against 0.787).'
+how: '1. Start from the baseline: find where the harness rebuilds or re-renders the tool list per turn
+  (by mode, phase, permission or connected MCP servers, or on a reconnect, a resume, a fork, a refreshed
+  token or a feature flag) and log a hash of the tools array on every request with the cache read and
+  write tokens (on OpenAI, also the response''s input_transformations, which list reasoning items dropped
+  after a prefix change), so each mid-session change and the cache miss after it is visible. Claude Code''s
+  release notes show how these arise: tool definitions re-rendered after an OAuth token refresh cost a
+  cache miss and earlier thinking roughly once an hour in long sessions, and resumed fork subagents rebuilt
+  their tool list instead of resending the one they first used. 2. Declare the full tool set once at session
+  start, in a fixed order with deterministic serialization, and give tools that switch on and off together
+  a shared name prefix (browser_, shell_) so a group can be allowed or blocked as one. Resend the identical
+  array on every request, including Gemini follow-ups that pass previous_interaction_id (the API does
+  not persist tools, and Gemini serializes tools before system_instruction, so changing non-deferred tools
+  invalidates the system instruction and every turn). Add tools unknown at the start by appending them
+  (tool search with defer_loading on OpenAI, Claude or Gemini, OpenAI''s additional_tools input item replayed
+  in its original position, Anthropic''s tool_addition block, a beta on listed recent models, or Gemini''s
+  client-side tool_search returning schemas), never by editing the array. On Claude, keep at least one
+  declared tool not deferred (if every tool is deferred, the first tool defined in a message costs one
+  full cache miss). Treat MCP servers the same way: the 2026-07-28 specification says a server SHOULD
+  list tools in a deterministic order and its list MUST NOT vary per connection but MAY vary by the caller''s
+  authorization and change over time (signaled by notifications/tools/list_changed), so pin or record
+  each server''s list, and on a change or a disconnect append new tools as deferred or tool_addition definitions
+  and withdraw missing ones by restriction while keeping their definitions, as Claude Code now does (a
+  tool that vanished with a disconnected MCP server used to rewrite its tool list and discard earlier
+  thinking). 3. Write availability as a state machine in the harness (state to allowed set) and enforce
+  it without touching the definitions: on OpenAI, tool_choice {"type": "allowed_tools", ...} or "none"
+  (OpenAI lists changing the tools parameter among the prefix changes after which newer models drop reasoning
+  items); on Gemini, tool_choice with allowed_tools and a mode (auto, any, none, validated), but the docs
+  ask for identical generation_config on every turn and do not say whether changing tool_choice keeps
+  the cache, so measure it; on Claude, an appended system message with tool_removal or tool_addition blocks
+  (a beta on listed recent models, not Sonnet 5 or Opus 4.7 and earlier, and not documented inside message
+  threads), because changing tool_choice re-reads the message history and is not allowed inside a message
+  thread (it returns a 400), and forced tool choice and prefill are rejected on recent models; on self-hosted
+  models, a grammar or logit mask over the allowed names, or a prefill up to the shared name prefix, compiled
+  once per state and reused: in one engine a grammar rebuilt per request around a different 100-tool subset
+  lost all whole-grammar reuse and took 219.50 ms to compile against 4.18 ms, while constrained tool calling
+  itself added 0.8% to 6.2% end-to-end latency; where a tool appears mid-generation, one engine that applies
+  only the added grammar rules to the existing parse state updated the mask in about 3.8 ms against about
+  42 ms for a rebuild in the same engine (additions only: a removal still needs a rebuild or a mask compiled
+  per state). 4. Keep a harness-side check whatever the provider: validate every call against the current
+  allowed set (not the set in force when a permission was granted) and the full registry, return an error
+  result that names what is allowed instead of executing or silently dropping the call (for permission
+  or policy denials, follow 7.b.ii on what the denial says), and leave earlier calls to now-unavailable
+  tools in the history. An MCP server answers a call to a tool it does not list with a JSON-RPC protocol
+  error ("Unknown tool"), not a tool result, so turn it into an error result the model can read. In one
+  coding-agent study the check decided the outcome: behind it, a visible-but-disallowed interface executed
+  0 of 20 forbidden actions, as removal did, while a design that never revoked a temporary capability
+  let it be reused 10 of 10 times. 5. Keep the model able to stop and to decline: do not force a tool
+  call on every turn (Gemini''s any mode, for one, always predicts a function call), and keep a final-answer
+  or no-tool path inside any mask. 6. Check what visibility costs. If tools stay visible but disallowed
+  for long stretches, check accuracy, since a visible unneeded tool can lower answer rates: add a one-sentence
+  note that tools are optional and narrow in scope, and move groups that are rarely allowed behind deferred
+  loading (see 2.a.i). Where the tool list itself is most of the prompt (hundreds of tools, short sessions),
+  also test pruning per request: on single requests over about 450 tools, a cached full list (98.9% cache
+  hits) cost about the same per request as retrieving 10 tools per request with the authors'' own method
+  (the cost difference was inconclusive), and the pruned list was more accurate (0.840 against 0.787)
+  and 1.43 s faster, so the cache case for masking is strongest in long sessions, where an edit re-reads
+  the whole conversation. 7. Measure with paired runs on sessions that change availability midway (including
+  an MCP server that changes its list or disconnects), the list rebuilt per state against the stable list
+  plus a restriction (and a per-request pruned list where the catalog is large): cache read share, cost
+  per task, time to first token, reasoning or thinking items dropped, calls to unavailable or undefined
   tools (blocked and executed), task success and turns to finish, per model and provider.'
 detect:
   static: Tool list rebuilt per turn from mode, phase, permissions or connected servers (a tools array
-    filtered by state, or prompt text that co-varies with the active toolset); no allowed-tools or tool_choice
-    restriction, appended tool_removal or tool_addition blocks, decode-time mask, or harness check of
-    each call against the allowed set; an MCP connector server whose tool list is not pinned; on Claude,
-    every declared tool deferred; on self-hosted models, a grammar or mask rebuilt per request from the
-    allowed subset.
+    filtered by state, or prompt text that co-varies with the active toolset), or re-rendered from per-request
+    state (a refreshed token, a feature flag, a reconnect, a resume or fork); an MCP client that rewrites
+    the tools array on list_changed or when a server disconnects; no allowed-tools or tool_choice restriction,
+    appended tool_removal or tool_addition blocks, decode-time mask, or harness check of each call against
+    the allowed set; an MCP connector server whose tool list is not pinned; on Claude, every declared
+    tool deferred; on Gemini, tools or generation_config not resent identically on previous_interaction_id
+    follow-ups; on self-hosted models, a grammar or mask rebuilt per request from the allowed subset.
   traces: A different tools-array hash between turns of one session, followed by cache reads near zero
-    (provider cache diagnostics name the tools as the point of divergence); on Claude, tool_choice changing
-    between turns, thread_fingerprint_mismatch errors when it changes inside a message thread, and on
-    recent models (on Claude Fable 5.2 unless the drop behavior for mismatched prefixes is set) 400 errors saying a thinking block is bound to a
-    different conversation, or dropped thinking blocks, after a tool edit; calls to tools no longer defined
-    or not allowed, rejected or executed.
+    (provider cache diagnostics name the tools as the point of divergence), often right after an MCP list_changed
+    notification, a reconnect or a resume; on OpenAI, input_transformations reporting reasoning items
+    removed for a prefix mismatch; on Claude, tool_choice changing between turns, thread_fingerprint_mismatch
+    errors when it changes inside a message thread, and on recent models (on Claude Fable 5.2 unless the
+    drop behavior for mismatched prefixes is set) 400 errors saying a thinking block is bound to a different
+    conversation, or dropped thinking blocks, after a tool edit; calls to tools no longer defined or not
+    allowed, rejected or executed.
   evals: Cache hit rate; invalid tool call rate; blocked and executed calls to disallowed tools.
   probes:
     what: Sessions where a tool becomes unavailable midway.
@@ -102,21 +130,27 @@ impact:
     size: medium
     when: schema-enforced calling cut calls to nonexistent tools from 34 to 3 across ten models (Iyer,
       Sep 2026); behind the same execution check, a visible-but-disallowed interface matched removal on
-      task success, 5 of 20 each, in one small coding study (Santos-Grueiro, Jun 2026); but forcing a
-      call on every turn made weak local models loop for 600-900 turns (Tang, Sep 2026), one visible unneeded
-      tool cut answer rates from 98.2% to 63.5% (Paturi, Sep 2026), per-step pruning beat a full list
-      with the retrieved tools emphasized on small models (Patel, Dec 2025), and on single requests over
-      about 450 tools a pruned top-10 list scored 0.840 against 0.787 for the full list (Tian, Sep 2026)
+      task success, 5 of 20 each, in one small coding study (Santos-Grueiro, Jun 2026); OpenAI says that
+      when reasoning items are dropped after a prefix change such as a tools edit, "output quality may
+      also drop" (OpenAI docs, Nov 2026), and Claude Code fixed tool-list rewrites that discarded earlier
+      thinking (Anthropic, Sep 2026); but forcing a call on every turn made weak local models loop for
+      600-900 turns (Tang, Sep 2026), one visible unneeded tool cut answer rates from 98.2% to 63.5% (Paturi,
+      Sep 2026), per-step pruning beat a full list with the retrieved tools emphasized on small models
+      (Patel, Dec 2025), and on single requests over about 450 tools a pruned top-10 list scored 0.840
+      against 0.787 for the full list (Tian, Sep 2026)
     basis: evidence
   cost:
     effect: improves
     size: medium
     when: 'avoids a full-prefix recompute at each tool-set change; caching cut agent cost 41.4-79.6% against
       a prefix broken on every call (Lumer, Jan 2026); cached reads cost 0.1x input on most GPT-5.6+ models
-      (OpenAI docs, Oct 2026); on Claude a tool_choice change still re-reads the message history (Anthropic
-      docs, Oct 2026); the saving scales with how often the tool set changes and how long the cached history
-      is: on single requests over about 450 tools, a stable full list at 98.9% cache hits cost $0.000749
-      per request against $0.037879 with caching suppressed, but no less than a pruned top-10 list ($0.000819)
+      (OpenAI docs, Oct 2026) and 95% less on Gemini 4 models, where changing non-deferred tools invalidates
+      the system instruction and every turn (Google docs, Nov 2026); on newer OpenAI models a tools edit
+      also drops later reasoning items, which "can increase token usage, cost, and latency" (OpenAI docs,
+      Nov 2026); on Claude a tool_choice change still re-reads the message history (Anthropic docs, Oct
+      2026); the saving scales with how often the tool set changes and how long the cached history is:
+      on single requests over about 450 tools, a stable full list at 98.9% cache hits cost $0.000749 per
+      request against $0.037879 with caching suppressed, but no less than a pruned top-10 list ($0.000819)
       (Tian, Sep 2026)'
     basis: evidence
   performance:
@@ -126,7 +160,10 @@ impact:
       Jan 2026); but a cached full list of about 450 tools answered in 3.76 s against 2.33 s for a pruned
       top-10 list (Tian, Sep 2026); a grammar mask added 0.8-6.2% end-to-end latency, and rebuilding it
       per request around a different 100-tool subset raised compile time from 4.18 to 219.50 ms (Li, Jan
-      2026); a mask that forces a call every turn can stop a weak model from finishing (Tang, Sep 2026)
+      2026); applying tool schemas revealed mid-generation to the existing parse state updated the mask
+      in 3.748-3.817 ms against 41.326-42.947 ms for a same-engine rebuild, at 2.4-10.0% time-per-token
+      overhead over unconstrained decoding (Hua, Nov 2026); a mask that forces a call every turn can stop
+      a weak model from finishing (Tang, Sep 2026)
     basis: evidence
   security:
     effect: mixed
@@ -150,18 +187,21 @@ measure:
 - method: experiment
   tier: 3
   how: 'paired runs on probe sessions where the allowed tool set changes midway (a mode or phase switch,
-    a revoked permission, a tool the model used earlier becoming unavailable): the tool list rebuilt per
-    state against stable definitions with the provider''s restriction (allowed_tools or tool_choice, tool_removal
-    blocks, or a decode-time mask compiled once per state) plus a harness check, and, where the catalog
+    a revoked permission, an MCP server that changes its tool list or disconnects, a tool the model used
+    earlier becoming unavailable): the tool list rebuilt per state against stable definitions with the
+    provider''s restriction (allowed_tools or tool_choice on OpenAI and Gemini, tool_removal blocks on
+    Claude, or a decode-time mask compiled once per state) plus a harness check, and, where the catalog
     runs to hundreds of tools, a per-request pruned list; compare cache read share and cost per task,
-    time to first token, calls to unavailable or undefined tools (blocked and executed), task success
-    and turns to finish, per model and provider'
+    time to first token, reasoning or thinking items dropped, calls to unavailable or undefined tools
+    (blocked and executed), task success and turns to finish, per model and provider'
 - method: monitor
   how: 'per session: a hash of the tools array on every request, with cache read and write tokens on the
-    turn after any change (or the provider''s cache diagnostics); calls rejected for naming an unavailable
-    or undefined tool, and any disallowed call that executed; on Claude, prefix-check 400s, dropped thinking
-    blocks and thread_fingerprint_mismatch errors after a tool change; sessions that hit the turn cap
-    while a tool call was forced on every turn'
+    turn after any change (or the provider''s cache diagnostics); MCP list_changed notifications, reconnects
+    and resumes, and whether the tools array changed after them; calls rejected for naming an unavailable
+    or undefined tool, and any disallowed call that executed; on OpenAI, reasoning items removed for a
+    prefix mismatch (input_transformations); on Claude, prefix-check 400s, dropped thinking blocks and
+    thread_fingerprint_mismatch errors after a tool change; sessions that hit the turn cap while a tool
+    call was forced on every turn'
 evidence:
 - source: paper Table 6
   date: '2026-02'
@@ -425,6 +465,122 @@ evidence:
   direction: supports
   measured: true
   locator: §4.1 Table 1 and Figure 6; §4.3 Figure 10; Appendix I Table 6
+- source: Google, "Context caching", "Tool retrieval" and "Function calling with the Gemini API" (Gemini
+    API docs), https://aistudio.google.com/docs/caching ; https://aistudio.google.com/docs/tool-retrieval
+    ; https://aistudio.google.com/docs/function-calling
+  date: '2026-11-19'
+  task: How Gemini orders and caches tools, what a tool change invalidates, how to add tools mid-conversation
+    without editing the declarations, and how to restrict which tools are callable
+  effect: 'Context caching: Gemini 4 serializes model configuration, then tools ("placed before system_instruction"),
+    then the system instruction, then the conversation; "Because tools serialize before system_instruction,
+    adding, removing, or reordering non-deferred tools invalidates both system_instruction and the entire
+    conversation history." The "What breaks your cache" table: "Mutating or reordering non-deferred tools"
+    invalidates "Tools, system_instruction, and all turns"; fix: "Keep the non-deferred tools array fixed
+    and ordered, or use tool retrieval with defer_loading: true." previous_interaction_id "does not persist
+    tools, system_instruction, or generation_config. You must resend identical tools, system_instruction,
+    and generation_config values on every follow-up turn, or the prompt prefix changes and breaks the
+    cache." Deferred tools are "sorted alphabetically by name", so array order does not break the cache,
+    and a retrieved schema is appended "inline in the conversation steps ... instead of editing the top-level
+    tool declaration block. Your earlier prefix stays cached across turns." Cached input tokens "cost
+    95% less on Gemini 4 models and up to 90% less on Gemini 3 and 2.5 models" (4,096-token minimum; deferring
+    can drop a prompt below it). Tool retrieval: client-side tool_search can return schemas that "don''t
+    need to appear in your initial tools array, so you can inject tools dynamically during a conversation."
+    Function calling: tool_choice modes auto, any ("constrained to always predict a function call"), none
+    and validated, with allowed_tools {"mode": "any", "tools": [...]}; "If a later request leaves tools
+    out, the model only knows about the tools it already called." No numbers on tool changes.'
+  conditions: Living docs accessed Dec 2, 2026; date is the tool retrieval preview launch in the Gemini
+    API release notes (Interactions API, v1beta, Gemini 3.6 and later); vendor documentation, no measurements;
+    the docs do not say whether changing tool_choice or allowed_tools alone keeps the cache
+  direction: supports
+  measured: false
+  locator: 'Context caching: Prompt-prefix engineering for Gemini 4; What breaks your cache (table); Stateful
+    vs. stateless conversations; Caching with tools, files, and long decode (Tool retrieval); Tool retrieval:
+    Client-side tool retrieval, Multi-turn conversations; Function calling: Step 4, Function calling modes;
+    release notes Nov 19, 2026'
+- source: Model Context Protocol, "Tools" and "Key Changes" (specification, revision 2026-07-28), https://modelcontextprotocol.io/specification/2026-07-28/server/tools
+    ; https://modelcontextprotocol.io/specification/2026-07-28/changelog
+  date: '2026-07-28'
+  task: What the protocol lets an MCP server's tool list do during a session, how clients learn of changes,
+    and what a call to an unlisted tool returns
+  effect: 'A server "MUST respond to tools/list requests with the set of tools currently available to
+    the requesting client. This set MAY be empty and MAY change over time ..., but MUST NOT vary per-connection
+    or as a side effect of other requests on the connection. The set MAY vary by the authorization presented
+    on the request". "Servers SHOULD return tools in a deterministic order ... Deterministic ordering
+    enables clients to reliably cache the tool list and improves LLM prompt cache hit rates when tools
+    are included in model context." When the list changes, servers that declared listChanged "SHOULD send
+    a notification" (notifications/tools/list_changed) to clients that opened a subscriptions/listen stream
+    with toolsListChanged: true; tools/list results carry required ttlMs and cacheScope fields. A call
+    to an unlisted tool is a protocol error, not a tool execution error: "Unknown tool: invalid_tool_name"
+    with code -32602, in the class of errors "that models are less likely to be able to fix". No numbers.'
+  conditions: Protocol specification; the same revision removed protocol-level sessions and the initialize
+    handshake; it says nothing on how a client should reflect a changed list in a model's context
+  direction: supports
+  measured: false
+  locator: 'Tools: Capabilities; Listing Tools; List Changed Notification; Error Handling; Key Changes:
+    Major changes 1 and 4, Minor changes 3 and 5'
+- source: Anthropic, "Claude Code changelog", https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+  date: '2026-09-10'
+  task: Production fixes in a coding agent whose tool list changed mid-session (MCP servers connecting,
+    disconnecting or changing tools, resumes, forks, token refreshes, permission modes)
+  effect: '2.1.267: "Fixed a tool that disappears mid-conversation, from a disconnected MCP server or
+    an upgrade, rewriting the tool list and discarding earlier thinking"; "Fixed mid-session MCP and plugin
+    tools being added to the tool list in sessions without ToolSearch, which broke prompt-cache reuse;
+    supported models now receive them as deferred definitions"; "Fixed prompt-cache misses and dropped
+    extended thinking when a claude.ai connector''s tools change between a session and its resume". 2.1.268:
+    "Changed Bedrock, Vertex and Foundry sessions to keep the tool list byte-stable across a conversation
+    (late-connecting tools load deferred instead of rewriting it), matching first-party sessions". 2.1.248:
+    "a prompt-cache miss (and lost extended-thinking context) roughly once an hour in long sessions, caused
+    by tool definitions being re-rendered after an OAuth token refresh". 2.1.271: "repeated tool-list
+    requests when an MCP server sends list_changed notifications in a tight loop". 2.1.280: "resumed fork
+    subagents rebuilding their tool list instead of re-sending the one they first used, which broke prompt
+    caching". 2.1.331: "Code Mode sessions resumed ... in another permission mode losing thinking and
+    the prompt cache". No counts or costs.'
+  conditions: The vendor's own coding agent; release notes for versions 2.1.248 (Aug 27, 2026) to 2.1.331
+    (Nov 23, 2026), dated by their npm publish times; date is version 2.1.268; reports fixes, not measurements
+  direction: supports
+  measured: false
+  locator: Versions 2.1.248, 2.1.267, 2.1.268, 2.1.271, 2.1.280, 2.1.331
+- source: 'Hantao Hua, Jiming Su, Yonggang Che, Feng Zhu, "From Grammar Deltas to Token Masks: Incremental
+    Constrained Decoding under Runtime Grammar Evolution", https://arxiv.org/abs/2611.32807'
+  date: '2026-11-24'
+  task: Apply append-only grammar updates (tool schemas revealed one at a time during decoding) to the
+    parse state of the committed prefix, against rebuilding the matcher and replaying the prefix in the
+    same engine, in XGrammar and in llguidance
+  effect: 'Table 1 (BFCL-derived progressive tool-schema discovery, 8K prefix, 32 first-seen updates):
+    median update latency 3.748-3.817 ms against 41.326-42.947 ms for a same-engine rebuild (10.89-11.27x),
+    49.437-53.271 ms for llguidance and 500.680-562.078 ms for XGrammar; time-per-token overhead over
+    unconstrained decoding 2.4-10.0% against 7.3-55.1% (llguidance), 15.6-65.4% (rebuild) and 167.8-768.1%
+    (XGrammar); "It reduces additional TPOT overhead by 67.62-81.93% relative to llguidance". The method
+    handles additions only: "supporting deletions and replacements requires provenance-aware retraction".'
+  conditions: Qwen3-8B, Qwen3-32B, Granite-4.1-3B and Granite-4.1-8B on one RTX PRO 6000 Blackwell GPU;
+    20-30 paired runs per cell on a shared token sequence; the progressive-reveal protocol is the authors'
+    own, built from 128 BFCL tool schemas; updates arrive mid-generation, not between turns; no accuracy
+    or prompt-cache measurement; the authors' own system; the abstract's 10.7-11.5x and 53.1-81.9% span
+    more workloads than Table 1
+  direction: supports
+  measured: true
+  locator: Abstract; §4.1; §4.2 Table 1; §5; Appendix C.1-C.2; Appendix D Table 3
+- source: OpenAI, "Prompt caching" and "Keep the prefix unchanged" (API docs), https://developers.openai.com/api/docs/guides/prompt-caching
+    ; https://developers.openai.com/api/docs/guides/keep-prefix-unchanged
+  date: '2026-11-25'
+  task: What a change to the tools parameter does on newer OpenAI models, and the append-only alternatives
+  effect: '"Starting with newer frontier models, the API will drop reasoning items that follow a prefix
+    change ... the model may have to redo some reasoning, which can increase token usage, cost, and latency.
+    If the model can''t recover the lost reasoning, output quality may also drop." "You can change the
+    prefix unintentionally by updating Responses API parameters such as tools". For "Changing the tools
+    available to the agent": "Instead of changing the tools parameter in the Responses API, use an additional_tools
+    item to add tools, or tool_choice with allowed_tools to restrict which tools the model can call on
+    a turn. Keep existing tool definitions in order. Append additional_tools with the developer role and
+    a tools array, and replay it in its original position." input_transformations in the response show
+    which reasoning items were removed and why (prefix_mismatch). No numbers.'
+  conditions: Living docs accessed Dec 2, 2026; the GPT-6.2 migration guide dates the reasoning-item drop
+    after prefix edits to GPT-6.2 (released Nov 17, 2026); vendor documentation, no measurements; already
+    cited for the prefix-stability entry (3.b.i)
+  direction: supports
+  measured: false
+  locator: 'Keep the prefix unchanged: intro; How to update integrations to avoid prefix changes (table
+    row "Changing the tools available to the agent"); Auditing your integration for prefix changes; Prompt
+    caching: Manage tools with append-only updates'
 assessment:
   qa:
     unit: Masked tools are never called.
@@ -468,6 +624,7 @@ related:
 - 2.b.i
 - 2.a.ii
 - 2.a.iii
+- 7.b.ii
 provenance:
   layer: target
   origin: observed
@@ -476,14 +633,16 @@ provenance:
   library_group: Production
   library_source: master
 caveats: 'No study measures masking against removal on cache cost within one multi-turn session: the cache
-  case rests on vendor documentation and on measurements of caching in general, and the saving scales
-  with how often the tool set changes and how long the cached history is. Removal has measured advantages
-  where the tool list dominates the prompt: on single requests over about 450 tools, pruning to 10 per
-  request matched a cached full list on billed cost and won on accuracy and latency (one study, one provider),
-  one unneeded visible tool cut answer rates from 98.2% to 63.5%, and per-step pruning beat a full list
-  on small models. The security comparison is one small coding-agent study on one open model, where the
-  execution-time check, not visibility, decided whether forbidden actions ran. Mechanisms differ by provider
-  and keep changing: on Claude a tool_choice change re-reads the message history and is not allowed inside
-  a message thread, forced tool choice and prefill are rejected on recent models, so Manus''s prefill
-  recipe now applies mainly to self-hosted models, where the grammar and constrained-decoding numbers
-  come from small open models.'
+  case rests on vendor documentation (now OpenAI, Anthropic and Google), one vendor''s release notes without
+  counts, and measurements of caching in general, and the saving scales with how often the tool set changes
+  and how long the cached history is. Removal has measured advantages where the tool list dominates the
+  prompt: on single requests over about 450 tools, pruning to 10 per request matched a cached full list
+  on billed cost and won on accuracy and latency (one study, one provider), one unneeded visible tool
+  cut answer rates from 98.2% to 63.5%, and per-step pruning beat a full list on small models. The security
+  comparison is one small coding-agent study on one open model, where the execution-time check, not visibility,
+  decided whether forbidden actions ran, and the grammar-mask numbers come from engine authors'' own benchmarks
+  on open models (the incremental-update result covers additions only, revealed mid-generation). Mechanisms
+  differ by provider and keep changing: on Claude a tool_choice change re-reads the message history and
+  is not allowed inside a message thread, forced tool choice and prefill are rejected on recent models
+  (so Manus''s prefill recipe now applies mainly to self-hosted models), Gemini''s docs do not say whether
+  changing tool_choice keeps the cache, and MCP''s list-change mechanics changed in its 2026-07-28 revision.'

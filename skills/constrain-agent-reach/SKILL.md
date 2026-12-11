@@ -84,6 +84,7 @@ The measured evidence is small and mostly from builders and vendors: the 74-atta
 - `aot-kit:plan-then-execute` (6.c.ii, Plan-then-execute)
 - `aot-kit:continuous-task-loop` (7.d.i, Continuous autonomous task loop)
 - `aot-kit:filesystem-checkpoints` (4.b.i, Filesystem-based agent state and checkpoints)
+- `aot-kit:skill-library` (4.c.ii, Skill library evolution)
 
 <!-- End of the generated part. Everything below is written by hand. -->
 

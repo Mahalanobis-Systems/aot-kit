@@ -19,71 +19,94 @@ evidence_domains:
 - reasoning
 - planning
 - code-generation
+- tool-use
 categories:
 - prompts.reasoning-effort
 summary: 'Have the model write a reasoning plan once per task type (picked and adapted from 39 seed heuristics),
   then follow that cached plan on every instance, so each instance still costs one call. On non-reasoning
-  models it beat CoT (GPT-4 on BBH 75% to 81%, on T4D 52% to 85%) and, in a third-party run, 5-sample
-  self-consistency at under half the cost; but it trailed CoT on Claude 3 Sonnet and on multistep arithmetic,
-  and trailed zero-shot prompting on long-form essays. On reasoning models with thinking on it mostly
-  does not pay: no study runs the original method, but one of its 39 modules injected into the thinking
-  lowered Qwen3-32B on all six math, science and coding benchmarks (AIME 2024 0.789 to 0.667), a hand-written
-  four-step task structure (with a motif scan the baseline lacked, on retrieved evidence) lowered all
-  five frontier reasoning models tested on an enzyme-classification benchmark, four of them slightly
-  (mean 0.720 to 0.687), Buffer-of-Thoughts templates scored below self-consistency in all 16 Qwen3 cells,
-  and a plan-first prompt moved mean accuracy by at most 0.51 points. The main exception is guidance chosen
-  for what the target model can execute (one study: Qwen3-8B on AIME 2025 from 67.33 to 74.00 in one call,
-  above 72.00 for 8-sample self-consistency), and Anthropic advises general instructions over hand-written
-  step-by-step plans.'
+  models it beat CoT (GPT-4: BBH 75% to 81%, T4D 52% to 85%) and, in a third-party run, 5-sample self-consistency
+  at under half the cost, but trailed CoT on Claude 3 Sonnet and multistep arithmetic and zero-shot on
+  essays. With thinking on, generic structures rarely pay: no study runs the original method, but one
+  of its modules placed in the thinking lowered Qwen3-32B on all six benchmarks (AIME 2024 0.789 to 0.667),
+  a hand-written structure lowered all five frontier reasoning models on one classification task (mean
+  0.720 to 0.687), Buffer of Thoughts trailed self-consistency in all 16 Qwen3 cells, and a plan-first
+  prompt moved accuracy at most 0.51 points. Data-driven guidance is the exception: hints picked for what
+  Qwen3-8B can execute took AIME 2025 from 67.33 to 74.00 (8-sample self-consistency: 72.00), and patterns
+  mined from reasoning traces raised coding pass@1 in all 16 cells (DeepSeek-V4-Flash 80.78 to 87.80).
+  In one agent study, pasted method text barely helped (55.06% vs 52.81%). Anthropic and Google steer
+  thinking models away from written-out plans, and Claude 5.x models may refuse prompts for reasoning
+  in a fixed output format.'
 how: '1. Start from the cheap baselines on your own labeled items: plain CoT for a non-reasoning model,
   the model''s own thinking at a chosen effort setting for a reasoning model (1.b.i), and self-consistency
-  at the same token budget (9.c.ii). Expect little or a loss on reasoning models with thinking on: a plan-first
-  prompt moved mean accuracy by 0.51 points or less, an induced task strategy moved o3-mini by -1.42 to
-  +3.20, one of the 39 seed modules injected into the thinking lowered Qwen3-32B on all six benchmarks
-  it was tested on (AIME 2024 0.789 to 0.667), and a hand-written task structure lowered all five frontier
-  reasoning models on one classification task, four of them slightly (by 0.004 to 0.023; mean 0.720 to 0.687); the clearest gains were on non-reasoning
-  and smaller models, on task types the baselines get wrong. 2. Group traffic into task types that are
-  solved the same way, and pick a handful of unlabeled examples for each (the follow-up studies used 3
-  to 10). 3. Run discovery offline, once per task type, with the strongest model you have: SELECT the
-  useful modules from the paper''s 39 seed modules, ADAPT each to the task, and IMPLEMENT them as a step-by-step
-  plan, showing one human-written plan for another task as the format example; that is 3 calls per task
-  type. Small models wrote poor structures, while structures from a stronger model transferred (GPT-4''s
-  raised Llama2-70B on disambiguation QA from 42% with CoT to 52%). Also try letting the model write its
-  own task-specific modules instead of picking from the 39 seeds: in a rival team''s rerun (Auto-Evolve),
-  that reached 65.4% on BBH for Claude 2.0 against 58.7% for Self-Discover and 53.7% for direct prompting.
-  4. Check each structure on the target model before caching it: would following it solve a few labeled
-  examples? In the original study 12.5% of MATH structures were wrong, and an instance that follows a
-  wrong structure fails. A strategy that appears in good solutions often does not help when given as guidance,
-  and which strategies help differs by model and by source: picking hints by their measured success on
-  the target model raised Qwen3-8B on AIME 2025 from 67.33 to 74.00 in one call, above 72.00 for 8-sample
-  self-consistency. 5. Cache the structure as a versioned block in that task type''s prompt, in the stable
-  prefix (3.b.i; the rest of the system prompt is 3.a.iv), followed by the instance and the paper''s instruction
-  to fill in each step by reasoning about the task, not to rephrase the keys, so each instance costs one
-  call; keep the final answer extractable (9.b.i). On Claude with thinking on, give the structure as worked
-  examples (problem, method, answer) rather than asking for it as visible output, and test it against
-  thinking alone. Do not paste templates into a reasoning model''s thinking by default: a template placed
-  inside the thinking cut output tokens by 44.5% to 80.3% on GPQA but lowered accuracy on four of five
-  Qwen3 sizes (14B: 57.69 to 42.31), and its authors attribute the smaller gains on larger models to weaker
-  adherence to external templates after more reinforcement training. Prefer a natural-language plan to
-  JSON (it won on every benchmark, e.g. 75.50% vs 63.50% on MATH, in a per-question study with no CoT
-  baseline), check that answers still parse (a hand-written structure cut the valid-answer rate from 0.982
-  to 0.931), and leave out task types where the structure lost to the baseline, such as multistep arithmetic
-  (70 vs 92 for CoT on GPT-4) and long-form rubric-graded answers (46.32 vs 57.35 zero-shot). 6. Measure
-  on held-out labeled items per task type: accuracy against CoT, the model''s own thinking at matched
-  tokens and self-consistency at matched cost, plus the valid-answer rate, input, thinking and output
-  tokens, cost and p50 and p95 latency per item (on Qwen3-8B with thinking on, Buffer-of-Thoughts templates
-  cost $1.51 against $0.62 for CoT per AIME 2024 problem and took 556.07 s against 245.56 s). Rediscover
-  and re-test the structures when the model changes: the gain over CoT disappeared on a stronger model
-  (Claude 3 Sonnet 67.7 vs 68.3).'
+  at the same token budget (9.c.ii). Expect little or a loss from a generic structure on reasoning models
+  with thinking on: a plan-first prompt moved mean accuracy by 0.51 points or less, an induced task strategy
+  moved o3-mini by -1.42 to +3.20, one of the 39 seed modules injected into the thinking lowered Qwen3-32B
+  on all six benchmarks it was tested on (AIME 2024 0.789 to 0.667), and a hand-written task structure
+  lowered all five frontier reasoning models on one classification task, four of them slightly (by 0.004
+  to 0.023; mean 0.720 to 0.687). The clearest gains were on non-reasoning and smaller models, on task
+  types the baselines get wrong, and from guidance derived from what works on the target model (steps
+  3 and 4). Vendor guidance points the same way, without numbers: Anthropic says "think thoroughly" often
+  reasons better than a hand-written step-by-step plan, and Google says Gemini 3 and 4 need not outline
+  or plan in the response, suggesting "Think very hard before answering" for heavy reasoning at the cost
+  of extra thinking tokens. 2. Group traffic into task types that are solved the same way, and pick a
+  handful of unlabeled examples for each (the follow-up studies used 3 to 10). 3. Run discovery offline,
+  once per task type, with the strongest model you have: SELECT the useful modules from the paper''s 39
+  seed modules, ADAPT each to the task, and IMPLEMENT them as a step-by-step plan, showing one human-written
+  plan for another task as the format example; that is 3 calls per task type. Small models wrote poor
+  structures, while structures from a stronger model transferred (GPT-4''s raised Llama2-70B on disambiguation
+  QA from 42% with CoT to 52%). Letting the model write its own task-specific modules instead of picking
+  from the 39 seeds reached 65.4% on BBH for Claude 2.0 against 58.7% for Self-Discover in a rival team''s
+  rerun (Auto-Evolve), but in an agent study a method generated for each task scored 53.93% against 65.17%
+  for a curated library of 26 methods, so compare both. For a reasoning model, also try mining the structure
+  from traces on the task type: contrast traces that verified and closed with traces that looped through
+  redesign, reflection or recall, and state both what to do and what to avoid. On four coding tasks, patterns
+  mined this way from two DeepSeek-R1 models raised pass@1 in all 16 model-task cells on four reasoning
+  models, including two they were not mined from (DeepSeek-V4-Flash code generation 80.78 to 87.80, GLM-5.1
+  by 0.20 to 1.78 points), while the positive patterns alone fell below no guidance in 4 of the 16. 4.
+  Check each structure on the target model before caching it: would following it solve a few labeled examples?
+  In the original study 12.5% of MATH structures were wrong, and an instance that follows a wrong structure
+  fails. A strategy that appears in good solutions often does not help when given as guidance, and which
+  strategies help differs by model and by source: picking hints by their measured success on the target
+  model raised Qwen3-8B on AIME 2025 from 67.33 to 74.00 in one call, above 72.00 for 8-sample self-consistency.
+  5. Cache the structure as a versioned block in that task type''s prompt, in the stable prefix (3.b.i;
+  the rest of the system prompt is 3.a.iv), followed by the instance; on a non-reasoning model add the
+  paper''s instruction to fill in each step by reasoning about the task, not to rephrase the keys, so
+  each instance costs one call; keep the final answer extractable (9.b.i). On a thinking model, give the
+  structure as guidance and as worked examples (problem, method, answer), and do not ask for the filled-in
+  structure in the response: Claude Fable 5.x, Mythos 5.x, Opus 5 and 5.5, Sonnet 5.5 and Haiku 5.5 may
+  refuse a prompt that asks for reasoning in the output, verbatim or in a fixed format (a scratchpad section,
+  a reasoning field in JSON, examples that show reasoning in tags), and such a refusal is billed if it
+  comes before any output, with no recommended fallback model to retry on. Do not paste templates into
+  a reasoning model''s thinking by default: a template placed inside the thinking cut output tokens by
+  44.5% to 80.3% on GPQA but lowered accuracy on four of five Qwen3 sizes (14B: 57.69 to 42.31). Prefer
+  a natural-language plan to JSON (75.50% vs 63.50% on MATH, in a per-question study with no CoT baseline),
+  check that answers still parse (a hand-written structure cut the valid-answer rate from 0.982 to 0.931),
+  and leave out task types where the structure lost to the baseline, such as multistep arithmetic (70
+  vs 92 for CoT on GPT-4) and long-form rubric-graded answers (46.32 vs 57.35 zero-shot). 6. In an agent,
+  a structure pasted into the prompt does little on its own: in one single-run study by the method''s
+  authors, injecting method text solved 55.06% of 89 tasks against 52.81% with skills alone, while using
+  the selected method to set the intermediate results to obtain and check, and switching methods when
+  checks failed, reached 65.17% at 2,487.53k against 1,420.46k tokens per task (that runtime use overlaps
+  plan-then-execute, 6.c.ii). Google offers a hand-written plan-and-reason system instruction for agents
+  that must follow a complex rulebook, which it says improved agentic benchmarks, with no numbers: test
+  such a template against the agent without it at matched tokens before adopting it. 7. Measure on held-out
+  labeled items per task type that the structure was not mined or tuned on: accuracy against CoT, the
+  model''s own thinking at matched tokens and self-consistency at matched cost, plus the valid-answer
+  and refusal rates, input (including the structure), thinking and output tokens, cost and p50 and p95
+  latency per item (on Qwen3-8B with thinking on, Buffer-of-Thoughts templates cost $1.51 against $0.62
+  for CoT per AIME 2024 problem and took 556.07 s against 245.56 s). Rediscover and re-test the structures
+  when the model changes: the gain over CoT disappeared on a stronger model (Claude 3 Sonnet 67.7 vs 68.3).'
 detect:
   static: A module-selection or planning step before solving, or a reasoning structure (key-value or numbered
-    steps) per task type in the prompt. Flag a structure regenerated for every instance where one cached
-    per task type would do, JSON structures where a natural-language plan would do, a structure or template
-    stacked on a reasoning model with thinking on, or injected into its thinking, that was never compared
-    against thinking alone, and no CoT or self-consistency baseline.
+    steps) per task type in the prompt or an agent's system prompt. Flag a structure regenerated for every
+    instance where one cached per task type would do, JSON structures where a natural-language plan would
+    do, a structure or template stacked on a reasoning model with thinking on, or injected into its thinking,
+    that was never compared against thinking alone, a structure the model must fill in its response (a
+    scratchpad section or a reasoning field in JSON) on Claude models that may refuse it, and no CoT or
+    self-consistency baseline.
   traces: Structure id and version per call and the task type it was discovered for; modules selected;
-    whether the output fills every key or rephrases or skips them; tokens and latency per call against
-    plain CoT.
+    whether the output fills every key or rephrases or skips them; refusals with category reasoning_extraction;
+    tokens and latency per call against plain CoT.
   evals: Accuracy per task type against CoT, the model's own thinking at matched tokens and self-consistency
     at matched cost; computation-heavy split from knowledge-heavy, short answers from long-form; valid-answer
     rate and thinking tokens with and without the structure.
@@ -105,17 +128,20 @@ impact:
       on Claude 3 Sonnet, 67.7 vs 68.3 (Aswani, Oct 2024), and on GPT-4 multistep arithmetic, 70 vs 92
       (Zhou, Feb 2024); below zero-shot on long-form CFA essays, 46.32 vs 57.35 (Shetty, Jun 2025); JSON
       plans 63.50 vs 75.50 for natural-language plans on MATH, per question (Gunasekara, Jul 2025); reasoning
-      models with thinking on: a Self-Discover module injected into the thinking lowered Qwen3-32B on
-      all six benchmarks, AIME 2024 0.789 to 0.667, and 13 of 18 cells over three open models (Wu, Apr
-      2026); a hand-written task structure with retrieved evidence lowered all five frontier reasoning models,
-      four of them by 0.004 to 0.023 and glm-5.2 by 0.106 (mean 0.720 to 0.687),
-      where 3-sample self-consistency over a cascade reached 0.728 (Li, Jul 2026); Buffer-of-Thoughts
-      templates below CoT in 13 of 16 Qwen3 cells and below self-consistency in all 16 (Ahmed, Sep 2025);
-      a plan-first prompt within 0.51 pp of direct prompting (Preet, May 2026); an induced task strategy
-      -1.42 to +3.20 on o3-mini (Chen, May 2026); a hand-written structure 74.3 to 83.3 for o1 on obfuscated
-      Mystery Blocksworld, while o1-mini fell 19.1 to 16.83 (Goh, Feb 2026); per-question strategy hints
-      picked for the target model 67.33 to 74.00 on AIME 2025 for Qwen3-8B, vs 72.00 for 8-sample self-consistency
-      (Liang, Feb 2026)'
+      models with thinking on: a Self-Discover module injected into the thinking lowered 13 of 18 cells
+      over three open models, Qwen3-32B AIME 2024 0.789 to 0.667 (Wu, Apr 2026); a hand-written task structure
+      with retrieved evidence lowered all five frontier reasoning models, mean 0.720 to 0.687, where 3-sample
+      self-consistency over a cascade reached 0.728 (Li, Jul 2026); Buffer-of-Thoughts templates below
+      CoT in 13 of 16 Qwen3 cells and below self-consistency in all 16 (Ahmed, Sep 2025); a plan-first
+      prompt within 0.51 pp of direct prompting (Preet, May 2026); an induced task strategy -1.42 to +3.20
+      on o3-mini (Chen, May 2026); a hand-written structure 74.3 to 83.3 for o1 on obfuscated Mystery
+      Blocksworld, while o1-mini fell 19.1 to 16.83 (Goh, Feb 2026); per-question strategy hints picked
+      for the target model 67.33 to 74.00 on AIME 2025 for Qwen3-8B, vs 72.00 for 8-sample self-consistency
+      (Liang, Feb 2026); patterns mined from reasoning traces raised pass@1 in all 16 coding cells, DeepSeek-V4-Flash
+      code generation 80.78 to 87.80, GLM-5.1 +0.20 to +1.78 (Yin, Oct 2026); agents: method text in the
+      prompt 55.06% vs 52.81% without, a method generated per task 53.93% vs 65.17% for a curated library
+      driving execution (Wang, Nov 2026); Claude 5.x models may refuse prompts for reasoning in a fixed
+      output format (Anthropic, Dec 2026)'
     basis: evidence
   cost:
     effect: degrades
@@ -126,7 +152,11 @@ impact:
       self-consistency on DeepSeek-V3 (Fan, Apr 2026); on a thinking model, Buffer-of-Thoughts templates
       $1.51 vs $0.62 for CoT and $2.29 for self-consistency per AIME 2024 problem on Qwen3-8B (Ahmed,
       Sep 2025); per-question strategy hints cut completion tokens from 16,286 to 14,114 on Qwen3-14B
-      after a 6.4 GPU-hour offline build (Liang, Feb 2026)
+      after a 6.4 GPU-hour offline build (Liang, Feb 2026); trace-mined guidance moved output tokens both
+      ways, 16.5K to 12.9K for GLM-5.1 on code generation and 4.5K to 6.6K for DeepSeek-R1-0528 on debugging,
+      before counting the guidance prompt (Yin, Oct 2026); in agents, method-guided execution 2,487.53k
+      vs 1,420.46k tokens per task with skills alone, and 4,255.59k vs 1,438.50k under Claude Code (Wang,
+      Nov 2026); a refusal before any output is billed (Anthropic, Dec 2026)
     basis: evidence
   performance:
     effect: degrades
@@ -153,17 +183,20 @@ impact:
 measure:
 - method: experiment
   tier: 3
-  how: 'paired eval per task type on held-out labeled items: the cached structure against CoT, against
-    the model''s own thinking or a higher effort setting at matched tokens (1.b.i), and against self-consistency
-    at matched cost (9.c.ii); on a reasoning model, also the structure in the prompt against the same
-    structure inside the thinking and against none; accuracy split by task type (computation-heavy vs
-    knowledge-heavy, short answer vs long-form), valid-answer rate, input, thinking and output tokens,
-    cost and p50 and p95 latency per item; repeat on every model change'
+  how: 'paired eval per task type on held-out labeled items the structure was not mined or tuned on: the
+    cached structure against CoT, against the model''s own thinking or a higher effort setting at matched
+    tokens (1.b.i), and against self-consistency at matched cost (9.c.ii); on a reasoning model, also
+    the structure in the prompt against the same structure inside the thinking, against guidance mined
+    from traces on the task type, and against none; in an agent, the structure pasted in, the structure
+    driving checks, and no structure, at matched tokens; accuracy split by task type (computation-heavy
+    vs knowledge-heavy, short answer vs long-form), valid-answer and refusal rates, input (including the
+    structure), thinking and output tokens, cost and p50 and p95 latency per item; repeat on every model
+    change'
 - method: monitor
   how: 'per call: which structure was used (task type, version, discovering model), whether the output
-    fills every key or rephrases or skips them, answer-extraction failures, thinking and output tokens
-    and latency; accuracy by task type on a regularly labeled sample, and the share of traffic that matches
-    no task type with a structure'
+    fills every key or rephrases or skips them, answer-extraction failures, refusals by category (reasoning_extraction
+    on Claude), thinking and output tokens and latency; accuracy by task type on a regularly labeled sample,
+    and the share of traffic that matches no task type with a structure'
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -348,17 +381,18 @@ evidence:
   measured: true
   locator: §3.2; §4, Table 2; §4.1
 - source: Anthropic, "Prompting best practices" (Claude API docs), https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-  date: '2026-11-12'
+  date: '2026-12-04'
   task: Vendor guidance on prompting Claude models that think before answering
   effect: '"Prefer general instructions over prescriptive steps. A prompt such as "think thoroughly" often
     produces better reasoning than a hand-written step-by-step plan. Claude''s reasoning frequently exceeds
     what a human would prescribe." Also: "Multishot examples work with thinking. Worked examples in your
     prompt shape how Claude approaches similar problems in its own thinking blocks. Present each example
-    as a problem, the method to apply, and the expected answer." On Claude Fable 5.2, 5.1 and 5, Opus
-    5.5, Opus 5 and Sonnet 5.5, rely on thinking instead of manual chain-of-thought prompts, "at a lower
-    effort level if cost or latency matters: a prompt that asks the model to write out its reasoning,
-    for example in <thinking> tags, might be declined." No numbers.'
-  conditions: Claude models with adaptive or extended thinking; living documentation, read 2026-11-12
+    as a problem, the method to apply, and the expected answer." On manual chain-of-thought as a fallback
+    when thinking is off: "Some models might decline a prompt that asks them to write their reasoning,
+    for example in <thinking> tags. On those models, rely on thinking instead. If cost or latency matters,
+    use a lower effort level." No numbers.'
+  conditions: Claude models with adaptive or extended thinking; living documentation, read 2026-12-04
+    (the list of models that may decline now sits on the "Refusals and fallback" page)
   direction: contradicts
   measured: false
   locator: 'Thinking and reasoning: Leverage thinking & interleaved thinking capabilities'
@@ -457,6 +491,106 @@ evidence:
   direction: mixed
   measured: true
   locator: §4.5; §5.1-5.3, §5.5, §5.8, §6; Appendix D, Tables 2, 3 and 5 (v2)
+- source: 'Zhe Yin, Yuling Shi, Xiaodong Gu, Beijun Shen, "Reasoning Patterns for Efficient AI Coding:
+    An Empirical Study", https://arxiv.org/abs/2610.34943'
+  date: '2026-10-26'
+  task: 'Mines reasoning patterns from 3,376 traces of DeepSeek-R1-0528 and its Qwen3-8B distillation
+    on four coding tasks (traces labeled valid or invalid by an LLM-judge ensemble), then appends them
+    to the unchanged task prompt as guidance: positive patterns (verification-driven transitions to encourage),
+    negative patterns (design, reflection and recall loops to avoid) or both (PN guidance); applied to
+    the two source models and, unchanged, to DeepSeek-V4-Flash and GLM-5.1; also early stopping on negative
+    patterns'
+  effect: 'Table 5, pass@1 default -> PN guidance (mean generated-output tokens, thousands), code generation
+    / execution reasoning / debugging / translation: R1-0528 72.46 -> 74.49 (14.9 -> 15.6) / 55.76 ->
+    58.37 / 88.80 -> 94.60 (4.5 -> 6.6) / 55.08 -> 58.78; R1-Qwen3-8B 56.21 -> 56.88 (17.9 -> 17.3) /
+    44.24 -> 49.74 / 61.20 -> 61.72 / 39.09 -> 44.14; DeepSeek-V4-Flash 80.78 -> 87.80 (13.0 -> 12.2)
+    / 56.81 -> 59.27 / 91.40 -> 92.80 / 55.05 -> 57.44; GLM-5.1 90.29 -> 91.17 (16.5 -> 12.9) / 59.84
+    -> 60.73 / 93.00 -> 93.20 / 56.97 -> 58.75. "PN guidance achieves the highest pass@1 among the four
+    conditions in every task-model setting and exceeds Default in all sixteen settings"; positive-only
+    fell below default in 4 of 16 cells (e.g. R1-Qwen3-8B code generation 55.86, DeepSeek-V4-Flash debugging
+    90.92) and negative-only in 3. Token counts "exclude the additional tokens introduced by the guidance
+    prompt." Early stopping on negative patterns cut API-reported tokens by 30-69% with a 1.21-7.42 point
+    drop in pass@1 (Table 6).'
+  conditions: Reasoning models (thinking mode stated for the two R1 models; DeepSeek-V4-Flash and GLM-5.1
+    stream reasoning content in the early-stopping runs); LiveCodeBench v4-v6 (442 problems), CodeSense
+    input-output prediction (382), DebugBench (500), ClassEval-T (376); mean of three runs, no intervals
+    or tests for the prompting arms; patterns mined from traces on the same benchmarks used for testing,
+    no held-out split described; GLM-5.1 also sat on the trace-validity judge panel; no self-consistency,
+    higher-effort or matched-token baseline
+  direction: supports
+  measured: true
+  locator: §2.1-2.4; §5.2, Table 5; §5.3, Table 6; §7
+- source: 'Tianxing Wang, Mingming Zhao, Shuai Huang, Chaoyue Niu, Huiyang Xu, Fan Wu, Guihai Chen, "MetaSkill:
+    Reusable Problem-Solving Methods for Adaptive Skill Orchestration in LLM Agents", https://arxiv.org/abs/2611.29274'
+  date: '2026-11-22'
+  task: Agents select one of 26 curated problem-solving methods (drafted offline by an LLM from public
+    task descriptions and skills, then curated by people), bind its roles to the task, and use it to set
+    intermediate results, coordinate skills, check outcomes and switch methods; compared with skills alone,
+    Buffer of Thoughts, Chain of Methodologies and AgentSkillOS, with ablations that paste the method
+    text without orchestration or generate a method for each task at runtime
+  effect: 'SkillsBench accuracy % (tokens per task, thousands), skills only / Buffer of Thoughts / MetaSkill:
+    DeepSeek-V4.1-Flash in Claude Code 53.93 (1,438.50) / 50.56 (2,624.09) / 68.54 (4,255.59), in PI Agent
+    52.81 (1,420.46) / 60.67 (1,323.48) / 65.17 (2,487.53); GPT-4.1-mini 6.74 / 11.24 / 16.85 (Claude
+    Code) and 10.11 / 12.36 / 17.98 (PI Agent). ToolHop strict accuracy (tokens per example, thousands):
+    GPT-4.1-mini 40.70 (5.10) / 47.24 (18.87) / 51.96 (21.48); DeepSeek 42.51 (11.55) / 61.21 (33.27)
+    / 64.72 (38.43). Ablation (PI Agent, DeepSeek, SkillsBench): method definitions injected as text 55.06
+    against 52.81 for skills alone; a method generated for each task under the same budget 53.93; generic
+    planning, checking and repair without the library 57.30; no method reselection 60.67; full 65.17.
+    "Supplying a method as text yields only a small gain over native skills."'
+  conditions: DeepSeek-V4.1-Flash (thinking mode not stated) and GPT-4.1-mini in Claude Code and the Pi
+    coding agent; SkillsBench (89 tasks after excluding 10 with setup failures) and ToolHop (995 examples,
+    nine steps each); one run per configuration, no intervals; the method library was built from public
+    task descriptions and skills, not stated to exclude the evaluated tasks; no matched-token baseline;
+    written by the method's authors
+  direction: mixed
+  measured: true
+  locator: §4.1; §5.1-5.3, Tables 2-3, Figure 4; §6
+- source: Anthropic, "Refusals and fallback" (Claude API docs), https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+  date: '2026-12-04'
+  task: Vendor documentation of the refusal categories Claude models return, including reasoning_extraction
+    for prompts that ask the model to reproduce its reasoning in the response
+  effect: '"A reasoning_extraction refusal usually comes from a prompt that asks the model to put its
+    thinking or reasoning in the output, either verbatim or in a fixed format." Examples listed include
+    "A <thinking>, <reasoning>, or scratchpad section that the model fills in before it answers" and "A
+    reasoning, thinking, or trace field in JSON output or in a tool input"; "Earlier assistant turns and
+    examples in the prompt that show reasoning in tags, such as <thinking>, might also trigger this refusal."
+    Models that might return it: Claude Fable 5.2, 5.1 and 5, Mythos 5.2, 5.1 and 5, Opus 5.5 and 5, Sonnet
+    5.5, Haiku 5.5. "This category has no recommended fallback model, so change the prompt rather than
+    retry the request"; a refusal before any output in this category is billed, one of the categories
+    "where Anthropic measures low volumes of false positives, as of September 2026." Users can still ask
+    for "a short explanation, the evidence behind a result, or a summary of the actions it took" or read
+    summarized thinking. No numbers.'
+  conditions: Claude API; living documentation, read 2026-12-04; no refusal rates; does not name reasoning
+    structures, so its reach to a filled-in Self-Discover structure is inferred from "in a fixed format"
+    and the listed examples
+  direction: contradicts
+  measured: false
+  locator: Refusal response (category table); Keep reasoning in thinking blocks; How refusals are billed
+- source: Google, "Prompt design strategies" (Gemini API docs), https://ai.google.dev/gemini-api/docs/prompting-strategies
+  date: '2026-04-16'
+  task: Vendor guidance on prompting Gemini 3 and 4 models for reasoning and planning, and a system-instruction
+    template for agents
+  effect: '"Gemini 3 and 4 series models automatically generate internal "thinking" text to improve reasoning
+    performance. As such, it''s generally not necessary to have the model outline, plan, or detail reasoning
+    steps in the returned response itself. For problems that require heavy reasoning, simple requests
+    like "Think very hard before answering" can improve performance, though at the cost of extra thinking
+    tokens." Through at least 2026-04-05 the same section instead advised prompting Gemini 3 "to plan
+    or self-critique before providing the final response", with an explicit-planning example ("1. Parse
+    the stated goal into distinct sub-tasks. 2. Check if the input information is complete. 3. Create
+    a structured outline to achieve the goal."). For agents the page gives a hand-written reasoning structure
+    as a system instruction ("You are a very strong reasoner and planner." ... "you must proactively,
+    methodically, and independently plan and reason about:" nine numbered items, from logical dependencies
+    and risk assessment to persistence and inhibiting the response) that "has been evaluated by researchers
+    to improve performance on agentic benchmarks where the model must adhere to a complex rulebook and
+    interact with a user." Its combined template still includes "Plan: Analyze the task and create a step-by-step
+    plan." and "Remember to think step-by-step before answering." No numbers, benchmarks or models named.'
+  conditions: Gemini 3 and 4 models; living documentation (now served at aistudio.google.com/docs/prompting-strategies),
+    read 2026-12-04; the date is the first archived capture found with the reasoning passage (then for
+    "Gemini 2.5 and 3 series"); the agent template first appears in a capture of 2025-11-26; unmeasured
+  direction: mixed
+  measured: false
+  locator: 'Gemini 3: Enhancing reasoning and planning; Example template combining best practices; Agentic
+    workflows: System instruction template'
 assessment:
   qa:
     unit: null
@@ -502,6 +636,7 @@ related:
 - 7.c.vii
 - 3.a.i
 - 4.c.i
+- 4.c.ii
 provenance:
   layer: target
   origin: observed
@@ -510,17 +645,21 @@ provenance:
   library_group: Reasoning & Search
   library_source: catalog
 caveats: 'The original''s compute advantage counts inference calls on two BBH tasks, not tokens, and its
-  authors note longer inputs and outputs; the headline 32% is one task (T4D), and on MATH it built a structure
-  per instance. Most follow-ups are small or come from papers proposing a rival method (Auto-Evolve, SABA,
-  and the three 2025-2026 template and hint studies on reasoning models): the CFA study''s Self-Discover
-  is a one-prompt, per-question imitation scored on 60 multiple-choice questions with no single-sample
-  CoT arm, the instance-level replication had no CoT baseline, Strategy-Induct sampled 25 questions per
-  task, and the contest sets in the template studies have 27 to 40 problems each. No study runs the original
-  three-stage method on a reasoning model with thinking on: the reasoning-model evidence injects single
-  modules or retrieved templates into the thinking of open 0.6B to 32B models, uses hand-written structures
-  (a gain for o1 on one obfuscated planning task where o1-mini fell, a loss on all five frontier models
-  in one enzyme-classification study with one seed), or tests neighboring prompts (CoT, plan-and-solve,
-  induced instructions), and the strongest positive result picks per-question hints with a trained selector
-  on contest math with 7B to 14B models. Per-question strategy prompts broke a reasoning model''s answer
-  format (o3-mini on Shift Cipher, 24.64 vs 98.40 for CoT) and a hand-written structure lowered the valid-answer
-  rate (0.982 to 0.931), which favors one cached, format-checked strategy per task type.'
+  headline 32% is one task (T4D); most follow-ups are small or come from papers proposing a rival method
+  (Auto-Evolve, SABA, MetaSkill and the template and hint studies), the CFA study''s Self-Discover is
+  a one-prompt, per-question imitation scored on 60 multiple-choice questions, the instance-level replication
+  had no CoT baseline, and the contest sets in the template studies have 27 to 40 problems each. No study
+  runs the original three-stage method on a reasoning model with thinking on: the reasoning-model evidence
+  injects single modules or templates into the thinking of open 0.6B to 32B models, uses hand-written
+  structures (a loss on all five frontier models in one enzyme study with one seed), tests neighboring
+  prompts, or derives guidance from what works, and the two positive results with thinking on are a trained
+  per-question hint selector on 7B to 14B contest-math models and trace-mined patterns on coding, tested
+  on the benchmarks they were mined from with no self-consistency or higher-effort arm (gains of 0.20
+  to 1.78 points on GLM-5.1). The agent evidence is one single-run study of 89 tasks on GPT-4.1-mini and
+  DeepSeek-V4.1-Flash whose method library was built from public task descriptions not stated to exclude
+  the evaluated tasks, and the vendor guidance (Anthropic against hand-written plans, Google for a hand-written
+  agent template) carries no numbers. Per-question strategy prompts broke a reasoning model''s answer
+  format (o3-mini on Shift Cipher, 24.64 vs 98.40 for CoT), a hand-written structure lowered the valid-answer
+  rate (0.982 to 0.931), and current Claude models may refuse a prompt for reasoning in a fixed output
+  format, which favors one cached, format-checked strategy per task type given as guidance rather than
+  as a form to fill in.'

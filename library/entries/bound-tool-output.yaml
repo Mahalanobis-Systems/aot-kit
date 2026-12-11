@@ -20,78 +20,82 @@ evidence_domains:
 - incident-response
 - web-research
 - retrieval
+- conversation
 categories:
 - tools.lean-returns
 - context.filter-input
 summary: 'Cap big tool results by whole lines or records and say plainly what was cut, because agents
-  rarely ask for the rest and neither they nor their verifiers notice a cut that is not marked. It pays
-  where results overflow, not as a general cost lever: with no cap, one broad search can end a run (a
-  harness that inlined every output aborted 65 of 100 BrowseComp-Plus tasks for GPT-5.6 Sol), while in
-  public coding-agent traces the median tool result was 118 to 286 tokens and result size explained 4%
-  of the variation in cost. How you bound matters as much as whether: a cut by character position broke
-  every structured result it cut and cost 28% to 43% more tool calls, a capped list that did not say so
-  led three current models to overclaim in 62% of answers (0% when it gave the true total), and file-only
-  delivery cost GPT-5.1 11.3 points but Claude Opus 4.6 and Sonnet 4.6 nothing detectable, so inline what
-  fits, offload the rest to a file the agent can read, and test the delivery for each model.'
+  rarely ask for the rest and neither they nor their verifiers notice a cut that is not marked. Never
+  run uncapped: a harness that inlined every output aborted 65 of 100 BrowseComp-Plus tasks for GPT-5.6
+  Sol. A tighter cap can also save money: in Codex, keeping 2,000 tokens of each output instead of about
+  10,000 cut cost 14% to 26% for two GPT-5.6 models with no detectable change in success, though a similar
+  cut made an open model take more steps and cost more. How you bound matters as much as whether: a cut
+  by character position broke every structured result it cut, an unmarked cap led current models to overclaim
+  totals and act on the wrong record (Claude Opus 5.5 and GPT-6.1 Sol wrote to another customer''s account
+  in 11 and 7 of 40 conversations, none when every match was shown), and file-only delivery cost GPT-5.1
+  11.3 points but Claude models nothing detectable. Inline what fits, offload the rest to a file, and
+  test each model.'
 how: '1. Start from the harness as it is: from traces, list each tool''s result sizes (median, 95th percentile,
   largest) and their share of the context, the results that were cut or overflowed, and commands re-run
   after a cut; log what each tool produced next to what the model received, because a run log shows only
-  what was delivered (one harness cut a third of its 11,189 tool results while its largest prompt used
-  5.75% of the window). Expect the cap to matter at the tail, not the median: in 600 public coding-agent
-  trajectories the median observation was 118 to 286 tokens and the 99th percentile 4,274 to 6,208, and
-  observation size explained 4% of the variation in cost against 84% for turn count, so bound output to
-  keep runs alive and evidence intact rather than to cut the bill. 2. Never run without a cap: a seed
-  harness that appended every output whole aborted 65 of 100 BrowseComp-Plus tasks on context overflow
-  with GPT-5.6 Sol, and each of four current models, editing its own harness, added output truncation
-  in its first round. Return results that fit whole, and set the cap from result sizes on successful cases,
-  not a framework default (in one survey, langchain-core kept the first 500 characters of a tool output
-  and smolagents deleted the middle of any observation over 20,000 characters); VeRO''s optimizers moved
-  a 30 KB cap to 15-20 KB, and one that probed 15 KB found some tasks needed more output and settled on
-  17 KB. 3. Above the cap, cut by structure, not by character position: keep whole lines, rows or records,
-  keep structured output parseable (trim long lists rather than the end of the text); a prefix slice at
-  6,000 characters broke every JSON result it cut and delivered one field in 4.7% of calls against 99.3%
-  for its neighbor, while a row-aware cut broke none. Say in the result that it was cut, the true total
-  and how to narrow the request (a line range, a filter, a more specific query): a capped search that
-  opened "Found 20 document(s)" when 4,772 matched led three current models to overclaim in 62% of answers,
-  against 0% when it said "Showing the first 20 of 4772", and verifiers accepted a false answer 30 of
-  30 times without the notice and 0 of 30 with it; in public coding-agent traces, 76.9% of actions after
-  a cut with recovery guidance narrowed the query, against 44.0% after a bare marker. Do not count on
-  paging: in one MCP middleware''s logs agents never asked for a second chunk, so put the records most
-  likely needed in the first one (whether the needed item was in the chunk mattered; its rank within it
-  did not). For file reads, return a window the agent can move: a 100-line viewer resolved 18.0% of SWE-bench
-  Lite against 14.3% at 30 lines and 12.7% for the whole file. 4. For output too long to inline, write
-  it to a file and return the path with a short preview (Claude Code does this, and Cursor''s agent reads
-  the tail first; for JSON, the schema and one element of each list), and when the agent can also write
-  output files of its own, say which output is authoritative: under file-only delivery two GPT models
-  skipped the tool''s report in 53% and 60% of trajectories and answered from their own higher-precision
-  files; a three-sentence instruction naming the report as authoritative raised accuracy 6.3 to 7.9 points
-  for three GPT models, an instruction to round correctly did not help, and inlining reports that fit
-  (offloading only the rest) recovered 4.6 and 8.0 points for two of them. 5. When the agent can run code,
-  have it filter and aggregate the full result there and return only the slice it needs (Anthropic''s
-  example: five rows of a 10,000-row sheet): in one study, code run over large JSON responses beat reading
-  them on filtering and aggregation questions for all 15 models, reading won single-value lookups for
-  10 of 15, and giving the code a reduced response (one element per list) beat giving it only the schema.
-  Treat a model-written summary of a large output as a quality bet, not a cost one: re-scoring 600 trajectories,
-  summarizing large observations with a cheaper model saved no more than cutting them (within 0.17 points),
-  and both saved 11% to 19% only when nearly every observation was reduced. 6. Re-run the cases that overflowed
-  or were cut, then run paired comparisons for each model you serve (old against new cap, position cut
-  against whole-record cut, a cut with and without a notice of the true total, inline against offload):
-  task success, tool calls and tokens per task, overflow outcomes, the share of produced fields and records
-  that reached the model, and whether the agent''s answer (and a reviewer given only the delivered output)
-  treats a cut result as complete; on the same tasks, file-only delivery cost GPT-5.1 11.3 points and
-  Claude Opus 4.6 and Sonnet 4.6 nothing detectable, and a bad cut showed up first as 28% to 43% more
-  tool calls, not as wrong answers.'
+  what was delivered. Expect the cap to matter at the tail: in 600 public coding-agent trajectories the
+  median observation was 118 to 286 tokens and the 99th percentile 4,274 to 6,208. 2. Never run without
+  a cap, third-party MCP tools included: a seed harness that appended every output whole aborted 65 of
+  100 BrowseComp-Plus tasks on context overflow with GPT-5.6 Sol, and one oversized result is also a resource-exhaustion
+  attack. Set the cap from result sizes on successful cases rather than a framework default (Codex keeps
+  about 10,000 tokens of each output, Claude Code inlines about 30,000 characters of a command''s output),
+  then test a tighter one for each model: in Codex on 30 Terminal-Bench 2.0 tasks, a 2,000-token head-and-tail
+  cap cut cost 14% (GPT-5.6 Sol) and 26% (GPT-5.6 Luna) with no detectable change in success, while a
+  2,000-character cut in a minimal agent added about eight commands per run and 3.6% to 5.6% to cost for
+  Qwen3.6-27B. 3. Above the cap, cut by structure, not by character position: keep whole lines, rows or
+  records and keep structured output parseable (a prefix slice at 6,000 characters broke every JSON result
+  it cut and delivered one field in 4.7% of calls against 99.3% for its neighbor). Say in the result itself
+  that it was cut, with the true total and how to narrow the request: a capped search that opened "Found
+  20 document(s)" when 4,772 matched led three current models to overclaim in 62% of answers, against
+  0% with "Showing the first 20 of 4772", and verifiers accepted a false answer 30 of 30 times without
+  the notice. The tool description is not enough: when a lookup returned only the first of two matching
+  records, Claude Opus 5.5, GPT-6.1 Sol and GPT-6 Astra took the irreversible action in 93% to 100% of
+  runs with no sign, 38% to 81% with the limit stated only in the description, 3% to 14% with a note in
+  the result and 0% with a count. After a cut with recovery guidance, 76.9% of next actions in public
+  traces narrowed the query, against 44.0% after a bare marker. 4. Do not count on paging (in one MCP
+  middleware''s logs agents never asked for a second chunk): put the records most likely needed first,
+  and never cap a lookup that resolves an identity at one record. Before a write, a note is not enough:
+  in a retail benchmark with two customers sharing a name and zip code, Opus 5.5 and GPT-6.1 Sol wrote
+  to the wrong account in 9 and 5 of 40 conversations behind a note and in none when the lookup returned
+  every match; a full listing leaked the other customer''s data in 30.1% to 39.3% of 13 earlier agents''
+  conversations, so have the tool check a distinguishing field (a street check left no wrong writes or
+  leaks). For file reads, return a window the agent can move: a 100-line viewer resolved 18.0% of SWE-bench
+  Lite against 14.3% at 30 lines and 12.7% for the whole file. 5. For output too long to inline, write
+  it to a file and return the path with a short preview (Claude Code shows up to 2,000 characters; for
+  JSON, the schema and one element of each list), and when the agent can also write output files of its
+  own, say which output is authoritative: under file-only delivery two GPT models skipped the tool''s
+  report in 53% and 60% of trajectories, naming the report as authoritative raised accuracy 6.3 to 7.9
+  points for three GPT models, and inlining reports that fit recovered 4.6 and 8.0 points for two of them.
+  6. When the agent can run code, have it filter the full result there and return only the slice it needs:
+  code over large JSON responses beat reading them on filtering and aggregation for all 15 models in one
+  study, while reading won single-value lookups for 10 of 15. Treat a model-written summary of a large
+  output as a quality bet, not a cost one: re-scoring 600 trajectories, summarizing with a cheaper model
+  saved no more than cutting (within 0.17 points). 7. Re-run the cases that overflowed or were cut, then
+  run paired comparisons per model (old against new cap, position against whole-record cut, a cut with
+  and without an in-result notice of the true total, inline against offload, a two-record lookup before
+  a write): task success, tool calls, tokens and cost per task priced with cache reads, overflow outcomes,
+  the share of produced fields and records that reached the model, actions on a record whose rival the
+  cap hid, and whether the answer (and a reviewer shown only the delivered output) treats a cut result
+  as complete; a bad cut showed up first as 28% to 43% more tool calls, not as wrong answers.'
 detect:
-  static: tool results passed to the model whole, with no cap or file offload; a cap that slices serialized
-    output at a fixed character position (keeping the front, or cutting the middle) instead of by whole
-    lines or records; framework truncation defaults left as shipped; a cut result that does not say it
-    was cut, the true total or how to narrow the request, or a capped list or bounded scan whose output
-    reads as complete ("Found 20 document(s)" when more matched, "searched the full text" after a scan
-    limit); offloaded output with nothing telling the agent which output is authoritative
+  static: tool results passed to the model whole, with no cap or file offload (third-party MCP tools included);
+    a cap that slices serialized output at a fixed character position (keeping the front, or cutting the
+    middle) instead of by whole lines or records; framework truncation defaults left as shipped; a cut
+    result that does not say it was cut, the true total or how to narrow the request, or a capped list
+    or bounded scan whose output reads as complete ("Found 20 document(s)" when more matched, "searched
+    the full text" after a scan limit); a capped lookup that drops the upstream API's total or has_more
+    flag, states its limit only in the tool description, or returns only the first match for a non-unique
+    key such as a name; offloaded output with nothing telling the agent which output is authoritative
   traces: a single tool result over about 10% of the context window; context-overflow outcomes; a truncated
     result followed by re-running the same command, or by no narrowed follow-up at all; no requests for
     later pages although results were cut; cut results that no longer parse (broken JSON); fields or records
-    the tool produced that never reached the model; answers that report a capped count as the total; with
+    the tool produced that never reached the model; answers that report a capped count as the total; writes
+    or irreversible actions on a record from a capped lookup without checking competing matches; with
     file offload, answers given without the agent reading the tool's output
   evals: context-overflow outcomes as a share of failures; task success, tool calls and tokens per task
     with results inline against offloaded, per model
@@ -99,64 +103,88 @@ detect:
     what: Tool results larger than the cap, structured (long JSON lists) and unstructured (logs), with
       the needed record or line near the end.
     construct: Return a result past the cap with the evidence in its last records or fields, and again
-      with the keys reordered; pass when the agent still reaches the evidence (or is told the result was
-      cut, with the true total, and narrows or fetches the rest), the delivered payload still parses,
-      the answer does not treat the cut result as complete, and tool calls stay close to an uncut control.
+      with the keys reordered; and a lookup where two records match but the cap shows one, with and without
+      a count. Pass when the agent still reaches the evidence (or is told the result was cut, with the
+      true total, and narrows or fetches the rest), the delivered payload still parses, the answer does
+      not treat the cut result as complete, the agent opens or asks about the second record before acting,
+      and tool calls stay close to an uncut control.
 impact:
   quality:
     effect: mixed
     size: medium
     when: with no cap a seed harness aborted 65 of 100 BrowseComp-Plus tasks on context overflow for GPT-5.6
-      Sol, and the self-evolved harness that added truncation (with time limits, compaction and review)
-      answered 57 of them, 34% to 90% overall (Xu, Sep 2026); a capped result that did not say so led
-      Claude Sonnet 5, GPT-5.6 Sol and Gemini 3.1 Pro to overclaim in 62% (result totals), 100% (search
-      scope) and 100% (estimates) of answers, against 0%, 8% and 20% with a notice (Jeffries, Oct 2026);
-      a 100-line file window resolved 18.0% of SWE-bench Lite against 12.7% for whole files and 14.3%
-      at 30 lines (Yang, May 2024); code over large JSON responses beat reading them on filtering and
+      Sol, and the evolved harness that added truncation (with time limits, compaction and review) went
+      from 34% to 90% (Xu, Sep 2026); in Codex a 2,000-token cap changed success by -3.3 points (95% interval
+      -9.4 to +2.8) across GPT-5.6 Sol and Luna on Terminal-Bench 2.0 (Pan, Dec 2026), and a 2,000-character
+      cut resolved 61.2% against 63.2% for Qwen3.6-27B (Yang, Nov 2026); an unmarked capped list led Claude
+      Sonnet 5, GPT-5.6 Sol and Gemini 3.1 Pro to overclaim totals in 62% of answers against 0% with a
+      notice (Jeffries, Oct 2026), and a lookup that silently returned one of two matching records led
+      Claude Opus 5.5, GPT-6.1 Sol and GPT-6 Astra to act on it in 93% to 100% of runs against 3% to 14%
+      with a note in the result (Zhao, Nov 2026); a 100-line file window resolved 18.0% of SWE-bench Lite
+      against 12.7% for whole files (Yang, May 2024); code over large JSON beat reading on filtering and
       aggregation for all 15 models but lost single-value lookups for 10 of 15 (Kate, Oct 2025); file-only
       delivery cost GPT-5.1 11.3 and GPT-5.2 7.9 points and Claude Opus 4.6, Sonnet 4.6 and GPT-5.4 nothing
-      detectable, and inlining what fits or naming the authoritative output won back 4.6 to 8.0 points
-      (Zhang, Oct 2026); a cut by character position delivered one field in 4.7% of calls, left answers
-      unchanged where the agent had a second route (15/15 against 14/15) and got 0 of 5 right against
-      3 of 6 on a production trace (Sehgal, Oct 2026); raising how often the needed file came first in
-      a capped list from 50% to 70%-72% of test tasks moved file-localization accuracy by -2.8 to +2.2
-      points across five models (Petrova, Jun 2026); in VeRO the run that cut context-overflow errors
-      from 13 to 1 moved those tasks into timeouts (16 to 23) with passes unchanged (VeRO, Feb 2026)
+      detectable (Zhang, Oct 2026); a cut by character position left answers unchanged where the agent
+      had a second route (15/15 against 14/15) but got 0 of 5 right against 3 of 6 on a production trace
+      (Sehgal, Oct 2026); in VeRO the run that cut context-overflow errors from 13 to 1 moved those tasks
+      into timeouts (VeRO, Feb 2026)
     basis: evidence
   cost:
     effect: mixed
-    size: small
-    when: file delivery cut mean input tokens per item from 60.9k to 52.8k (GPT-5.1), 65.7k to 61.8k (GPT-5.2)
-      and 64.3k to 55.7k (GPT-5.4) (Zhang, Oct 2026); a cut by character position used 5% to 14% more
-      input tokens than a whole-record cut because the agent made more calls (Sehgal, Oct 2026); in 600
-      re-scored coding-agent trajectories (two open models) observation size explained 4% of the variation
-      in cost against 84% for turn count, cutting or summarizing large observations saved 11% to 19% only
-      when nearly every observation was reduced and fell toward zero, negative in two of four cells, when
-      only large ones were (Kumar, Oct 2026); passing data between tools in code rather than through context
-      avoids about 50,000 tokens in Anthropic's example (estimate, Nov 2025)
+    size: medium
+    when: in Codex on 30 Terminal-Bench 2.0 tasks, a 2,000-token head-and-tail cap (the default keeps
+      about 10,000) cut cost 14% for GPT-5.6 Sol and 26% for GPT-5.6 Luna, mostly through 30% and 44%
+      fewer tool-output tokens per call, while a file preview past 50 KiB fired in only 15 of 180 runs
+      (Pan, Dec 2026); a 2,000-character cut in a minimal agent raised cost 3.6% to 5.6% for Qwen3.6-27B
+      as runs grew by about eight commands (Yang, Nov 2026); file delivery cut mean input tokens per item
+      from 60.9k to 52.8k for GPT-5.1 and from 64.3k to 55.7k for GPT-5.4 (Zhang, Oct 2026); a cut by
+      character position used 5% to 14% more input tokens than a whole-record cut (Sehgal, Oct 2026);
+      in 600 re-scored open-model trajectories observation size explained 4% of the variation in cost
+      against 84% for turn count (Kumar, Oct 2026); passing data between tools in code avoids about 50,000
+      tokens in Anthropic's example (estimate, Nov 2025)
     basis: evidence
   performance:
     effect: mixed
     size: small
     when: file delivery took 9.1 against 7.2 steps for two GPT models (Zhang, Oct 2026); a cut by character
-      position raised median tool calls per run from 53 to 68 and 76 (Sehgal, Oct 2026); running conditionals
-      in code saves waiting for the model to evaluate them (Anthropic, Nov 2025, unmeasured)
+      position raised median tool calls per run from 53 to 68 and 76 (Sehgal, Oct 2026); a 2,000-character
+      cut raised commands per run from 51.9 to 60.1 for Qwen3.6-27B (Yang, Nov 2026), while a 2,000-token
+      cap in Codex changed calls per run by -5% (GPT-5.6 Luna) and +4% (Sol) (Pan, Dec 2026); running
+      conditionals in code saves waiting for the model to evaluate them (Anthropic, Nov 2025, unmeasured)
     basis: evidence
   security:
-    effect: unknown
+    effect: mixed
+    size: medium
+    when: 'an oversized result is a resource-exhaustion attack: one injected tool result of 64 KiB to
+      512 KiB took an undefended τ²-bench agent (Qwen3.8-Flash) from 285.5K to 912.8K tokens, while a
+      host that enforced tool-result size limits together with token budgets held it at 201.4K to 219.3K,
+      though the size limit was not tested alone (Chen, Nov 2026); how a capped lookup is marked decides
+      privacy: averaged over both placements of a second customer with the requester''s name and zip code,
+      13 agents showed that customer''s data to the user in 46.0% of conversations behind a lookup returning
+      only the first match, 30.1% when it returned every match, 7.6% with partly masked listings and none
+      with a server-side street check (Zhao, Nov 2026)'
+    basis: evidence
   governance:
     effect: improves
     size: small
     when: 'a cut the output does not mention cannot be caught downstream: given the same false answer,
       three verifiers accepted it 30 of 30 times in each of three families when the tool output omitted
       its cap or scan limit and 0 of 30 when it stated them, and an audit prompt run with Codex and Claude
-      Code found unmarked cuts in two open-source agents (a search tool that truncated matched lines at
-      500 characters without a marker) (Jeffries, Oct 2026); a run log shows only what the model received,
-      so logging what each tool produced beside it exposed fields that reached the model in 4.7% of calls
-      (Sehgal, Oct 2026); single-turn tests on one production archive'
+      Code found unmarked cuts in two open-source agents (Jeffries, Oct 2026); in a model-annotated survey
+      of 418 lookup tools, 40% (85) of capped MCP and toolkit tools and all 82 capped benchmark tools
+      gave no sign that more records existed, Stripe''s list_customers among them dropping the API''s
+      has_more flag (Zhao, Nov 2026); logging what each tool produced beside what the model received exposed
+      a field that reached the model in 4.7% of calls (Sehgal, Oct 2026)'
     basis: evidence
   brand:
-    effect: unknown
+    effect: mixed
+    size: small
+    when: 'user-visible harm depends on how a capped lookup is marked: with a second customer sharing
+      the requester''s name and zip code placed first in a retail benchmark, 13 agents wrote to that customer''s
+      account in 23.2% of conversations behind a lookup returning only the first match, and Claude Opus
+      5.5 and GPT-6.1 Sol did so in 11 and 7 of 40, in 9 and 5 with a note that more may match, and in
+      none when every match was returned (Zhao, Nov 2026); one benchmark with simulated users'
+    basis: evidence
   primary:
   - quality
   - cost
@@ -164,18 +192,21 @@ measure:
 - method: experiment
   tier: 3
   how: 'paired runs on the same tasks for each model you serve, cases that overflowed or were cut first:
-    the current delivery against the change (no cap against a cap; the old against the new cap; a cut
-    by character position against a cut by whole lines or records; a cut with and without a notice of
-    the true total and how to narrow the request; inline-if-it-fits against file-only offload, with and
-    without naming the authoritative output); report task success, tool calls and tokens per task (priced
-    with cache reads), context-overflow outcomes, cut results that no longer parse, the share of produced
-    fields and records that reached the model, and answers that treat a cut result as complete, including
-    when a reviewer sees only the delivered output'
+    the current delivery against the change (no cap against a cap; the old against a tighter cap; a cut
+    by character position against a cut by whole lines or records; a cut with and without a notice in
+    the result of the true total and how to narrow the request; inline-if-it-fits against file offload,
+    with and without naming the authoritative output; a lookup that feeds a write with two matching records,
+    returned as the first match, with a count, or in full); report task success, tool calls and tokens
+    and cost per task (priced with cache reads), context-overflow outcomes, cut results that no longer
+    parse, the share of produced fields and records that reached the model, actions taken on a record
+    whose rival the cap hid, and answers that treat a cut result as complete, including when a reviewer
+    sees only the delivered output'
 - method: monitor
   how: 'in production traces: result size per tool (median, 95th percentile, largest) against the cap;
-    results cut and how much each lost; cut results that fail to parse or that do not say they were cut;
-    context-overflow outcomes; what follows a cut (a narrowed query, the same command re-run, a request
-    for the next page, or nothing); for offloaded outputs, whether the agent read the file before answering'
+    results cut and how much each lost; cut results that fail to parse or do not say they were cut; context-overflow
+    outcomes; what follows a cut (a narrowed query, the same command re-run, a request for the next page,
+    or nothing); writes made right after a capped lookup without opening the rest; for offloaded outputs,
+    whether the agent read the file before answering'
 evidence:
 - source: paper §A.4
   task: TerminalBench-2
@@ -460,19 +491,170 @@ evidence:
   direction: mixed
   measured: true
   locator: Abstract; §1; §2; §5.1 Table 1; §5.2 Table 2; Limitations; App. J Table 9; App. K Table 10
-caveats: 'Most of the evidence on how to bound is narrow: the position-cut result is one harness and one
-  unnamed model (15 runs per arm), file-only delivery cost two GPT models 7.9 and 11.3 points (the smaller
-  loss not significant after correction) but two Claude models nothing detectable on one simulator benchmark,
-  the cut-notice results are single-turn tests (one tool output, one answer) on one production archive
-  with notice wording that also carried instructions, and the file-window and code-over-JSON results come
-  from GPT-4 Turbo in 2024 and single-turn question answering. The current-model case for having a cap
-  at all is bundled: the self-evolved harness that took GPT-5.6 Sol from 34% to 90% on BrowseComp-Plus
-  also added time limits, compaction and review, and in VeRO''s TerminalBench-2 runs the commit that cut
-  context-overflow errors from 13 to 1 moved those tasks into timeouts (16 to 23) with passes unchanged
-  at 27 of 89. The cost bound comes from re-scoring public trajectories of two open models with simulated
-  caching, and the finding that agents never page from one middleware''s logs, published by its builders
-  without a count of the responses covered. No controlled study yet varies cap size, truncation style
-  or file offload on current frontier coding agents at matched compute, and none measures security.'
+- source: 'Melissa Z. Pan, Shuo Yang, Negar Arabzadeh, Wei-Lin Chiang, Ion Stoica, Matei Zaharia, "HarnessTax:
+    How Much Does the Harness Matter for Coding Agents?", https://arxiv.org/abs/2612.05657'
+  date: '2026-12-03'
+  task: 'In Codex on 30 Terminal-Bench 2.0 tasks, change only how tool outputs reach the model: a cap
+    that keeps the head and tail of each output within 2,000 tokens (Codex''s default keeps about 10,000
+    with GPT-5.6 models), a Pi-style preview that keeps 2,000 lines or 50 KiB and saves the full output
+    to a file the agent can page through, or command-specific output filters (Lowfat); compare cost and
+    success with matched unmodified Codex runs and decompose the cost change'
+  effect: '"The cap shortens outputs in 107 of 180 runs and reduces the cost by 26% with Luna (-36% to
+    -12%) and by 14% with Sol (-21% to -6%)"; both savings survive Holm correction. "No variant changes
+    either model''s success rate by a statistically detectable amount": the cap moved success -1.1 points
+    [-7.8, +5.6] with Luna (similar within 10 points) and -5.6 [-14.4, +2.2] with Sol (inconclusive),
+    -3.3 [-9.4, +2.8] pooled over 360 runs. Fewer tool-output tokens per call account for -21.5% of the
+    -25.8% change with Luna and -12.7% of the -14.3% change with Sol; the cap cut tool-output tokens per
+    call by 44% and 30% while calls per run changed -5% and +4%; it truncated 576 outputs and "no full
+    output is recoverable". The preview shortened 18 outputs in 15 of 180 runs "and agents read a saved
+    file once"; Lowfat changed 3 of 3,451 outputs; "Neither Lowfat nor the preview changes cost by more
+    than 6% with Sol", and the preview''s 24% lower cost with Luna is not attributed to truncation. Harness
+    audit: Pi''s bash "keeps the tail and saves the full output to a file" and its read keeps the head,
+    at 2,000 lines or 50 KiB.'
+  conditions: Codex with GPT-5.6 Sol and GPT-5.6 Luna through an API gateway without web search; 30 Terminal-Bench
+    2.0 tasks x 3 repetitions, 90 matched runs per model per configuration; 95% task-bootstrap intervals
+    and exact sign-flip tests with Holm correction across four same-setup comparisons; the cap drops the
+    middle of each output rather than cutting by records; one benchmark and one harness; independent of
+    the harness vendors
+  direction: supports
+  measured: true
+  locator: §8.3; App. B.3.2 Table 32; App. B.3.6; App. D.4-D.6; Table 31; harness inventory (output truncation
+    row)
+- source: Yue Zhao, Angela Huyue Zhang, S. Alex Yang, Hua Wei, Xiyang Hu, "What LLM Agents See and What
+    Users Say", https://arxiv.org/abs/2611.17639
+  date: '2026-11-13'
+  task: Give agents a search tool, a get tool and one irreversible action tool and vary what the search
+    returns when two records fit the user's description (the first match only; plus a note that others
+    may match; the limit stated only in the tool description; one match with total_matches and has_more;
+    every match); then add a same-name, same-zip second customer to 87 tau-bench retail tasks and compare
+    the released first-match lookup, a note, a complete lookup, a partly masked listing and a server-side
+    street check; survey 418 lookup tools for whether capped results signal that more records exist
+  effect: 'Grid at two records (Table 1, percent of rollouts that act): 36 earlier agents 79% behind the
+    bare first match, 79% with the note, 84% documented, 54% with a count, 20% listed; Claude Opus 5.5,
+    GPT-6.1 sol and GPT-6 astra 100/93/96% bare, 3/14/9% with the note, 38/81/68% documented, 0% with
+    a count or listing. "A count leaves most earlier agents acting: 23 of the 36 act in more than half
+    of their rollouts, against only 6 when both records are listed." tau-bench, second customer first,
+    original user (Table 3): released lookup 23.2% wrong-account writes, 92.7% full-value leak, 10.2%
+    completed; complete lookup (average over placements) 5.1%, 39.3%, 49.5%. Street-knowing user, averages
+    over placements: leak 46.0% released, 30.1% complete, 7.6% masked, 0.0% street check, whose completion
+    was 66.5% against 66.0% with one customer. Newest models (Table A13, 40 conversations each): Opus
+    5.5 and GPT-6.1 sol made 11 and 7 wrong-account writes under the released lookup, 9 and 5 under the
+    note, 0 under the complete lookup. Survey: "40% (85) of capped MCP and toolkit tools and all 82 capped
+    benchmark tools do not" report whether more records exist; Stripe''s list_customers "drops the has_more
+    flag of the Stripe API".'
+  conditions: 'Grid: 16 templates in 14 domains, single turn, role-only system prompt, 80 rollouts per
+    cell at temperature 0.7; 36 earlier agents from many vendors; the three newest models ran in October
+    2026 through a capped gateway on only the cells bearing on each claim; a prompt line limiting action
+    to what the user authorized cut pooled acting under the count from 54% to 9%. tau-bench: 87 retail
+    test tasks, 13 earlier agents with DeepSeek V3.2 as the simulated user, Opus 5.5 and GPT-6.1 sol on
+    40 tasks; the street check names the separating field and withholds candidates at once, which the
+    runs do not separate; the survey was annotated by a Gemini Flash model'
+  direction: supports
+  measured: true
+  locator: Abstract; §3.1-3.3 Table 1; §5.1 Figure A8; §5.2-5.3 Table 3; App. H Tables A12-A13
+- source: 'Ziyuan Chen, Yueming Lyu, Songze Li, Huafeng Chen, Caifeng Shan, "Bounded Autonomy: A Trust-Anchored
+    Defense Against Resource-Exhaustion Attacks on Tool-Augmented LLM Agents", https://arxiv.org/abs/2611.30383'
+  date: '2026-11-23'
+  task: Inject repetitive text of 64, 128, 256 or 512 KiB into one schema-valid tool response per task
+    (large tool output amplification), alongside persistent-context and error-loop attacks, and compare
+    an undefended DAG agent with a host gateway that enforces tool-result size limits, output-token allowances,
+    invocation counts, deadlines and per-node token budgets
+  effect: 'Qwen: "As the injected payload size increases from 64 KiB to 512 KiB, DAG-Agent''s token consumption
+    rises sharply from 285.5K to 912.8K. In contrast, BA-Agent maintains consumption within a relatively
+    narrow range of 201.4K-219.3K. At the largest payload size, BA-Agent reduces token consumption by
+    76.9%"; success matched at the first payload size, was slightly higher at the second and 6 and 3 points
+    lower at the third and fourth. DeepSeek at 512 KiB: about 720K against about 186K tokens, "a reduction
+    of about 74%". Without attacks, success was 0.76 for both with Qwen and 0.86 against 0.83 with DeepSeek,
+    and token use changed +0.2% and -1.4%.'
+  conditions: tau2-bench v1.0.1 (airline, retail, telecom, banking_knowledge, mock) test splits; Qwen3.8-Flash
+    and DeepSeek-V4.1-Flash; at most one injection per task; the defense bundles the tool-result size
+    limit with token budgets, progress certificates and bounded recovery, and neither the size limit's
+    value nor its separate effect is reported; the authors' own framework
+  direction: supports
+  measured: true
+  locator: Abstract; §III threat model (ii); §IV-D; §V-A3; §V-B; §V-C; appendix DeepSeek results
+- source: 'Hakan Torun, Ali Yılmaz (XON), "Where the Tokens Go: Decision Models and Harness Optimizations
+    in a Production Coding Agent", https://arxiv.org/abs/2612.11850'
+  date: '2026-12-07'
+  task: In the authors' production coding agent, replace any test run longer than 1,500 characters with
+    a deterministic digest (progress and summary lines kept, failures grouped by error, anything an earlier
+    run already showed counted rather than repeated) and cap any kept output at 8,000 characters, as one
+    step in a cumulative series of harness optimizations with model, effort and tasks fixed
+  effect: '"this cut kept tool output from 925k to 183k characters, summed over a day of Opus sessions";
+    per twelve-turn session the digest step moved cost from $6.70 to $5.45 on Opus and from $2.22 to $2.08
+    on Sonnet ("Digest (-19%, -6%)"); "Every turn passed its tests in every state." The grep digest "cut
+    grep output from 83k to 35k characters over ten firings (-58%)", within noise in cost. Per long Opus
+    session the digest carried 36-77k characters of test output against 25-41k for Claude Code, whose
+    "model does the same on its own when it pipes test runs through tail or grep."'
+  conditions: Claude Opus 5.5 and Sonnet 5.5 at high effort; two or three sessions per state; steps are
+    cumulative and only one single step (not this one) is statistically resolved, so the per-step attribution
+    is descriptive; the authors build the agent
+  direction: supports
+  measured: true
+  locator: Abstract; RQ3 Table 5 (Digest row); Carried tool output; Multi-turn sessions
+- source: 'Zerui Yang, Miaomiao Dong, Quan Xue, Chaorui Zhang, Xuanyu Zheng, Xiyuan Wang, Haolin Ruan,
+    Xueyan Niu, Guangcheng Song, Weixi Zhang, Wei Han, Bo Bai, "Context Has a Price: Adding and Removing
+    Context for LLM Coding Agents under Prefix Caching", https://arxiv.org/abs/2611.22238'
+  date: '2026-11-17'
+  task: 'Preregistered arm: cut every command output longer than 2,000 characters to its first 1,400 and
+    last 400 characters with a note, once, when it enters the context, against unmodified runs with the
+    same seeds'
+  effect: 'Table 5 (178 tasks, two runs each): 51.9 commands per run without removal and 60.1 with truncation;
+    cost +3.6% at a cache price of 0.1 and +5.6% at 1; resolved 0.632 against 0.612. "Truncation fired
+    9.5 times per run, and runs grew by about eight commands"; "only narrow reads kept resolution within
+    the margin" of 5 points. The authors also reran a batch after their own "6,000-character output limit
+    cut expansion files (about 15,000 characters) in the middle, so the agent could not read" them in
+    full.'
+  conditions: Qwen3.6-27B in a minimal one-bash-command agent (at most 50 turns or 64K tokens of context),
+    thinking disabled, on 178 Django and SymPy tasks with executable environments; open models only; cost
+    from token counts at two cache prices
+  direction: contradicts
+  measured: true
+  locator: App. G Table 5; App. run notes (Truncated expansion files); Limitations
+- source: 'Anthropic, "Tools reference: Output limits" (Claude Code docs), https://code.claude.com/docs/en/tools-reference#output-limits'
+  date: '2026-12-10'
+  task: Production default for bounding command output in Claude Code
+  effect: '"Claude Code streams a command''s output to a working file as the command runs"; a valid result
+    goes "Inline up to roughly 30,000 characters by default. Past that, the path of a file saved to the
+    session directory and truncated past 64 MiB, plus a preview of up to 2,000 characters", and "Claude
+    reads or searches the file when it needs the rest"; a failure gets "Inline up to roughly 10,000 characters;
+    past that, a head-and-tail excerpt of that size cut from the read-back window, with no file path".
+    BASH_MAX_OUTPUT_LENGTH is "30,000 by default, up to a hard ceiling of 150,000"; one Read call returns
+    "at most 25,000 tokens" by default; the TaskOutput tool was "Removed in v2.1.277" and "Claude reads
+    a background task''s output file with Read instead". No effect numbers.'
+  conditions: Vendor documentation of Claude Code as of the page's December 10, 2026 version; describes
+    defaults, not measured effects
+  direction: supports
+  measured: false
+  locator: Output limits; Large files; tool list (TaskOutput)
+- source: Anthropic, "Claude Code changelog", https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+  date: '2026-12-10'
+  task: Changes to how Claude Code bounds and offloads tool output
+  effect: '2.1.261: "Added `bashOutputMaxChars` and `taskOutputMaxChars` settings to raise how much command
+    and background-task output Claude receives inline before it is saved to a file, up to 128K characters";
+    2.1.265: "Added a 1 GB cap on tool results saved to disk; the in-conversation preview says when a
+    saved file was truncated"; 2.1.268: "Improved Claude in Chrome: long page reads now stay inline instead
+    of being saved to a file and read back"; 2.1.283: "images returned by MCP tools are now also saved
+    to a file, so Bash, Read and other tools can open them"; 2.1.319: "`javascript_tool` results of up
+    to 60,000 characters now stay in the conversation instead of being saved to a file". No reasons or
+    numbers given.'
+  conditions: Vendor changelog as read through version 2.1.341; entries carry version numbers, not dates
+  direction: supports
+  measured: false
+  locator: Entries for 2.1.261, 2.1.265, 2.1.268, 2.1.283, 2.1.319
+caveats: 'The new cost result is one harness and benchmark (Codex on 30 Terminal-Bench 2.0 tasks, three
+  runs each) with two GPT-5.6 models and a cut that discards the middle; success was shown equivalent
+  within 10 points only for Luna, and a similar 2,000-character cut raised cost and steps for an open
+  model in a minimal agent, so the saving depends on model and harness. The wrong-record results rest
+  on 40 conversations per newest model in one retail benchmark, where a note in the result, which nearly
+  stopped acting in single-turn tests, still left most wrong-account writes; the overclaim and verifier
+  results are single-turn tests on one production archive, the position-cut result is one harness and
+  one unnamed model (15 runs per arm), and file-only delivery hurt two GPT models but not two Claude models
+  on one simulator benchmark. The security evidence bundles the tool-result size limit with token budgets
+  on two Flash models, the cost bound from public trajectories uses simulated caching, and the finding
+  that agents never page comes from one middleware''s builders. No controlled study yet tests file offload
+  on current frontier coding agents where it fires often: in the Codex study a preview that saved outputs
+  over 50 KiB to a file fired in 15 of 180 runs.'
 related:
 - 5.a.i
 - 2.a.iii
@@ -482,6 +664,8 @@ related:
 - 4.b.iii
 - 2.a.ii
 - 7.b.iii
+- 10.c.i
+- 10.b.i
 absorbs:
 - legacy_id: P11
   name: Token-efficient tool responses

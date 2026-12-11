@@ -95,6 +95,8 @@ The evidence that self-critique hurts comes mostly from 2023-2024 runs on GPT-3.
 - `aot-kit:self-critique-evaluator` (7.c.ii, Self-critique evaluator loop)
 - `aot-kit:oracle-worker-escalation` (6.a.i, Oracle-worker multi-model)
 - `aot-kit:multi-agent-debate` (7.c.vi, Multi-agent debate)
+- `aot-kit:initializer-maintainer-agents` (4.b.ii, Initializer-maintainer dual agent)
+- `aot-kit:continuous-task-loop` (7.d.i, Continuous autonomous task loop)
 - `aot-kit:skill-library` (4.c.ii, Skill library evolution)
 
 <!-- End of the generated part. Everything below is written by hand. -->

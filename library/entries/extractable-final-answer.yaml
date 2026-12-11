@@ -22,86 +22,87 @@ evidence_domains:
 - web-research
 - data-analysis
 - computer-use
+- decisioning
 categories:
 - verification.completion
 - prompts.structure
 summary: 'Put the final answer in one marked place after the reasoning, read it with a parser you have
   checked, and when a run hits its limit, spend a reserved last step on the answer and label it as forced.
   It pays wherever a parser or grader reads the answer: an instructed \boxed{} answer scored 93.9% where
-  pattern-matching free text scored 20.8% on the same questions and model, answer-first JSON took GPT-4o
-  from 95.60% to 55.34% on GSM8K, a nine-token answer cue held inside a 2,048-token budget raised two
-  small thinking models by 8.0 and 7.0 points, and human review found 5.45 to 8.49 points of GPT-5.5 web-agent
-  successes that a strict grader had rejected. Formats still cost models working near their limits (a
-  long JSON schema took Claude Haiku 4.5 from 88.7% to 52.5% on hard math, and a forced submit-tool call
-  took GPT-4o-mini from 60% to 10%), which reasoning first and formatting second mostly recovered. The
-  limits: no study here tests a forced answer at an agent''s turn cap (in one audit no run that hit the
-  action limit had finished its task), the forced-answer results come from small models on math, and lenient
-  parsers and unlabeled fallback answers both hide failures.'
-how: '1. Start from a baseline that separates wrong answers from unreadable ones: score a run as is and
-  report the parse rate beside accuracy, then list runs with no extractable answer (none at all, a refusal,
-  an echoed placeholder, output cut off before the answer marker, a loop that ended at its turn cap) and
-  runs whose working holds the right value while the returned answer does not; in one public corpus of
-  failed multi-agent runs, 23 of 95 ended with no answer at all (a stall, a cut-off output or an exhausted
-  budget). Re-score a sample with a symbolic or model-based equivalence check, and for agents read the
-  failed runs: a deterministic MATH-500 scorer rejected 3.3% (free text) to 10.5% (Markdown) of responses
-  an LLM judge accepted, with 0.1% the other way, in another study a computer-algebra grader turned roughly
-  28% of string-graded MATH rows from wrong to right, and human review of GPT-5.5 on WebArena-Lite recovered
-  5.45 to 8.49 points of success the automatic evaluator had rejected (answers in a strict format, completed
-  states a string rule missed, valid results followed by an invalid stop action). 2. State the format
-  once, in the prompt''s format section (3.a.iv): one marker the harness reads (\boxed{}, ''Final answer:''
-  or a named field), placed at the end of the response, and the allowed values by name (''one of A, B,
-  C, D'') rather than a bracketed placeholder or an example value. On identical questions and model, an
-  instructed \boxed{} answer scored 93.9% where pattern-matching the bare question''s free text scored
+  pattern-matching free text scored 20.8%, answer-first JSON took GPT-4o from 95.60% to 55.34%, and a
+  nine-token answer cue lifted two small thinking models 8.0 and 7.0 points. In agents, grade what the
+  run left as well as what it submitted: a 30-step cap stopped 292 of one coding agent''s 300 runs unsubmitted,
+  167 of them already passing. Formats still cost models near their limits (a long JSON schema took Claude
+  Haiku 4.5 from 88.7% to 52.5%), mostly recovered by reasoning first, and current Claude models may refuse
+  a reasoning field in the output. The limits: a forced answer can come back empty (a small search agent
+  hit its round cap without answering in 19 of 51 runs that held the answer), the forced-answer gains
+  come from small open models, the scoring rule for capped runs can flip a result, and lenient parsers
+  and unlabeled fallbacks hide failures.'
+how: '1. Start from a baseline that separates wrong answers from unreadable ones: score runs as is, report
+  the parse rate beside accuracy, and list runs with no extractable answer (none, a refusal, an echoed
+  placeholder, output cut off before the marker, a loop ended at its turn cap) and runs whose working
+  holds the right value while the returned answer does not. Re-score a sample with a symbolic or model-based
+  equivalence check and, for agents, read the failed runs: a deterministic MATH-500 scorer rejected 3.3%
+  to 10.5% of responses an LLM judge accepted, and human review recovered 5.45 to 8.49 points of GPT-5.5
+  web-agent success an automatic evaluator had rejected. For agents that change an environment, grade
+  the state each run left at the limit beside what it submitted: under a real 30-step cap on SWE-bench
+  Verified, 292 of MiniMax-M3''s 300 runs stopped unsubmitted and 167 of them already passed, and the
+  two scores named opposite winners. 2. State the format once, in the prompt''s format section (3.a.iv):
+  one marker the harness reads (\boxed{}, ''Final answer:'' or a named field), placed at the end of the
+  response, and the allowed values by name (''one of A, B, C, D'') rather than a bracketed placeholder
+  or an example value. An instructed \boxed{} answer scored 93.9% where pattern-matching free text scored
   20.8%; an example letter from another alphabet made one model answer in that alphabet (58.2%, last place)
-  until the prompt named the letters (83.9%, 100% parse rate), and in another study a ''#### <answer>''
-  placeholder was echoed verbatim and scored as wrong. 3. Keep the reasoning ahead of the format: let
-  the model work in free text or a thinking phase and commit to the answer at the end, and in a JSON or
-  XML answer put the reasoning fields before the answer field (answer-first JSON took GPT-4o from 95.60%
-  to 55.34% on GSM8K; answer-first XML left two small models at 10.98%). If a format request still costs
-  accuracy, as it did for every open-weight model in one study and for closed models on tasks near their
-  limits in another (a 1,774-character JSON schema took Claude Haiku 4.5 from 88.7% to 52.5% on hard math
-  while Claude Sonnet 4.6 held 88.7% against 89.3%, and Claude Opus 4.7 lost 5.3 points on AIME, not significant
-  on its own), answer freely first and convert the answer to the format in a second call: that significantly
-  improved 42 of 72 comparisons (6.8 points on average) and significantly worsened 2; reasoning first
-  and formatting second within one response recovered 80% (Haiku) and 87% (GPT-4o-mini) of the lost accuracy;
-  and a thinking phase significantly improved 43 comparisons and worsened 11 (thinking settings are 1.b.i).
-  If the answer is submitted through a tool, leave room to reason before the call: forcing the tool call
-  took GPT-4o-mini from 60% to 10% on 100 hard math problems because it emitted only the arguments, while
-  submitting through the tool in a second round held 59%. Constrained decoding guarantees the shape (format
-  compliance 55.7% to 92.2%) but not the answer (accuracy 57.3% without it, 55.7% with it, 61.5% free-form),
-  so apply it to the final answer after the reasoning, not to the whole response. 4. Harden extraction:
-  strip markup, normalize numbers and units, compare by value, take the last marked answer, and record
-  refusals, empty answers and echoed placeholders as their own outcomes rather than as wrong answers.
-  Do not let a lenient fallback fill the gaps unseen: a leaderboard that read the marker where present
-  and any option letter otherwise scored models that ignored the format leniently and compliant ones strictly,
-  and fixing it moved 185 of 215 published cells; keep strict and lenient (or raw and corrected) scores
-  side by side. 5. Hold back room for the answer inside the budget and force it when the loop or the generation
-  reaches that reserve: give the model its work so far and ask only for the answer in the stated format
-  (for example by closing the thinking block and appending ''Final answer: \boxed{'', or ''Therefore,
-  my final answer is''), constrained to the valid answers where they can be listed. With 64 of 2,048 output
-  tokens held back, a nine-token cue of that kind turned every empty endpoint into an answer in the main
-  run and raised two small thinking models by 8.0 and 7.0 points on 100 GSM8K questions (7.0 and 10.0
-  on a repeat) at under 1% change in tokens and wall time, and it beat reading the cut-off output with
-  a lenient parser (90 and 87 correct against 84 and 81); in an earlier small-model study a forced continuation
-  recovered correct answers on 63.5% of no-answer rows in one cell, against 19.2% for a full revision
-  turn, and constrained re-extraction made every answer parseable. Count forced answers apart from correct
-  ones: 6 and 5 of the newly answered questions were readable but wrong. In an agent, hold back the last
-  turn the same way, but expect it to return partial work: in the WebArena-Lite audit none of 40 failed
-  GPT-5.5 runs that used up a 25-action budget had completed the task (mean verified progress 56.2%).
-  Raising the limit is not the fix (sizing it is 7.b.iii): doubling a generation cap from 8,192 to 16,384
-  tokens cut unparsed responses only from 15.9% to 14.0%, though where a long format is what fills the
-  output a higher cap does help (Claude Haiku 4.5 under JSON: 52.5% at 2,048 tokens, 84.0% at 8,192).
-  6. Record where each returned answer came from (the agent''s own answer, a forced answer at the limit,
-  a harness fallback, or none) and report runs the harness ended apart from agent errors: in one public
-  corpus of multi-agent failures, a provider''s content filter killed the orchestrator in 26 of 58 runs
-  and the experiment script then printed a final answer in 25 of them that no agent had produced, which
-  the corpus blamed on another agent in 21. 7. Measure on the same cases, per model, before and after:
-  accuracy under one stated protocol, parse rate, no-answer, refusal and malformed-answer rates, strict
-  against lenient score, and answers that flip from right to wrong when the format changes; for agents,
-  also how each run ended (answered, forced at the limit, harness fallback, crash) and the accuracy of
-  each group. Format defects are model-specific: the same placeholder left 828 of one model''s answers
-  on one subject unparsed (827 of them real answers in the wrong alphabet) and cost another model 17 of
-  60,389 responses.'
+  until the prompt named the letters (83.9%, 100% parse rate). 3. Keep the reasoning ahead of the format:
+  let the model work in free text or a thinking phase and commit to the answer at the end, and in a JSON
+  or XML answer put the reasoning fields before the answer field (answer-first JSON took GPT-4o from 95.60%
+  to 55.34% on GSM8K). On models with a native thinking phase, leave the reasoning there: current Claude
+  models may refuse (and bill) a reasoning, thinking or trace field in JSON output or a tool input, so
+  ask the schema for a short explanation and the answer. If a format request still costs accuracy (a 1,774-character
+  JSON schema took Claude Haiku 4.5 from 88.7% to 52.5% on hard math), answer freely first and convert
+  the answer in a second call (significantly better in 42 of 72 open-weight comparisons, worse in 2),
+  or reason first and format second within one response, which recovered 80% (Haiku) and 87% (GPT-4o-mini)
+  of the lost accuracy. If the answer is submitted through a tool, leave room to reason before the call:
+  forcing the tool call took GPT-4o-mini from 60% to 10%, while a second-round tool submission held 59%
+  (Claude Fable 5.1 and Opus 5.5 now reject a forced tool choice outright). Constrained decoding guarantees
+  the shape (format compliance 55.7% to 92.2%) but not the answer (accuracy 57.3% without it, 55.7% with
+  it, 61.5% free-form), so apply it to the final answer after the reasoning, not to the whole response.
+  4. Harden extraction: strip markup, normalize numbers and units, compare by value, take the last marked
+  answer, and record refusals, empty answers and echoed placeholders as their own outcomes rather than
+  as wrong answers (23 of one search agent''s unparsed runs had wrapped the answer line in Markdown bold,
+  which a line-anchored scorer rejected). Check an answer read apart from the reasoning against the answer
+  the reasoning states: a letter read after the trace matched the trace''s stated choice in 96 to 98%
+  of Qwen3 traces but 57% of one small model''s. Do not let a lenient fallback fill gaps unseen: fixing
+  a leaderboard parser that fell back to any option letter moved 185 of 215 published cells; keep strict
+  and lenient (or raw and corrected) scores side by side. 5. Hold back room for the answer inside the
+  budget and force it when the loop or the generation reaches that reserve: close the reasoning block
+  first, then ask only for the answer in the stated format, constrained to the valid answers where they
+  can be listed. With 64 of 2,048 output tokens held back, a nine-token cue (the end-of-thinking tag,
+  then ''Final answer: \boxed{'') raised two small thinking models by 8.0 and 7.0 points on 100 GSM8K
+  questions at under 1% change in tokens and wall time. Asking with the reasoning block still open misread
+  one small model''s trace; closing it first raised its share of the attainable gain from 42% to 84% on
+  one market and from 24% to 81% on another, and by 5 to 14 points for four of five other models. Where
+  the API takes no prefilled answer (Claude Fable 5 returns an error on assistant prefill, and Haiku 5.5
+  can), ask in a new turn that names the exact answer line. Count forced answers apart from correct ones:
+  6 and 5 of the newly answered questions were readable but wrong. In an agent, hold back the last turn
+  likewise, but expect failures and partial work: after a 20-round search cap, a tool-free request for
+  the final answer got no answer text from Nemotron-3-Nano in 19 of 51 runs whose decisive passage was
+  already in context, and none of 40 failed GPT-5.5 web-agent runs that used up a 25-action budget had
+  completed the task. Raising the limit is not the fix (sizing it is 7.b.iii): doubling a generation cap
+  cut unparsed responses only from 15.9% to 14.0%, though a higher cap helps where a long format fills
+  the output (Claude Haiku 4.5 under JSON: 52.5% at 2,048 tokens, 84.0% at 8,192). 6. Record where each
+  returned answer came from (the agent''s own, forced at the limit, a harness fallback, or none) and why
+  each run ended (answered, abstained, turn or token limit, unparsable, tool or provider error); report
+  runs the harness ended apart from agent errors, and state how capped runs are scored. In one public
+  multi-agent failure corpus, a script printed a final answer that no agent had produced in 25 runs a
+  provider error had ended, and the corpus blamed another agent in 21. In a budget-forcing study, the
+  measured effect of forced extensions on the same generations was +1.24 points when capped traces got
+  a forced-answer cue and -0.15 when they were scored as cut off; an independent re-scoring ranged from
+  -17.4 (every capped trace wrong) to +8.9 (inflated by a 512-token answer-phase limit that left 12% of
+  unforced traces with no final answer). 7. Measure on the same cases, per model, before and after: accuracy
+  under one stated protocol, parse rate, no-answer, refusal and malformed-answer rates, strict against
+  lenient score, and answers that flip from right to wrong when the format changes; for agents, also how
+  each run ended, the accuracy of each group, and the submitted score beside the score of the state left
+  at the limit.'
 detect:
   static: no answer-format statement, or one shown only as a bracketed placeholder or an example value
     the model may copy; a structured answer schema with the answer field before the reasoning; a submit
@@ -109,15 +110,23 @@ detect:
     or falls back to any matching letter or number anywhere in the text; string matching with no number,
     unit or markup normalization; no forced answer, and no budget held back for one, when the loop or
     the generation ends on a budget; harness fallback answers written without a label saying where they
-    came from
+    came from; an answer requested while the reasoning block is still open; a reasoning, thinking or trace
+    field in structured output or a tool input on models that refuse one; a forced-answer cue written
+    as assistant prefill, or a forced tool choice, on an API that rejects them; step-limit scoring that
+    counts only runs that submitted in time
   traces: runs ending with no extractable answer (none, an echoed placeholder, output cut off before the
     answer marker, a turn cap reached); refusals or explanations returned as answers; numbers in the wrong
     format or wrapped in markup; runs ending at the limit with a correct value in context; runs ended
     by a provider or harness error that still report a final answer; forced or fallback answers not marked
-    as such; parse rates that differ sharply between models on the same prompt
+    as such; parse rates that differ sharply between models on the same prompt; runs that hit the turn
+    cap and return nothing even after a forced final-answer request; answer lines wrapped in Markdown
+    or other markup; an answer read after the reasoning that disagrees with the answer the trace states;
+    reasoning_extraction refusals; runs stopped at a step limit whose final state already passes
   evals: failures where the working was right but the submitted answer was not (instruction-grader-mismatch);
     a gap between strict and lenient scores, between the deterministic scorer and a symbolic or model-based
-    equivalence check, or between an agent benchmark's automatic score and a human-corrected one
+    equivalence check, or between an agent benchmark's automatic score and a human-corrected one; a gap
+    between submitted-only and stopped-state scores at a step limit, or between scores of capped runs
+    under different scoring rules
   probes:
     what: 'Solved cases whose answer the harness may fail to read: output cut off at the limit, answers
       in equivalent forms, and each candidate answer format.'
@@ -132,31 +141,32 @@ impact:
     size: medium
     when: 'an instructed \boxed{} answer against pattern-matched free text: 20.8% to 93.9% on one subject
       and model, and fixing a lenient fallback parser moved 185 of 215 leaderboard cells (Huang, Oct 2026);
-      reasoning-first against answer-first JSON on GSM8K: 95.60% against 55.34% for GPT-4o, 80.21% against
-      31.01% for Llama-3.1-8B (Kumar, Oct 2026); a second formatting call significantly improved 42 of
-      72 open-weight comparisons, by 6.8 points on average, and a deterministic scorer rejected 3.3% to
-      10.5% of responses an LLM judge accepted (Lee, Apr 2026); a nine-token answer cue charged to a 2,048-token
-      budget raised two small thinking models by 8.0 and 7.0 points on 100 GSM8K questions (Chang, Oct
-      2026), and a forced short continuation recovered correct answers on 63.5% of no-answer rows against
-      19.2% for a full revision, in one cell (Chen, Aug 2026); human review recovered 5.45 to 8.49 points
-      of GPT-5.5 web-agent successes a strict automatic evaluator had rejected (Gan, Oct 2026); limits:
-      none of 40 GPT-5.5 runs that used up a 25-action budget had finished the task (Gan, Oct 2026); a
-      long JSON schema cost Claude Haiku 4.5 36.2 points on hard math and Claude Opus 4.7 5.3 points on
-      AIME (not significant alone), Claude Sonnet 4.6 showed no significant loss (89.3% against 88.7%),
-      and a forced tool call took GPT-4o-mini from 60% to 10% (Fan, Jun 2026), while three recent closed
-      models, Claude Haiku 4.5 among them, paid little or no format tax on the benchmarks of another study
-      (Lee, Apr 2026); Claude Sonnet 4.5 scored higher with answer-first JSON on GSM8K (96.13% against
-      87.79%) (Kumar, Oct 2026); and the format reminder alone was mixed on GPQA, train 0.54 to 0.60 and
-      test 0.54 against a 0.61 baseline (VeRO, Feb 2026)'
+      reasoning-first against answer-first JSON on GSM8K: 95.60% against 55.34% for GPT-4o (Kumar, Oct
+      2026); a second formatting call significantly improved 42 of 72 open-weight comparisons, by 6.8
+      points on average (Lee, Apr 2026); a nine-token answer cue charged to a 2,048-token budget raised
+      two small thinking models by 8.0 and 7.0 points on 100 GSM8K questions (Chang, Oct 2026), and closing
+      the reasoning block before reading the answer raised one small model''s share of the attainable
+      gain from 42% to 84% (Khaleti, Nov 2026); human review recovered 5.45 to 8.49 points of GPT-5.5
+      web-agent successes a strict evaluator had rejected (Gan, Oct 2026), and 167 of the 292 coding-agent
+      runs a 30-step cap stopped unsubmitted already passed (Bhatti, Dec 2026); limits: after a 20-round
+      search cap a tool-free final-answer request got no answer from one small model in 19 of 51 runs
+      that held the answer (Pagadala, Nov 2026), and none of 40 GPT-5.5 runs that used up a 25-action
+      budget had finished (Gan, Oct 2026); a long JSON schema cost Claude Haiku 4.5 36.2 points on hard
+      math and a forced tool call took GPT-4o-mini from 60% to 10%, while Claude Sonnet 4.6 showed no
+      significant loss (Fan, Jun 2026); Claude Sonnet 4.5 scored higher with answer-first JSON on GSM8K
+      (96.13% against 87.79%) (Kumar, Oct 2026); and the format reminder alone was mixed on GPQA, test
+      0.54 against a 0.61 baseline (VeRO, Feb 2026)'
     basis: evidence
   cost:
     effect: degrades
     size: small
-    when: stating the format and hardening extraction add nothing per run; converting the answer to the
-      format in a second call means two inference calls instead of one (Lee, Apr 2026); the forced answer
-      at the limit is one short continuation or call on the runs that need it (a 32-token continuation
-      in Chen, Aug 2026), and held inside the budget a nine-token cue left total output tokens 0.63% and
-      0.60% below first-box stopping alone (Chang, Oct 2026)
+    when: stating the format and hardening extraction add nothing per run; converting the answer in a
+      second call means two inference calls instead of one (Lee, Apr 2026); the forced answer at the limit
+      is one short continuation or call on the runs that need it (a 32-token continuation in Chen, Aug
+      2026; an extra final-answer turn capped at 512 tokens in Pagadala, Nov 2026), and held inside the
+      budget a nine-token cue left total output tokens 0.63% and 0.60% below first-box stopping alone
+      (Chang, Oct 2026); on current Claude models a reasoning_extraction refusal that arrives before any
+      output is still billed (Anthropic, Dec 2026)
     basis: evidence
   performance:
     effect: none
@@ -169,13 +179,17 @@ impact:
     effect: unknown
   governance:
     effect: mixed
-    size: small
+    size: medium
     when: 'a fallback answer that is not labeled hides harness failures: in 25 of 58 runs of one public
       multi-agent failure corpus a script printed a final answer that no agent had produced after a provider
-      error, and the corpus blamed another agent for 21 of them (Wang, Nov 2026); keeping raw and corrected,
-      or strict and lenient, scores side by side exposed 5.45 to 8.49 points of grader false negatives
-      on a web-agent benchmark (Gan, Oct 2026) and a leaderboard parser whose fix moved 185 of 215 cells
-      (Huang, Oct 2026)'
+      error, and the corpus blamed another agent for 21 (Wang, Nov 2026); the rule for runs cut off at
+      a limit can decide a comparison: submitted-only scoring at a real 30-step cap put GPT-5.4-mini ahead
+      of MiniMax-M3 by 22 and 32 points where grading the code the runs left put MiniMax-M3 ahead by 13
+      and 20 (Bhatti, Dec 2026), and a forced-extension effect read +1.24 points with a forced-answer
+      cue for capped traces and -0.15 when they were scored as cut off (Leal, Dec 2026); keeping raw and
+      corrected, or strict and lenient, scores side by side exposed 5.45 to 8.49 points of grader false
+      negatives on a web-agent benchmark (Gan, Oct 2026) and a leaderboard parser whose fix moved 185
+      of 215 cells (Huang, Oct 2026)'
     basis: evidence
   brand:
     effect: unknown
@@ -188,16 +202,20 @@ measure:
     and the rates of no answer, refusal, echoed placeholder, malformed answer and answer cut off by a
     limit; score strictly (the stated format) and leniently (any recognizable answer) side by side, and
     re-score a sample with a symbolic or model-based equivalence check (for agents, by reading failed
-    runs); when the answer format or submission path changes, run old and new on the same questions for
-    each model and count answers that flip from right to wrong; for the forced answer, cut runs at the
-    generation or turn budget and compare forcing the answer from a held-back reserve against returning
-    nothing, counting forced answers that are readable but wrong apart from correct ones'
+    runs); when the answer format, readout or submission path changes, run old and new on the same questions
+    for each model and count answers that flip from right to wrong; for the forced answer, cut runs at
+    the generation or turn budget and compare forcing the answer from a held-back reserve (reasoning block
+    closed first) against returning nothing, counting forced answers that are readable but wrong apart
+    from correct ones; for agents at a step limit, report the submitted score beside the score of the
+    state each run left, under a stated rule for capped runs'
 - method: monitor
   how: 'in production traces: parse rate and no-answer rate per model and prompt version (an outlier parse
     rate for one model on one prompt is a format defect, not a model result); refusals and explanations
-    returned as answers; where each returned answer came from (agent, forced at the limit, harness fallback)
-    and how often each is right; runs ended by a provider or harness error that still report an answer;
-    and the share of answers read only by a fallback parser'
+    returned as answers, including reasoning_extraction refusals on current Claude models; why each run
+    ended (answered, abstained, turn or token limit, unparsable, tool or provider error) and where each
+    returned answer came from (agent, forced at the limit, harness fallback), with how often each is right;
+    forced final-answer requests that still return nothing; runs ended by a provider or harness error
+    that still report an answer; and the share of answers read only by a fallback parser'
 evidence:
 - source: repo taxonomy.py role hints
   task: five follow-up benchmarks
@@ -413,6 +431,140 @@ evidence:
   measured: true
   locator: Abstract; §3.1-3.4; §4.1, Table 1; §4.4, Table 3; §4.5, Table 4; §5.3, Tables 9-10; §5.4, Table
     11; §5.5
+- source: Venkata Pagadala, K. Rajasekhara Rao, Pratyay Ganguly, "Can Search Agents Correct Their Own
+    Errors? Evaluating Retrieval, Evidence Delivery, and Answer Completion", https://arxiv.org/abs/2611.30243
+  date: '2026-11-23'
+  task: Replay each model's own wrong closed-book answer on BrowseComp-Plus and intervene on what evidence
+    reaches it; in search-agent runs, allow up to 20 tool rounds and then send a forced-final request
+    without tools; in supplied-evidence runs, allow one extra final-answer turn when a response hits the
+    16,384-token cap or lacks a parsable answer line
+  effect: 'Nemotron, decisive passage delivered in context: "In 19 of the 51 decisive-delivery episodes
+    the agent kept searching until its 20-round limit, although the decisive passage was in its context
+    from the start, and then returned no answer text even when asked for a final answer with no tools
+    offered"; when it gave a parsable answer it was correct in 21 of 26 (81%), Qwen3.5 in 44 of 46 (96%).
+    Over all arms Nemotron left 118 of its 203 completed episodes without a parsable answer: 106 had used
+    all 20 rounds, 92 were empty, and 23 gave an answer line wrapped in Markdown bold, "which the line-anchored
+    scorer does not accept"; deleting the bold markers raised its correct decisive-delivery episodes from
+    12 and 9 to 14 and 11. Qwen3.5 left 50 of 199 without a parsable answer, none empty: 43 had used all
+    20 rounds, 31 ended in repeating text, 4 used the bold answer line. The extra final-answer turn (capped
+    at 512 tokens, "End with exactly one line: Exact answer: <answer>") is reported as a sensitivity check
+    (adoption 9.1% without the responses it completed). The authors ask evaluations to "report correction,
+    abstention, and non-completion separately, using all episodes as the denominator" and traces to record
+    the termination reason.'
+  conditions: Qwen3.5-35B-A3B-FP8 and Nemotron-3-Nano-30B-A3B-FP8 in the search runs (Gemma-4-31B-it and
+    gpt-oss-120b in the supplied-evidence study only), vLLM; BrowseComp-Plus; EmbeddingGemma retriever,
+    five results per search with 500-character previews, pages truncated to 6,000 characters; temperature
+    0.7, one sampled response per cell; the decisive-delivery arm is 51 Nemotron episodes on a small selected
+    question set; small open-weight models, not frontier models; the retrieval findings belong to 8.b.i
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.3-3.4; §3.6; §4.5; §5.5; §6-6.1; App. prompt text (supplied-evidence message sequence)
+- source: 'Luis Leal, "When Budget Forcing Fails: Forced \"Wait\" Extensions Add Little Beyond the Token
+    Cap and Run-to-Run Noise", https://arxiv.org/abs/2612.02436'
+  date: '2026-12-01'
+  task: Measure the effect of s1-style forced "Wait" extensions with about 410,000 answers from ten open
+    models, scoring traces that reach the token budget either under the s1 protocol (end-of-thinking delimiter
+    plus a "Final Answer:" cue) or as cut off, with an independent blinded re-scoring by an AI coding
+    agent
+  effect: 'Six reasoning models at an 8,192-token budget, T=0: six Waits change accuracy by +1.24 points
+    [+0.62, +1.89] under the s1 protocol, +1.50 with a span scorer, -0.15 [-0.86, +0.60] when capped traces
+    are scored as cut off, and -3.36 when scored as cut off with the span scorer: "A reader could report
+    ''forcing helps'' or ''forcing hurts'' from the same generations." The independent re-scoring gave
+    -17.4 points counting every capped trace as wrong and +8.9 taking the answer only from the answer
+    region, traced to a 512-token answer-phase limit under which 12% of unforced traces had no final answer;
+    grading the last committed answer gave +1.6 (chosen after seeing results). On multiple choice the
+    pooled effect was +5.5 points but +2.1 among answers that had already stated a letter: "Much of the
+    gain is the model being made to commit to an answer." Cutting s1-32B''s thinking at 2,000 tokens with
+    a forced answer lowered accuracy from 28.2% to 17.3%.'
+  conditions: DeepSeek-R1-Distill-Qwen 1.5B, 7B and 14B, R1-Distill-Llama-8B, QwQ-32B and s1.1-32B (the
+    32B models AWQ-quantized), with three non-reasoning controls; 492 math problems in the main sweep;
+    vLLM; single author; the +1.24 is driven by two models; math and multiple choice, English; the effect
+    scored is forced extension, not the forced answer itself
+  direction: mixed
+  measured: true
+  locator: Abstract; §3 (design, scoring); §4.3; §4.5-4.6, Figure 8; Table 3; §5 (practices)
+- source: Mahbod Khaleti, Seyed Reza Tavakoli, Baran Hoseini, Alireza Noori, Amir Amini, Koorosh Aslansefat,
+    Marjan Alirezaie, Ali Habibnia, "Budget, Readout or Reasoning? Where Small Reasoning Models Lose Value
+    in Auction Bidding", https://arxiv.org/abs/2611.34068
+  date: '2026-11-25'
+  task: 'Force exact reasoning budgets (0 to 768 tokens) on bid choices with exact ground truth, then
+    read the answer either by appending a readout prompt with the reasoning block still open (the paper''s
+    protocol) or after first appending the model''s own end-of-thinking marker and "Final answer: Option";
+    compare the letter with the answer the trace states, and audit bids that disagree with the trace''s
+    own numbers'
+  effect: 'Phi-4-mini-reasoning: the stated-answer parser agrees with the letter in 57% of traces against
+    96-98% for the Qwen models; where its trace states a choice, that choice is best 94% of the time,
+    its letter 55%; scoring the stated answer raises its gap recovered from 42% to 64%. Closing the block
+    first makes its letter agree with the stated answer in 95% of decisions and raises gap recovered from
+    42% to 84% on eBay and from 24% to 81% [75, 86] on AuctionNet; the same change adds 5-14 points for
+    DeepSeek-8B, Granite-8B, Qwen3-8B and Qwen3-14B and nothing for Qwen3-4B. Allowed to stop on their
+    own within 4,096 tokens, five models recover 91-100%. An audit flagging bids that disagree with the
+    trace''s numbers raises gap recovered at 768 tokens from 42-85% to 84-100% on eBay. "Read the answer
+    only after the model has closed its reasoning block; asking for it while the block is open can silently
+    replace the trace''s conclusion."'
+  conditions: Phi-4-mini-reasoning, Qwen3-4B, -8B and -14B, DeepSeek-R1-Distill-Llama-8B and Granite-3.2-8B-Instruct;
+    216 eBay and 216 AuctionNet scenarios, three option orders, 648 decisions per model and budget, greedy,
+    constrained letter readout; 'gap recovered' is the share of an exact calculator's lead over the same
+    model with no reasoning, not accuracy; the closed-block ablation was rerun on vLLM (reproducing 94%
+    of Phi-mini's saved letters); small open models, a decision task, not frontier models
+  direction: supports
+  measured: true
+  locator: Abstract; §4.2-4.3; §6.3, Table 6; §7 (audit), Tables 11-12; §9 (lessons); Limitations
+- source: Anthropic, "Claude Platform release notes", https://platform.claude.com/docs/en/release-notes/api
+  date: '2026-10-07'
+  task: 'Vendor changelog entries on what current Claude models accept at the end of a response: assistant
+    prefill, manual thinking budgets and forced tool choice'
+  effect: 'No number. Claude Fable 5 and Claude Mythos 5 (June 9, 2026): "manual extended thinking budgets
+    and assistant prefill are not supported (both return a 400 error)". Claude Fable 5.1 and Mythos 5.1
+    (September 1): "tool_choice types any and tool aren''t supported and return a 400 error ... To guarantee
+    schema-conformant tool inputs", use strict tool use or structured outputs; Claude Opus 5.5 (September
+    22): thinking cannot be disabled and tool_choice any and tool also return a 400 error. Claude Haiku
+    5.5 (October 7): manual extended thinking, sampling parameters and "assistant message prefill can
+    each return a 400 error". The Fable 5 entry also added the reasoning_extraction refusal category.'
+  conditions: Living page, read 2026-12-10; Claude API only; describes request validation, not answer
+    quality; whether Opus 5.5 and Sonnet 5.5 reject prefill is not stated in these entries
+  direction: mixed
+  measured: false
+  locator: Entries of June 9, September 1, September 22 and October 7, 2026
+- source: 'Amit Singh Bhatti, Vishal Vaddina, "Same Runs, Different Winner: Step-Limit Leaderboards Can
+    Pick the Wrong Coding Agent", https://arxiv.org/abs/2612.06816'
+  date: '2026-12-04'
+  task: Stop coding agents at a real 30-step limit they are not told about and grade both whether each
+    run submitted a passing answer in time (completion-only) and the repository state it left at the limit
+    (stopped state); on the discovery tasks, also tell agents the limit
+  effect: '"292 of MiniMax-M3''s 300 runs there stopped without submitting, and 167 of those already passed"
+    (mini-swe-agent, real 30-step limit). Completion-only puts GPT-5.4-mini ahead by +22 [+15, +29] points
+    on terminus-2 and +32 [+26, +39] on mini-swe-agent; grading the stopped state reverses it: -13 [-20,
+    -7] and -20 [-27, -13]. With a limit reminder at cap 30, "102 reminded rollouts made a first, unconfirmed
+    completion call on the final turn, versus 7 without a reminder"; confirmed completion rose detectably
+    for Claude Sonnet 5, MiniMax-M3 and GPT-5.6 Luna but not for DeepSeek-V4-Flash or GPT-5.4-mini. Recommendation:
+    "Grade the state where each run stops ... and report missing grades as outcomes."'
+  conditions: 150 held-out SWE-bench Verified tasks, two runs each, terminus-2 and mini-swe-agent harnesses,
+    provider-default reasoning; the reminder run is 41 discovery tasks (615 reminded against 577 blind
+    rollouts); one pre-registered model pair; logged for 7.b.iii, reused here for grading the state at
+    the limit
+  direction: supports
+  measured: true
+  locator: Abstract; Figure 1; §6.1-6.3; §7 (recommendations); §8; App. B.2; App. K, Figure 13
+- source: Anthropic, "Refusals and fallback" (Claude API docs), https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+  date: '2026-12-10'
+  task: Vendor guidance on the reasoning_extraction refusal category and how to keep reasoning out of
+    the response
+  effect: 'No number. "A reasoning_extraction refusal usually comes from a prompt that asks the model
+    to put its thinking or reasoning in the output, either verbatim or in a fixed format"; examples include
+    "A <thinking>, <reasoning>, or scratchpad section that the model fills in before it answers" and "A
+    reasoning, thinking, or trace field in JSON output or in a tool input". Models that might return it:
+    Claude Fable 5.2, 5.1 and 5, Mythos 5.2, 5.1 and 5, Opus 5.5 and 5, Sonnet 5.5 and Haiku 5.5. "Ask
+    for a short explanation, the evidence behind a result, or a summary of the actions it took"; a refusal
+    in this category that arrives before any output is billed, and it "has no recommended fallback model,
+    so change the prompt rather than retry the request." The structured-outputs page repeats that a property
+    asking for step-by-step reasoning might lead to this refusal.'
+  conditions: Living page, read 2026-12-10; vendor guidance with no refusal rates and no measured effect
+    on accuracy; logged for 3.c.i, reused here for reasoning fields in structured answers
+  direction: mixed
+  measured: false
+  locator: '''Keep reasoning in thinking blocks''; refusal categories table; ''How refusals are billed'';
+    Structured outputs, ''Invalid outputs'''
 related:
 - 3.a.iv
 - 7.b.iii
@@ -423,6 +575,7 @@ related:
 - 1.b.i
 - 3.a.i
 - 7.c.vi
+- 8.b.i
 provenance:
   layer: target
   origin: observed
@@ -430,18 +583,17 @@ provenance:
   sub_type: parsing
   harness_role: submission
   action: fix
-caveats: 'Most of the evidence comes from single-call benchmarks: no study here measures a forced final-answer
-  turn at an agent''s turn cap, the forced-answer results are small models on math (an exploratory probe
-  on models up to 9B whose fallback parser was added after inspecting failures, and a nine-token cue on
-  two 4B and 8B thinking models over 100 GSM8K questions, where 6 and 5 of the newly answered questions
-  were still wrong), and in the one agent audit none of the 40 GPT-5.5 runs that hit the action limit
-  had finished the task. Format costs depend on the model and on how hard the task is for it: Claude Haiku
-  4.5 paid little or no format tax in one study but lost 36.2 points on hard math in another (mostly output
-  cut off at 2,048 tokens), Claude Opus 4.7 lost 5.3 points on AIME (not significant on its own) while
-  Claude Sonnet 4.6 showed no significant loss, Claude Sonnet 4.5 scored higher with answer-first JSON
-  on GSM8K (96.13% against 87.79%), and a thinking phase made 11 of 72 comparisons significantly worse.
-  The largest extraction effect (20.8% to 93.9%) is one subject and one model and changes the prompt as
-  well as the parser, and the agent grader audit is one rollout per task on 165 tasks, with corrections
-  that mix answer formatting and missed state changes. The governance result comes from one corpus of
-  released multi-agent traces, and in VeRO the format reminder alone was mixed on GPQA (train 0.54 to
-  0.60, test 0.54 against a 0.61 baseline).'
+caveats: 'The agent-level evidence at the limit is thin and mostly below the frontier: the one test of
+  a forced final-answer request after an agent''s turn cap used two small open-weight models on one search
+  benchmark (one gave no answer in 19 of 51 runs that held it), the stopped-state result is one pre-registered
+  model pair on SWE-bench Verified, the forced-answer gains come from small open models on math and auction
+  choices, and in the one web-agent audit none of the 40 GPT-5.5 runs that hit the action limit had finished.
+  How capped runs are scored can reverse a conclusion (from -17.4 to +8.9 points on the same generations
+  in one re-scoring), so a forced-answer gain means little without a stated rule. Format costs depend
+  on the model and on how hard the task is for it: Claude Haiku 4.5 paid little or no format tax in one
+  study but lost 36.2 points on hard math in another (mostly output cut off at 2,048 tokens), Claude Sonnet
+  4.5 scored higher with answer-first JSON on GSM8K (96.13% against 87.79%), and the advice to keep reasoning
+  out of structured fields on current Claude models rests on vendor guidance with no measured accuracy
+  effect. The largest extraction effect (20.8% to 93.9%) is one subject and one model and changes the
+  prompt as well as the parser, and the governance result rests on one corpus of released multi-agent
+  traces and one pre-registered model pair.'

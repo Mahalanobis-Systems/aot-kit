@@ -18,6 +18,7 @@ evidence_domains:
 - reasoning
 - document-extraction
 - code-generation
+- data-analysis
 categories:
 - orchestration.extra-compute
 summary: 'Run one task as a graph of model calls: split the input into parts, generate and score several
@@ -25,12 +26,17 @@ summary: 'Run one task as a graph of model calls: split the input into parts, ge
   paid on merge-shaped tasks that one GPT-3.5 call got wrong as inputs grew (sorting median error about
   62% below Tree-of-Thought in the original paper; 12.7 against 18.4 mistakes at 5.0 against 15.9 cents
   in a re-implementation), at far more cost than one chain-of-thought call, but one o3-mini call now sorts
-  lists of up to 256 items with a sorting score of 0.990. Independent comparisons are mixed: graph methods
-  mostly beat chain-of-thought on Game of 24 and multi-hop QA but trailed it or direct answering on GPQA
-  and step-by-step math at several times the tokens, and GoT ranked below tree search on a six-task suite
-  with the highest share of runs both costlier and worse. In the one study matched on calls, a two-call
-  reasoning graph only tied chain-of-thought self-consistency, and the graph''s own typed edges changed
-  no answer.'
+  lists of up to 256 items with a sorting score of 0.990, and no study reruns those tasks on a current
+  model. On current frontier models a graph of isolated sub-question calls scored slightly below one chain-of-thought
+  call (GPT-5.4 72.18 vs 74.36, Claude Sonnet 4.6 75.30 vs 76.35) at 237 calls to its 50 in a GPT-5.4
+  mini run, though its trace made each step''s effect on the answer checkable. Independent comparisons
+  are mixed: graph methods mostly beat chain-of-thought on Game of 24 and multi-hop QA but trailed it
+  or direct answering on GPQA, step-by-step math and text-to-SQL at several times the tokens or latency,
+  GoT ranked below tree search on a six-task suite with the highest share of runs both costlier and worse,
+  and in the one study matched on calls a two-call reasoning graph only tied chain-of-thought self-consistency,
+  and the graph''s own typed edges changed no answer. Running independent nodes in parallel cuts latency
+  only as far as the graph''s width allows (22% on GPT-5.2 task graphs, 86% of the ideal set by their
+  width), and routing nodes to cheaper models saved only 7 to 9% there.'
 how: '1. Start from one chain-of-thought call on the current reasoning model and from self-consistency
   with chain-of-thought votes at the same total tokens or calls (9.c.ii); a vote over bare answers is
   a weak baseline (78/58/70 against 98/90/82 with chain-of-thought votes in one study). Add a graph only
@@ -39,32 +45,45 @@ how: '1. Start from one chain-of-thought call on the current reasoning model and
   input size. Check this first: one o3-mini call scored 0.990 on sort order and 0.965 on keeping the input
   items over lists of 2 to 256 items, and beat GPT-4o significantly only at 256 items; its residual errors
   were dropped or added items on long, token-heavy lists. On step-by-step math (GSM8K, MATH-500) graphs
-  lost to a single call with GPT-4o-mini and Qwen2.5-7B, at far more tokens where counted. 2. Write the
-  graph of operations for the task class up front, as the original framework does (a controller executes
-  a fixed plan through a per-task prompter, parser and scorer): split the input into parts small enough
-  that one call usually gets each right (16 elements in the paper), Generate several candidates per part
-  (k=5), Score them and KeepBestN(1), Aggregate pairs of partial results with several attempts each, Score
-  and keep the best again, and add a refine step on the merged result; merge level by level up to the
-  final answer. 3. Score with code wherever the task allows (the paper''s sorting and set scorers count
-  errors, including dropped and added items); an LLM scorer is noisier, and in one benchmark replacing
-  search strategies'' heuristic evaluator with an exact one raised quality and cut run-to-run variance.
-  Without a trustworthy score, keeping the best of k is close to a random pick. Do not count on structure
-  the model labels itself: in one paired ablation, typed support and contradict edges and a structural
-  stop rule changed no answer, because the model declared a conflict on only 4.0% of questions (an added
-  step that read the edges repaired one item). 4. Hold cost down: run independent nodes in parallel and
-  cache repeated calls (parallel execution took GoT sorting from 259 s to 30 s per instance); trim few-shot
-  examples in node prompts, which dominate once the task is split finely; pass compact summaries instead
-  of whole parent contexts; route leaf subtasks to a smaller model while planning and the final merge
-  stay on the strong one, under a token budget that caps depth, branching and node count (one router cut
-  output tokens 79.1% against Adaptive GoT). 5. Tune k, part size and depth on a held-out set with cost
+  lost to a single call with GPT-4o-mini and Qwen2.5-7B, at far more tokens where counted. On current
+  frontier models a graph of isolated sub-question calls trailed one chain-of-thought call on MedQA, GPQA
+  and counterfactual questions (average accuracy GPT-5.4 72.18 vs 74.36, Claude Sonnet 4.6 75.30 vs 76.35),
+  and on text-to-SQL an LLM-orchestrated decompose, solve and compose pipeline never beat one direct call
+  (GPT-4o 90% strict execution accuracy direct, 85% with selective decomposition). 2. Write the graph
+  of operations for the task class up front, as the original framework does (a controller executes a fixed
+  plan through a per-task prompter, parser and scorer): split the input into parts small enough that one
+  call usually gets each right (16 elements in the paper), Generate several candidates per part (k=5),
+  Score them and KeepBestN(1), Aggregate pairs of partial results with several attempts each, Score and
+  keep the best again, and add a refine step on the merged result; merge level by level up to the final
+  answer. If a model writes the graph per query, use the strongest model for that step: in one study malformed
+  graphs limited accuracy, and graphs written by GPT-5.4 raised smaller executors'' accuracy, in some
+  cases above their own chain-of-thought. 3. Score with code wherever the task allows (the paper''s sorting
+  and set scorers count errors, including dropped and added items); an LLM scorer is noisier, and in one
+  benchmark replacing search strategies'' heuristic evaluator with an exact one raised quality and cut
+  run-to-run variance. Without a trustworthy score, keeping the best of k is close to a random pick. Do
+  not count on structure the model labels itself: in one paired ablation, typed support and contradict
+  edges and a structural stop rule changed no answer, because the model declared a conflict on only 4.0%
+  of questions (an added step that read the edges repaired one item). 4. Hold cost down: run independent
+  nodes in parallel and cache repeated calls (parallel execution took GoT sorting from 259 s to 30 s per
+  instance, but on GPT-5.2 chemistry task graphs it cut median latency only from 155.8 s to 124.6 s, 86%
+  of the ideal set by the graph''s width, and did not cut cost); trim few-shot examples in node prompts,
+  which dominate once the task is split finely; pass each child a short summary of its parents'' conclusions
+  instead of their whole contexts; route leaf subtasks to a smaller model while planning and the final
+  merge stay on the strong one, under a token budget that caps depth, branching and node count (one router
+  cut output tokens 79.1% against Adaptive GoT). Price each tier on the same subtasks before routing:
+  on GPT-5.2 graphs, sending 37% of subtasks to a medium tier and 9% to a light tier cut cost only 7 to
+  9% because strong-tier nodes still carried 73 to 76% of the model cost, and one light-tier model cost
+  3.52 times GPT-5.2 on the same subtasks. 5. Tune k, part size and depth on a held-out set with cost
   capped at the untuned level (one framework cut sorting mistakes from 12.7 to 12.1 at no extra cost).
   6. Measure on a paired set against chain-of-thought and chain-of-thought self-consistency at matched
   input-plus-output tokens (or calls, if tokens are not logged), per model and per input size, over repeated
   runs (the top strategy won only 77% of head-to-head runs in one benchmark), plus an ablation that keeps
   the calls but drops the structure (a second reflection pass, or self-consistency with as many samples
   as the graph makes calls): in one study a two-call reasoning graph tied two-sample chain-of-thought
-  self-consistency (98 vs 98, 92 vs 90, 82 vs 82). Report accuracy on a deterministic grader, tokens,
-  wall-clock latency and cost per correct answer.'
+  self-consistency (98 vs 98, 92 vs 90, 82 vs 82). Report accuracy on a deterministic grader, calls, tokens,
+  wall-clock latency and cost per correct answer. If the graph is kept for an auditable trace rather than
+  accuracy, also inject an error at a node and check that the final answer follows (48.43% of GPT-5.4
+  answers changed with isolated nodes against 26.82% with one chain-of-thought call in one study).'
 detect:
   static: 'A controller that runs a fixed or generated graph of model calls on one task: split the input,
     generate several candidates per part, score and keep the best, aggregate partial results and refine
@@ -77,7 +96,8 @@ detect:
     graph could help.'
   evals: Accuracy against one chain-of-thought call on the current reasoning model and against chain-of-thought
     self-consistency at matched tokens or calls, sliced by input size, plus a same-calls ablation without
-    the graph structure; cost and latency per correct answer.
+    the graph structure; calls, cost and latency per correct answer; where the graph is kept for auditability,
+    the share of injected node errors that change the final answer.
   judge: Rate whether each merge kept all information from its inputs without duplication (retention and
     redundancy, as in GoT's document-merging score).
   probes:
@@ -101,7 +121,11 @@ impact:
       (73.24 vs 74.96) and GSM8K (88.76 vs 90.95) with Qwen2.5-7B (Hao, May 2025); graph reasoning 82.0
       vs CoT 89.5 on GSM8K (Huang, Mar 2026); a two-call reasoning graph tied cost-matched CoT-SC on deepseek-chat
       (GSM8K 98 vs 98, MATH 92 vs 90, BBH 82 vs 82) (Liu, Oct 2026); a GoT baseline on o3-mini and DeepSeek-R1
-      within 0.7 below to 1.3 above CoT-SC (Teng, Feb 2025)'
+      within 0.7 below to 1.3 above CoT-SC (Teng, Feb 2025); a graph of isolated sub-question calls below
+      one CoT call on all seven models, GPT-5.4 72.18 vs 74.36 and Claude Sonnet 4.6 75.30 vs 76.35 on
+      MedQA, GPQA and counterfactuals (Dominici, Oct 2026); LLM-orchestrated text-to-SQL decomposition
+      no better than one direct call, GPT-4o 85% vs 90% strict execution accuracy with selective decomposition
+      (Liao, Nov 2026)'
     basis: evidence
   cost:
     effect: degrades
@@ -110,24 +134,33 @@ impact:
       16,826 input tokens per GPQA question against 4,965 and 247 for CoT (Liu, Mar 2026); mean cost 0.0099
       against 0.0003 for CoT and 0.0014 for CoT-SC, and the highest joint cost-quality failure rate of
       nine strategies, 43.3% (Potamitis, Dec 2025); two calls per question for a reasoning graph, with
-      accuracy per call below one-call reflection on all three sets (Liu, Oct 2026); cheaper than ToT:
-      over 31% at 128 elements (Besta, Aug 2023), 5.0 against 15.9 cents (Fricke, Feb 2026)'
+      accuracy per call below one-call reflection on all three sets (Liu, Oct 2026); 237 against 50 calls
+      for 50 MedQA items on GPT-5.4 mini, at 466 against 948 mean tokens per call (Dominici, Oct 2026);
+      routing GPT-5.2 graph nodes to cheaper tiers cut cost 7 to 9%, parallel nodes none (Beem, Nov 2026);
+      cheaper than ToT: over 31% at 128 elements (Besta, Aug 2023), 5.0 against 15.9 cents (Fricke, Feb
+      2026)'
     basis: evidence
   performance:
     effect: degrades
     size: large
     when: 'rounds of dependent calls: 259 s per sorting instance and 145 s per document merge run sequentially,
       30 s and 32 s with parallel nodes (Fricke, Feb 2026); 22.89 to 116.03 s per question for a generalized
-      GoT on Qwen3-30B (Liu, Mar 2026)'
+      GoT on Qwen3-30B (Liu, Mar 2026); 3.43 against 1.31 minutes for 50 MedQA items on GPT-5.4 mini (Dominici,
+      Oct 2026); GPT-5.2 chemistry graphs, median 155.8 s sequential, 124.6 s with parallel nodes, 112.1
+      s with routing (Beem, Nov 2026); text-to-SQL on GPT-4.1 mini 6.1 s direct against 12.8 and 20.3
+      s decomposed (Liao, Nov 2026)'
     basis: evidence
   security:
     effect: none
     when: no source measures a security effect; the graph adds calls, not new tools or data access
     basis: assessment
   governance:
-    effect: none
-    when: no source measures a governance effect
-    basis: assessment
+    effect: improves
+    size: small
+    when: 'isolating each node to its parents'' outputs gives an editable, causal trace: an injected error
+      at a node changed GPT-5.4''s final answer 48.43% of the time against 26.82% for one CoT call, and
+      node corrections propagate downstream (Dominici, Oct 2026)'
+    basis: evidence
   brand:
     effect: none
     when: no source measures a brand effect
@@ -141,12 +174,14 @@ measure:
   how: 'paired eval of the graph against one chain-of-thought call on the current reasoning model and
     against chain-of-thought self-consistency at matched input-plus-output tokens (or calls), per model
     and sliced by input size, over repeated runs with a deterministic grader that also counts dropped
-    and added items, plus a same-calls ablation without the graph structure: accuracy, tokens, wall-clock
-    latency, cost per correct answer, and the share of runs both costlier and worse'
+    and added items, plus a same-calls ablation without the graph structure: accuracy, calls, tokens,
+    wall-clock latency, cost per correct answer, and the share of runs both costlier and worse'
 - method: monitor
-  how: 'per item: nodes and model calls, input and output tokens per node, aggregation and refine steps,
-    budget-cap hits, latency p50 and p95; on a sampled subset, scorer verdicts against an independent
-    check, and how often the graph''s own labels (conflicts, scores) change the final answer'
+  how: 'per item: nodes and model calls, input and output tokens per node and per model tier, aggregation
+    and refine steps, budget-cap hits, latency p50 and p95 against the critical path; on a sampled subset,
+    scorer verdicts against an independent check, how often the graph''s own labels (conflicts, scores)
+    change the final answer, and, where the graph is kept for auditability, whether an injected node error
+    changes the answer'
 evidence:
 - source: paper Table 6
   date: 2026-02
@@ -332,6 +367,63 @@ evidence:
   direction: mixed
   measured: true
   locator: §4.1; §4.2 Table 1; Appendix A.3
+- source: Jackson Beem, Amine Barrak, "Dependency-Aware Task Decomposition and Parallel Multi-LLM Execution
+    on Serverless Workflows", https://arxiv.org/abs/2612.00386
+  date: '2026-11-30'
+  task: Runs each task's given dependency graph of subtasks (RouteFlow) sequentially on GPT-5.2 (B0),
+    in parallel on GPT-5.2 (A1), and in parallel with rule-based routing of subtasks to strong (GPT-5.2),
+    medium (Gemini 3.1 Pro) and light (Claude Sonnet 4.5 or DeepSeek V4.1 Flash) tiers, as a serverless
+    workflow
+  effect: 'Correct / median latency / speedup vs B0 / cost: B0 16/100, 155.8 s, 1.00x, $20.87; A1 15/100,
+    124.6 s, 1.28x, $21.99; P-DeepSeek 15/100, 125.2 s, 1.34x, $20.10 (-8.6% vs A1); P-Sonnet 16/100,
+    112.1 s, 1.47x, $20.40 (-7.2%). "Serverless parallelism alone reduces latency by 22%", reaching "on
+    average only 86% of the ideal" N/D; "Parallelism does not reduce cost, and routing reduces it by 7-9%".
+    Router sent 54% of subtasks to the strong tier, 37% medium, 9% light; GPT-5.2 still 73-76% of LLM
+    cost; Claude Sonnet 4.5 as light tier cost 3.52 times GPT-5.2 on the same subtasks. No single-call
+    baseline.'
+  conditions: 100 LongCoT chemistry problems (easy, medium, hard) with each problem's own decomposition;
+    GPT-5.2 strong tier; all models at low reasoning effort, 16,384 output-token cap; each configuration
+    run once; CIs from a task bootstrap, not across runs
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.2-3.4 Table 2; §4.1-4.3 Table 3, Table 4; Limitations
+- source: 'Duoduo Liao, Sehaj Gill, Shubham Sandeep Nirgude, Callie C. Liao, "Rethinking Decomposition:
+    A Controlled Pilot Study of Agentic Text-to-SQL", https://arxiv.org/abs/2611.38183'
+  date: '2026-11-27'
+  task: Compares one direct SQL-generation call with an LLM manager that decomposes the question into
+    sub-questions with dependencies, solves them and composes the SQL (selective and forced routing),
+    with schema context, prompts and SQL verification held fixed
+  effect: '"no statistically significant performance improvement from manager-orchestrated decomposition".
+    NBI strict execution accuracy, GPT-4o: 90% direct vs 85% selective; best forced configuration 86%.
+    GPT-4.1 mini: selective and forced both 1 point below direct (McNemar, 95% CI [-4.4, +2.4] and [-7.5,
+    +5.5]); with GPT-4.1 mini, forced decomposition fixed 5 questions and broke 6. Latency on GPT-4.1
+    mini: 6.1 s direct, 12.8 s selective (2.1x), 20.3 s forced (3.3x). On two BIRD databases with Claude
+    generators, decomposition matched or trailed direct generation.'
+  conditions: GPT-4o, GPT-4.1, GPT-4.1 mini, GPT-4o-mini on 100 hand-written NBI questions; Claude Haiku
+    and Sonnet on 62 BIRD questions; Claude Sonnet 4.6 judge for judge-gated accuracy; pilot study, no
+    reasoning models
+  direction: contradicts
+  measured: true
+  locator: Abstract; §IV-B Table I; §IV-D Table II; §IV-F Table III; §IV-G Table IV
+- source: 'Gabriele Dominici, Teague McMillan, Fazl Barez, Marc Langheinrich, Martin Gjoreski, "Causal
+    Chain of Thought: Mitigating Attention Leakage via Context Isolation", https://arxiv.org/abs/2610.31639'
+  date: '2026-10-22'
+  task: Decomposes each question into a DAG of atomic sub-questions (CausalCoT) and answers each node
+    in a separate call that sees only its parents' short summaries, against one CoT call and Factored
+    Decomposition; measures accuracy, faithfulness under injected node errors, node-level corrections
+    and calls
+  effect: 'Overall average accuracy, CoT vs CausalCoT: GPT-5.4 74.36 vs 72.18; Claude Sonnet 4.6 76.35
+    vs 75.30; GPT-5.4 Mini 68.96 vs 66.36; GPT-5.4 Nano 64.42 vs 58.04; "a minor reduction of 1.05 to
+    6.38 percentage points" against the best baseline. Answer change after an injected node error, GPT-5.4:
+    26.82% CoT vs 48.43% CausalCoT. GPT-5.4 mini on 50 MedQA items: CoT 50 calls, 1.31 min, 948 mean tokens
+    per call; CausalCoT 237 calls, 3.43 min, 466 tokens per call. Graphs written by GPT-5.4 "significantly
+    improved" smaller models'' accuracy.'
+  conditions: Gemma 3 4B and 12B, GPT-5.4 Nano, Mini and full, Claude Haiku 4.5, Claude Sonnet 4.6; 200
+    items each from GPQA, MedQA and a counterfactual suite, three resamples; temperature 0.7, reasoning
+    effort not stated; error injection and judging by GPT-5.4
+  direction: mixed
+  measured: true
+  locator: Abstract; §5.1 Table 1; §5.2 Table 2; Appendix G; Appendix H Table 7, Figure 10
 assessment:
   qa:
     unit: Graph operations terminate.
@@ -386,16 +478,18 @@ provenance:
   library_group: Reasoning & Search
   library_source: catalog
 caveats: 'Most gains come from hand-built graphs on synthetic merge tasks run with GPT-3.5 on 100 samples
-  per task, or from papers proposing a successor method; in independent comparisons graph methods trailed
-  chain-of-thought or direct answering on GPQA and step-by-step math, GoT ranked below tree search on
-  a six-task suite with the highest share of runs both costlier and worse, and the one cost-matched study
-  (one model, 50 items per set, not merge-shaped tasks) found a two-call reasoning graph tied chain-of-thought
-  self-consistency while its structure changed no answer. Evidence on reasoning models is thin: a competing
-  method''s paper reports a GoT baseline on o3-mini and DeepSeek-R1 between 0.7 below and 1.3 above self-consistency,
-  without describing the GoT setup or counting tokens, and a one-call benchmark found o3-mini already
-  sorts lists of up to 256 items with a sorting score of 0.990, so the original GPT-3.5 sorting gains
-  may not carry over; no source runs the original GoT on long merge tasks with a current model. The later
-  graph methods (Adaptive GoT, Network-of-Thought) are different designs; Adaptive GoT reports no cost
-  figures, and an independent rerun with token counts found it worse than chain-of-thought on HotpotQA
-  (72.0 vs 86.0) at substantially more tokens. Results vary run to run (the top strategy won only 77%
-  of head-to-head runs in one benchmark), and only two of these sources report repeated runs.'
+  per task, or from papers proposing a successor method; independent comparisons found graph methods trailing
+  chain-of-thought or direct answering on GPQA, step-by-step math and text-to-SQL (a small pilot on older
+  models), GoT ranked below tree search on a six-task suite with the highest share of runs both costlier
+  and worse, and the one cost-matched study (one model, 50 items per set, not merge-shaped tasks) found
+  a two-call reasoning graph tied chain-of-thought self-consistency while its structure changed no answer.
+  Evidence on current models is thin and none of it is merge-shaped: one study found a graph of isolated
+  sub-question calls below one chain-of-thought call on all seven models it ran (GPT-5.4, Claude Sonnet
+  4.6 and smaller; reasoning effort not stated), one GPT-5.2 study ran each configuration once at low
+  effort with no one-call baseline, a competing method''s paper reports a GoT baseline on o3-mini and
+  DeepSeek-R1 without describing its setup or counting tokens, and one o3-mini call already sorts lists
+  of up to 256 items with a sorting score of 0.990, so the original sorting gains may not carry over.
+  The later graph methods (Adaptive GoT, Network-of-Thought) are different designs; Adaptive GoT reports
+  no cost figures, and an independent rerun with token counts found it worse than chain-of-thought on
+  HotpotQA (72.0 vs 86.0) at substantially more tokens. Results vary run to run (the top strategy won
+  only 77% of head-to-head runs in one benchmark), and only three of these sources report repeated runs.'

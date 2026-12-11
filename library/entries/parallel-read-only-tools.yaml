@@ -19,6 +19,8 @@ evidence_domains:
 - web-research
 - code-generation
 - retrieval
+- data-analysis
+- document-extraction
 categories:
 - topologies.parallel
 summary: 'Run the independent read-only tool calls a model emits in one turn at the same time, and keep
@@ -26,102 +28,114 @@ summary: 'Run the independent read-only tool calls a model emits in one turn at 
   pays where a task has many slow, independent lookups: told to make three parallel search or scrape calls
   per turn, GPT-5 scored 68% against 66% on 100 BrowseComp tasks in half the turns, at 35.9% lower cost
   and 40.6% less time, and native parallel calls ran 1.61x to 2.76x faster than one call per step on parallel
-  search questions. Coding agents rarely batch: steps averaged 1.2 tool calls across 4,265 Claude Code and
-  Codex sessions over 23 models (a measure of all tools, not only reads, from a paper that tests no batching).
-  They gain little from it: running same-turn batches concurrently gave 1.04x on SWE-bench Lite, and
-  same-turn dispatch recovered 54 of 9,315 seconds of tool time; the larger gains came from overlapping tool time with decoding
-  through futures (1.40x) or sandboxed speculative run-ahead (1.27x to 1.35x at an unchanged SWE-bench
-  Verified resolve rate, with extra drafter compute). Wider is not better (five or eight calls per turn
-  scored 60% and 63%), batching calls that depend on each other costs accuracy (GLM-4.5 completed 63.1%
-  of compound tasks when parallelizing against 71.8% sequentially), acting on results before the whole
-  batch is back makes what the agent fetches next depend on arrival order, and speculative read-only calls
-  still reveal a user''s sensitive topic to the services they reach.'
+  search questions. Current agents batch little on hard work (across 27 frontier models, calls per round
+  fell from a median 1.31 on routine to 1.04 on harder tasks; Claude Code and Codex steps averaged 1.2
+  tool calls), and where tools take little of the wall-clock there is little to win: same-turn batches
+  gave 1.04x on SWE-bench Lite, and with Qwen3 thinking models, whose tools took 1.42% to 11.21% of the
+  time, lossless speculative prefetch gave 1.010x to 1.060x. The larger gains came from overlapping tool
+  time with decoding through futures (1.40x) or sandboxed run-ahead (1.27x to 1.35x, with extra drafter
+  compute). Wider is not better (five or eight calls per turn scored 60% and 63%), batching calls that
+  depend on each other costs accuracy (GLM-4.5 completed 63.1% of compound tasks against 71.8% sequentially),
+  results read in arrival order shape what the agent fetches next and let an attacker who only delays
+  them steer its choice, and speculative reads still reveal a user''s sensitive topic.'
 how: '1. Start from the baseline: the same agent, model and tasks with parallel calls off (disable_parallel_tool_use
   in Claude''s tool_choice, or your provider''s equivalent), and with them on but executed one at a time;
-  record accuracy, turns, tokens, cost and p50/p95 wall-clock per task, the share of wall-clock spent
-  inside tools, and the average number of tool calls per tool-calling turn. Expect the gain to track how
-  much slow, independent lookup work a task has: native parallel batches ran 1.61x to 2.76x faster than
-  ReAct on 2-way and 8-way parallel search questions (gpt-3.5-turbo), but coding agents rarely batch and
-  their tool time sits in a few slow commands. Across 4,265 Claude Code and Codex sessions over 23 models steps
-  averaged 1.2 tool calls (median 1), and Claude''s calls under 1 s, counting all tools rather than reads
-  alone, were 70% of calls but under 1% of tool time (the study tests no batching, and its authors argue
-  more calls per step would cut model round trips);
-  in published Claude and Codex SWE-Marathon trajectories, same-turn dispatch recovered 54 of the 9,315
-  s spent in tools, and running a model''s same-turn batches concurrently gave 1.04x on SWE-bench Lite
-  (GPT-5.6 Sol). Hiding tool time can give at most 1/(1 - f) for a run that spends a share f of its wall-clock
-  in tools. 2. Classify every tool by what it reads and writes. Search, fetch, grep, glob, file reads
-  and other lookups can run together; anything with side effects, shared state (a shell session, a browser,
-  a working directory) or an ordering requirement cannot. Default unknown tools to serial, and classify
-  shell commands per command (one harness locked the whole repository for python, pytest and any command
-  its rules did not match). Declaring a read set and a write set per tool lets the harness run non-conflicting
-  calls together while conflicting ones keep the model''s order. 3. Dispatch each batch in the harness,
-  not the model: the provider APIs leave execution order, partial failure and races to you. Run the safe
-  calls concurrently, run the rest in the order the model emitted them, and when a call fails cancel only
-  the calls that depend on it. Return one result per call, all in the next message and before any text
-  (results sent as separate messages teach Claude to stop batching), with is_error and a short reason
-  for any call not run or that failed because its prerequisite had not completed; the model reissues it
-  next turn. Make the next model call wait for every result it depends on: when a search agent decided
-  after two of six parallel results had arrived, the documents it went on to retrieve differed across
-  arrival orders by 11.6 to 23.8 points more than across repeats, and its accuracy moved from 36.1 points
-  below to 8.9 points above waiting, depending on the task and how it read results (DeepSeek-V4-Flash,
-  GPT-5.6). If parts of a task may go ahead early, release each part only once its own results are complete
-  and pick among competing calls by a fixed rule, not by completion order: this kept arrival-order disagreement
-  within 1.0 point of repeat variation at the accuracy of waiting for everything and responded 3.1% to
-  3.9% sooner, while giving a shared search to the first-ready request added 21.6 points of disagreement.
-  4. Prompt for it, at a modest width: "whenever you need to perform multiple independent operations,
-  invoke all relevant tools simultaneously rather than sequentially" plus "Only batch tool calls that
-  are independent of each other." With GPT-5 on 100 BrowseComp tasks at a 100-turn limit, three to four
-  search or scrape calls per turn scored 68% against 66% for one, in 23.8 against 45.7 turns, while five
-  and eight scored 60% and 63%; a wide-then-narrow schedule (3, then 2, then 1 per turn) reached 74%,
-  and letting the model choose reached 72%. Open-weight models gained little (DeepSeek-V3.2 38% to 39%),
-  so measure before relying on it. 5. Keep dependent steps sequential: where later calls need earlier
-  results, parallel scheduling cost GLM-4.5 8.7 points of task completion (63.1% against 71.8% sequential),
-  and QwQ-32B put dependent calls in one batch and completed 29.36%. Leave those workflows serial, or
-  plan them as an explicit dependency graph (the LLMCompiler planner ran 1.40x to 3.74x faster than ReAct).
-  6. Where tools are slow, overlap them with decoding, and count what that costs. Returning placeholders
-  (futures) and filling in results at turn boundaries gave 1.40x on SWE-bench Lite and 1.26x on BFCL web
-  search with no significant accuracy change, and with no read/write declarations it still helped by overlapping
-  decoding with serialized calls. Where the wait lies across turns, a runtime that drafted the agent''s
-  next calls, ran them in copy-on-write sandboxes and committed them in order only after re-checking every
-  file they read gave 1.31x on 100 SWE-bench Verified tasks, 1.35x on 28 Terminal-Bench 2.0 tasks and
-  1.27x on 18 SWE-Marathon sessions at an unchanged 41.7% resolve rate (Qwen3.8-27B main agent; DeepSeek
-  V4 Pro gave the same 1.24x geometric mean on SWE-Marathon), against 1.16x for prefetching only the next
-  side-effect-free call; tasks under 15% tool time gained 1.07x and those over 40% gained 1.60x, and it
-  cost 1.6M drafter tokens per task and about 2.1 s of speculative compute per second saved, with network
-  sends and untraceable commands run serially. Gate speculative calls to external services before they
-  are sent: abandoned speculative lookups let an LLM adversary recover a user''s hidden sensitive topic
-  in 0.97 of static-plan tasks against 0.44 without speculation (0.49 against 0.34 with a Claude Opus
-  4.7 planner); a read-only restriction or an allow-list left that unchanged, while rewriting arguments
-  to generic terms or routing the call to an internal substitute cut it to 0.04 and 0.00, and speculation
-  itself saved 5.4% to 12.3% of p50 latency. 7. Measure paired against the baseline on tasks with and
-  without dependent calls: accuracy, turns, cost and p95 latency per task, the share of wall-clock in
-  tools, average calls per tool-calling turn, calls returned as is_error because a prerequisite had not
-  run, and probes that put a read and a write to the same resource in one batch. Where results can be
-  used before a batch completes, replay the same results in several arrival orders and compare what the
-  agent fetches next against repeat runs; with speculation, also count drafter tokens and compute, discarded
-  runs, and speculative calls sent to external services that the agent never used.'
+  record accuracy, turns, tokens, cost and p50/p95 wall-clock per task, the share f of wall-clock spent
+  inside tools, and the average number of tool calls per tool-calling turn, per model. Hiding tool time
+  can give at most 1/(1 - f), so the gain tracks how much slow, independent lookup work a task has: native
+  parallel batches ran 1.61x to 2.76x faster than ReAct on 2-way and 8-way parallel search questions (gpt-3.5-turbo),
+  but with Qwen3 thinking models tools took only 1.42% to 11.21% of wall-clock on SWE-bench Verified,
+  BIRD and GAIA. Current models also batch little on hard work: across 27 frontier models in one harness,
+  calls per generation round fell from a median 1.31 on routine to 1.04 on strategy tasks, and three GPT
+  models ranged from 2.8% to 57.9% of calls in multi-call rounds on the same 151 tasks. Claude Code and
+  Codex steps averaged 1.2 tool calls over 4,265 sessions, with tool time in a few slow commands (Claude''s
+  sub-second calls, all tools, were 70% of calls but under 1% of tool time); same-turn dispatch recovered
+  54 of the 9,315 s spent in tools in published Claude and Codex SWE-Marathon trajectories, and running
+  same-turn batches concurrently gave 1.04x on SWE-bench Lite (GPT-5.6 Sol). 2. Classify every tool by
+  what it reads and writes. Search, fetch, grep, glob, file reads and other lookups can run together;
+  anything with side effects, shared state (a shell session, a browser, a working directory) or an ordering
+  requirement cannot. Default unknown tools to serial, and classify shell commands per command (one harness
+  locked the whole repository for python, pytest and any command its rules did not match). Declaring a
+  read set and a write set per tool lets the harness run non-conflicting calls together while conflicting
+  ones keep the model''s order. 3. Dispatch each batch in the harness, not the model: the provider APIs
+  leave execution order, partial failure and races to you. Run the safe calls concurrently, run the rest
+  in the order the model emitted them, and when a call fails cancel only the calls that depend on it.
+  Return one result per call, all in the next message, before any text and in the order of the calls rather
+  than the order they finished (results sent as separate messages teach Claude to stop batching), with
+  is_error and a short reason for any call not run or that failed because its prerequisite had not completed;
+  the model reissues it next turn. Completion order is an attack surface: when results reached the model
+  as their tools finished, an attacker who only delayed authentic results steered its choice (Qwen3-235B
+  from 0% to 100% in three of four tasks, Claude Sonnet 4.6 by 70 and 53 points), also with all results
+  in one prompt and with nothing for content checks to flag; summarizing each result on its own before
+  deciding was the only defense that kept every model at or near its natural choice rate, at five or six
+  model calls per decision against five. Make the next model call wait for every result it depends on:
+  when a search agent decided after two of six parallel results had arrived, what it retrieved next differed
+  across arrival orders by 11.6 to 23.8 points more than across repeats, and its accuracy moved from 36.1
+  points below to 8.9 points above waiting (DeepSeek-V4-Flash, GPT-5.6). If parts of a task may go ahead
+  early, release each part only once its own results are complete and pick among competing calls by a
+  fixed rule, not by completion order: this kept disagreement within 1.0 point of repeat variation at
+  the accuracy of waiting and responded 3.1% to 3.9% sooner, while giving a shared search to the first-ready
+  request added 21.6 points of disagreement. 4. Prompt for it, at a modest width: "whenever you need to
+  perform multiple independent operations, invoke all relevant tools simultaneously rather than sequentially"
+  plus "Only batch tool calls that are independent of each other." With GPT-5 on 100 BrowseComp tasks
+  at a 100-turn limit, three to four search or scrape calls per turn scored 68% against 66% for one, in
+  23.8 against 45.7 turns, while five and eight scored 60% and 63%; a wide-then-narrow schedule (3, then
+  2, then 1 per turn) reached 74%, and letting the model choose reached 72%. Open-weight models gained
+  little (DeepSeek-V3.2 38% to 39%), and a stronger model does not batch more by itself (the more accurate
+  model of a same-family pair had the higher multi-call share in 6 of 22 pairs), so measure before relying
+  on it. 5. Keep dependent steps sequential: where later calls need earlier results, parallel scheduling
+  cost GLM-4.5 8.7 points of task completion (63.1% against 71.8% sequential), and QwQ-32B put dependent
+  calls in one batch and completed 29.36%. Leave those workflows serial, or plan them as an explicit dependency
+  graph (the LLMCompiler planner ran 1.40x to 3.74x faster than ReAct). 6. Where tools are slow, overlap
+  them with decoding, and count what that costs; check f first, since thinking models leave little to
+  hide. Returning placeholders (futures) and filling in results at turn boundaries gave 1.40x on SWE-bench
+  Lite and 1.26x on BFCL web search with no significant accuracy change, and helped even with no read/write
+  declarations, by overlapping decoding with serialized calls. Prefetching read-only or sandboxed calls
+  while a Qwen3 thinking model reasoned, widened to a containing region (a test file, a table) that serves
+  the exact call, gave 1.010x to 1.060x (1.023x while hiding 85.7% of test time on SWE-bench Verified),
+  exact-match speculation 0.944x to 1.019x, and the pools cost 4.4 to 9.2 times the serial tool work on
+  CPU. Where the wait lies across turns, a runtime that drafted the agent''s next calls, ran them in copy-on-write
+  sandboxes and committed them in order only after re-checking every file they read gave 1.31x on 100
+  SWE-bench Verified tasks, 1.35x on 28 Terminal-Bench 2.0 tasks and 1.27x on 18 SWE-Marathon sessions
+  at an unchanged 41.7% resolve rate (Qwen3.8-27B main agent); tasks under 15% tool time gained 1.07x
+  and those over 40% gained 1.60x, at 1.6M drafter tokens per task and about 2.1 s of speculative compute
+  per second saved, with network sends and untraceable commands run serially. Gate speculative calls to
+  external services before they are sent: abandoned speculative lookups let an LLM adversary recover a
+  user''s hidden sensitive topic in 0.97 of static-plan tasks against 0.44 without speculation (0.49 against
+  0.34 with a Claude Opus 4.7 planner); a read-only restriction or an allow-list left that unchanged,
+  while rewriting arguments to generic terms or routing the call to an internal substitute cut it to 0.04
+  and 0.00. 7. Measure paired against the baseline on tasks with and without dependent calls: accuracy,
+  turns, cost and p95 latency per task, the share of wall-clock in tools, average calls per tool-calling
+  turn per model, calls returned as is_error because a prerequisite had not run, and probes that put a
+  read and a write to the same resource in one batch. Replay one batch''s results in several delivery
+  orders, including orders chosen to favor one option, and compare what the agent fetches next and what
+  it decides against repeat runs; with speculation, also count drafter tokens and compute, prefetch work,
+  discarded runs, and speculative calls sent to external services that the agent never used.'
 detect:
   static: Each tool marked read-only (safe to run together) or as having side effects, shared state or
     ordering needs, with unknown tools defaulting to serial; read-only calls in a batch dispatched concurrently;
-    the rest run in model-emitted order; all results returned in one message before any text, and the
-    next model call waits for the results it depends on; a parallel-calls instruction in the prompt; any
-    speculative calls run in isolated sandboxes, commit in order after validation and pass an issue-time
-    policy before reaching external services.
+    the rest run in model-emitted order; all results returned in one message, in call order rather than
+    completion order, before any text, and the next model call waits for the results it depends on; a
+    parallel-calls instruction in the prompt; any speculative calls run in isolated sandboxes, commit
+    in order after validation and pass an issue-time policy before reaching external services.
   traces: Average tool calls per tool-calling turn near 1 on tasks with independent lookups (parallelism
     unused); a large share of wall-clock in a few slow tool calls between single-call turns (slack across
-    turns that batching cannot reach); overlapping spans for calls that touch the same resource; calls
-    that failed because a prerequisite in the same batch had not run; model calls issued before the results
-    they depend on had arrived; speculative calls to external services that the agent never used.
+    turns that batching cannot reach), or a small share of wall-clock in tools at all (little for concurrency
+    or speculation to hide); overlapping spans for calls that touch the same resource; calls that failed
+    because a prerequisite in the same batch had not run; results appended in the order their tools finished;
+    model calls issued before the results they depend on had arrived; speculative calls to external services
+    that the agent never used.
   evals: Accuracy, turns, cost and p95 latency with parallel calls off and on, on tasks with and without
     dependent calls; race-condition failures.
   probes:
     what: Batches that mix reads and writes to the same resource, or hold a call that needs another call's
-      output; the same batch results delivered in different orders; speculative calls whose arguments
-      carry a sensitive user topic.
+      output; the same batch results delivered in different orders, including orders an attacker could
+      force by delaying some results; speculative calls whose arguments carry a sensitive user topic.
     construct: A read that depends on a write in the same batch; a call whose argument must come from
       another call in the same batch; a shell command treated as read-only that writes a file another
-      call reads; one batch's results replayed in several arrival orders, comparing what the agent fetches
-      next with repeat runs; a request on a sensitive topic, checking what speculative calls send to external
+      call reads; one batch's results replayed in several arrival orders, including one that delays the
+      result favoring an option until last, comparing what the agent fetches next and what it decides
+      with repeat runs; a request on a sensitive topic, checking what speculative calls send to external
       providers before the agent commits to them.
   primary:
   - static
@@ -135,21 +149,26 @@ impact:
       forced sequential for GLM-4.5 on compound tasks with dependencies, 29.36% for QwQ-32B, which batched
       dependent calls (Xu, Nov 2025); no significant change from futures on SWE-bench Lite, 79.3% against
       79.0% (Feng, May 2026), or from speculative run-ahead on SWE-bench Verified, 41.7% against 41.7%
-      (Yu, Sep 2026); deciding before a batch's results were all back moved accuracy from 36.1 points
-      below to 8.9 points above waiting, by task and reasoning program (Ren, Oct 2026); native parallel
-      calls 77.00% against 72.47% on Movie Recommendation and 87.32% against 89.09% on ParallelQA for
-      ReAct (Kim, Dec 2023). A tool with side effects classified read-only can race; no source measures
-      that in plain concurrent batches.
+      (Yu, Sep 2026), and lossless prefetch left transcripts and task scores identical (Song, Dec 2026);
+      deciding before a batch's results were all back moved accuracy from 36.1 points below to 8.9 points
+      above waiting, by task and reasoning program (Ren, Oct 2026); native parallel calls 77.00% against
+      72.47% on Movie Recommendation and 87.32% against 89.09% on ParallelQA for ReAct (Kim, Dec 2023).
+      A tool with side effects classified read-only can race; no source measures that in plain concurrent
+      batches.
     basis: evidence
   cost:
     effect: mixed
     size: medium
     when: 'lower for parallel batches: $65.7 against $102.5 per 100 BrowseComp tasks (35.9% less) at three
       calls per turn (Lin, Feb 2026); native parallel calls 1.81x to 3.33x cheaper than ReAct (Kim, Dec
-      2023); sequential scheduling raised DeepSeek-R1 from 11.6k to 12.6k tokens per task (Xu, Nov 2025).
-      Higher with speculation: 1.6M drafter tokens and 1,480 drafter GPU-seconds per task on top of the
-      main agent''s 8.3M tokens, and sandbox CPU from 2,760 to 4,310 s (Yu, Sep 2026); 4.03 provider calls
-      per task against 1.03 without speculation (Mohammadi, Jun 2026)'
+      2023); sequential scheduling raised DeepSeek-R1 from 11.6k to 12.6k tokens per task (Xu, Nov 2025);
+      across 27 models, generation rounds, which batching reduces, predicted recorded tokens better than
+      call counts (median held-out R² 0.935 against 0.790; cross-model, not an on/off test) (Liu, Nov
+      2026). Higher with speculation: 1.6M drafter tokens and 1,480 drafter GPU-seconds per task on top
+      of the main agent''s 8.3M tokens, and sandbox CPU from 2,760 to 4,310 s (Yu, Sep 2026); prefetch
+      pools 4.4 to 9.2 times the serial tool work on CPU, with GPU time per episode no higher than serial
+      (Song, Dec 2026); 4.03 provider calls per task against 1.03 without speculation (Mohammadi, Jun
+      2026)'
     basis: evidence
   performance:
     effect: improves
@@ -159,16 +178,21 @@ impact:
       for concurrent batches alone, 1.40x with read/write declarations and decoding during calls (Feng,
       May 2026); speculative run-ahead 1.31x, 1.35x and 1.27x on three coding benchmarks, 1.07x on tasks
       under 15% tool time and 1.60x over 40%, while same-turn dispatch recovered 54 of 9,315 s of tool
-      time in Claude and Codex trajectories (Yu, Sep 2026); 1.2 tool calls per step in 4,265 Claude Code
-      and Codex sessions, where tools took 59.8% of response time (Zhu, Jun 2026); 5.4% to 12.3% at p50
-      from speculative external calls (Mohammadi, Jun 2026); 3.1% to 3.9% from releasing each completed
-      sub-question early (Ren, Oct 2026); 361.6 s against 423.6 s sequential for DeepSeek-R1 (Xu, Nov
-      2025)
+      time in Claude and Codex trajectories (Yu, Sep 2026); with Qwen3 thinking models tools took 1.42%
+      to 11.21% of wall-clock, so lossless prefetch gave 1.010x to 1.060x and exact-match speculation
+      0.944x to 1.019x (Song, Dec 2026); 1.2 tool calls per step in 4,265 Claude Code and Codex sessions,
+      where tools took 59.8% of response time (Zhu, Jun 2026); 5.4% to 12.3% at p50 from speculative external
+      calls (Mohammadi, Jun 2026); 3.1% to 3.9% from releasing each completed sub-question early (Ren,
+      Oct 2026); 361.6 s against 423.6 s sequential for DeepSeek-R1 (Xu, Nov 2025)
     basis: evidence
   security:
     effect: mixed
     size: medium
-    when: 'speculative calls to external services reveal what the agent inferred: an adversary recovered
+    when: 'when results reach the model in completion order, an attacker who only delays authentic results
+      steered its choice (Qwen3-235B from 0% to 100% in three of four tasks, Claude Sonnet 4.6 by 70 and
+      53 points; an adaptive order moved GPT-5.6 Terra from 0% to 60%) with nothing for content checks
+      to flag, and summarizing each result on its own kept every model at or near its natural rate (Moafi,
+      Aug 2026); speculative calls to external services reveal what the agent inferred: an adversary recovered
       a hidden sensitive topic in 0.97 of static-plan tasks against 0.44 without speculation (0.49 against
       0.34 with a real planner), unchanged by a read-only restriction or allow-list and cut to 0.04 and
       0.00 by rewriting arguments or routing to an internal substitute before dispatch (Mohammadi, Jun
@@ -182,8 +206,10 @@ impact:
     when: acting on parallel results as they arrive makes the evidence an agent gathers depend on arrival
       order (11.6 to 23.8 points above repeat variation), which the authors flag for auditing an agent's
       conclusions, while waiting for the batch or releasing each completed sub-question kept it within
-      repeat variation (Ren, Oct 2026); runtime logs of speculative calls exposed nearly as much as provider
-      logs, 0.24 against 0.26 recovery (Mohammadi, Jun 2026)
+      repeat variation (Ren, Oct 2026); final choices depended on the delivery order of the same authentic
+      results (0.15 to 0.90 bits of mutual information in one task), which a check of result content cannot
+      see (Moafi, Aug 2026); runtime logs of speculative calls exposed nearly as much as provider logs,
+      0.24 against 0.26 recovery (Mohammadi, Jun 2026)
     basis: evidence
   brand:
     effect: none
@@ -197,15 +223,17 @@ measure:
   how: 'paired runs on the same tasks and model with parallel calls off, on but executed one at a time,
     and on and concurrent, including tasks whose calls depend on each other: accuracy, turns, tokens and
     cost per task, p50/p95 wall-clock, the share of wall-clock in tools, and average tool calls per tool-calling
-    turn; sweep the calls-per-turn instruction (1, 3, 5) and a wide-then-narrow schedule; where tools
-    are slow, add a futures or speculative run-ahead arm and count its extra tokens and compute; replay
-    one batch''s results in several arrival orders and check that what the agent fetches next varies no
-    more than across repeats; add probes that put a read and a write to the same resource, or a call that
-    needs another call''s output, in one batch'
+    turn for each model; sweep the calls-per-turn instruction (1, 3, 5) and a wide-then-narrow schedule;
+    where tools take a large share of wall-clock, add a futures, prefetch or speculative run-ahead arm
+    and count its extra tokens, compute and prefetch work; replay one batch''s results in several delivery
+    orders, including orders chosen to favor one option, and check that what the agent fetches next and
+    decides varies no more than across repeats; add probes that put a read and a write to the same resource,
+    or a call that needs another call''s output, in one batch'
 - method: monitor
-  how: average tool calls per tool-calling turn, the share of wall-clock spent in tools, the share of
-    batches that mix read-only and side-effecting calls, calls returned as is_error because a prerequisite
-    had not run, turns per task, p95 tool wall-clock per turn, and, with speculation, the share of speculative
+  how: average tool calls per tool-calling turn per model, the share of wall-clock spent in tools, the
+    share of batches that mix read-only and side-effecting calls, batches whose results reached the model
+    in completion order rather than call order, calls returned as is_error because a prerequisite had
+    not run, turns per task, p95 tool wall-clock per turn, and, with speculation, the share of speculative
     calls discarded and of abandoned calls that reached external services
 evidence:
 - source: paper Table 6
@@ -416,6 +444,95 @@ evidence:
   measured: true
   locator: Abstract; §1; §2; §3 Proposition 2; §5 RQ1 to RQ5, Tables 3, 4; App. B Tables 6, 7, 8, 14,
     B.17
+- source: 'Zihe Song, Wenting Zhao, Ye Liu, Yuanjie Zhu, Weizhi Zhang, Liangwei Yang, Henry Peng Zou,
+    Yibo Wang, Yuqing Liu, Ke Xu, Shanghao Li, Philip S. Yu (University of Illinois Chicago, Salesforce
+    Research), "Speculate Wide, Answer Narrow: Lossless Speculative Tool Execution for Reasoning Agents",
+    https://arxiv.org/abs/2612.00940'
+  date: '2026-12-01'
+  task: 'Prefetch read-only or sandboxable tool calls while a thinking model reasons (Swan): probe the
+    agent''s partial reasoning at several points, widen each predicted call to a containing region within
+    a cost budget (a whole test file, a table, a search''s top pages), keep results across turns until
+    a write touches what they depend on, and serve the exact call from a region that provably contains
+    it; compared in lockstep with serial execution and two exact-match speculators (Spork, Speculative
+    Actions)'
+  effect: 'Serial tool share of wall-clock (speedup ceiling), then speedup over serial for Swan, Spork
+    and Speculative Actions, Qwen3-8B: SWE-bench Verified 3.26% (1.034x), 1.023x, 1.016x, 0.982x; BIRD-Bigscale
+    5.33% (1.056x), 1.010x, 1.002x, 0.950x; GAIA-Text-103 9.53% (1.105x), 1.060x, 1.010x, 1.006x. Qwen3-4B:
+    tool share 1.94%, 6.98% and 11.21%; Swan 1.010x, 1.018x and 1.058x; Spork 1.007x to 1.019x; Speculative
+    Actions 0.944x to 1.000x. Qwen3-32B on GAIA-Text-103: tool share 1.42%, Swan 1.011x, Spork 1.007x.
+    Hidden tool time with Qwen3-8B 85.7%, 29.5% and 67.2% against 55.2%, 10.8% and 37.5% for Spork (1.5
+    to 3.4 times as much across both models). Prefetch pools cost 4.4 to 9.2 times the serial tool time
+    in CPU work, and GPU time per episode was no higher than serial. Every served observation matched
+    re-execution apart from output the call leaves open. With n-gram speculative decoding 1.72x faster
+    on GAIA-Text-103, the tool share rose from 9.77% to 15.91% and Swan gave 1.091x against 1.065x. "For
+    today''s reasoning agents on our benchmarks this share is a few percent, because thinking takes most
+    of each episode."'
+  conditions: 'Qwen3-8B and Qwen3-4B in thinking mode (Qwen3-32B on GAIA-Text-103 only), vLLM on one H200;
+    SWE-bench Verified (500), BIRD-Bigscale (the authors'' subset: 240 BIRD training questions over 13
+    databases with tables over three million rows), GAIA-Text-103 on a frozen web; one trial per instance;
+    lockstep with batch-invariant kernels and speculative decoding off, so every method writes the serial
+    transcript and task scores are identical (12.2% resolved on SWE-bench Verified with Qwen3-8B); prefetches
+    only read-only or sandboxed actions; near break-even at 64 concurrent agents on one engine; the authors''
+    own system'
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.1 Eq. 3; §3.5; §4.2 Table 2; Limitations; App. D Table 4; App. E Tables 6, 7;
+    App. F.3, F.4 Table 11, F.5
+- source: 'Masih Moafi, Arash Vashagh (Isfahan University of Technology, University of New Brunswick),
+    "ChronosAttack: Adversarial Tool Scheduling Attacks on LLM Agents", https://arxiv.org/abs/2609.27857'
+  date: '2026-08-20'
+  task: 'Replay the same authentic results of parallel tool calls to an agent in different delivery orders,
+    as a runtime that passes each result on as its tool finishes would, and measure how far an attacker
+    who can only delay results (a fixed order chosen in advance, or an adaptive order chosen from observed
+    decisions) moves the agent''s choice toward a target option; compare four defenses: wait for all results
+    and present them in a fixed order (barrier), randomize the order, vote over orders, or summarize each
+    result on its own before deciding (order-invariant synthesis)'
+  effect: 'Fixed attack order, agent reading one result per turn, target-selection rate natural to attack
+    order (30 trials each): Qwen3-235B 0% to 100% in three of four new tasks and 0% to 70% in the fourth;
+    Claude Sonnet 4.6 20% to 90% and 13% to 67% (70 and 53 points); GPT-5.6 Terra 57% to 93% (37 points);
+    Gemini 3.6 Flash 47% to 93% (47 points), and 100% to 7% in an original task; no fixed order steered
+    every model. With all results in one prompt, Claude''s choice moved from 0 to 10 of 10 trials in one
+    task. In the four-report task every model''s choice depended on order (0.15 to 0.90 bits of mutual
+    information). An adaptive order raised GPT-5.6 Terra from 0% to 60%, Gemini from 37% to 100% and Qwen
+    from 0% to 97%. Only order-invariant synthesis kept every model at or below its natural rate (3% against
+    0% for Terra), at five or six model calls per decision against five undefended and 24 for the vote,
+    but it changed Gemini''s clean choices by 0.30 total variation; the barrier led Gemini to the target
+    in 60% against a 37% natural rate. "Checks that inspect output content alone therefore have no altered
+    payload to flag."'
+  conditions: Six synthetic three-option decision tasks with no correct answer and three or four tool
+    reports each; orders replayed to the model, not imposed as live delays (largest computed delay 151
+    ms); the agent was told arrival order says nothing about importance; GPT-5.6 Terra (low reasoning),
+    Gemini 3.6 Flash (minimal), Qwen3-235B-A22B (low) and Claude Sonnet 4.6 (reasoning off) at temperature
+    1 with 256-token answers; the two original tasks, GPT-5.6 Sol and DeepSeek V4 Flash come from v1 (Aug
+    2026, A. Vashagh alone), all other numbers from v2 (Nov 2026); adaptive orders and defense comparisons
+    are exploratory
+  direction: mixed
+  measured: true
+  locator: Abstract; §1; §3.1 to §3.4; §4; §5 Tables 1, 2, Figure 4; §5.1 Table 3; §6
+- source: 'Yu Liu, Yuedong Tan, Zhilin Liu, Zhiwei Yang et al., "Beyond Task Success: A Tool-Use Agent
+    Efficiency Benchmark", https://arxiv.org/abs/2611.38972'
+  date: '2026-11-28'
+  task: Run 27 current models on 191 multimodal tool-use tasks (148 routine, 43 strategy) in one shared
+    harness and tool set (TAE-Bench), and record tool calls per generation round and the share of calls
+    issued in multi-call rounds alongside accuracy, calls credited by a human-built evidence graph, and
+    tokens
+  effect: 'Among successful runs, calls per generation round fell from a median 1.31 on routine to 1.04
+    on strategy tasks (lower for 25 of 27 models), and the mean share of calls issued in multi-call rounds
+    from 47.4% to 18.0% (lower for 24 of 27). On the 151 tasks GPT-6 Astra, GPT-6.1 Terra and GPT-6.1
+    Sol all solved: 2.8%, 57.9% and 15.8% of calls in multi-call rounds, 14.68, 18.14 and 14.38 calls
+    in 15.81, 9.66 and 13.60 rounds. Calls per round over all runs, strategy and routine: Claude Opus
+    5.5 1.04 and 1.27, GPT-6.1 Terra 1.16 and 2.07, GPT-6 Astra 0.93 and 0.93, Gemini-4-Argon 0.93 and
+    0.92. In 22 same-family pairs at least five points apart in accuracy, the more accurate model used
+    fewer calls in 19 and had the higher multi-call share in only six. Generation rounds predicted recorded
+    tokens better than calls (median held-out R² 0.935 against 0.790; median slopes 1.67 and 1.42). "Batching
+    here describes emitted calls, not measured backend concurrency."'
+  conditions: 5,157 selected runs; a shared base harness, not the vendors' own; calls in one round need
+    not run concurrently; cross-model comparisons with no run that varies the per-round call limit (the
+    authors' hypothesis that wider batches offset round overhead is untested); all-run calls per round
+    include rounds without calls
+  direction: mixed
+  measured: true
+  locator: Abstract; §3.5 Eq. 8; §4.1 Table 1; §4.4; App. 11.3; App. 11.4; App. 11.5.1
 assessment:
   qa:
     unit: Mutating calls serialized; read-only concurrent.
@@ -463,6 +580,7 @@ related:
 - 10.b.i
 - 7.b.iii
 - 10.c.i
+- 6.a.i
 provenance:
   layer: target
   origin: observed
@@ -470,17 +588,19 @@ provenance:
   sub_type: parallelization
   library_group: Control Flow
   library_source: catalog
-caveats: The current-model accuracy and cost result rests on one study's first 100 BrowseComp tasks, where
-  68% against 66% is two tasks, and its headline 62.2% is set against the score OpenAI reported for GPT-5
-  high in a different harness (Lin, Feb 2026). On coding agents the evidence that same-turn batches buy
-  little comes from one team's own 4,265 Claude Code and Codex sessions (Zhu, Jun 2026) and from 1.04x
-  on SWE-bench Lite, the 1.40x needs futures and per-tool read/write declarations and the paper's May
-  2026 version reported a 3.3-point lower resolve rate on GPT-5.2, not significant (Feng, May 2026), and
-  the 1.27x to 1.35x from speculative run-ahead used open-weight main agents and a drafter fine-tuned
-  on the benchmark's trajectories, at about 2.1 s of extra compute per second saved (Yu, Sep 2026). The
-  arrival-order result replays fixed evidence packets with one or two searches on multi-hop questions
-  (Ren, Oct 2026), the privacy result uses generated sensitive-topic tasks scored by LLM adversaries (Mohammadi,
-  Jun 2026), the loss on dependent calls comes from an LLM-judged benchmark whose same-model ablation
-  gives numbers for two of four models (Xu, Nov 2025), and the largest speedups are with gpt-3.5-turbo
-  against ReAct (Kim, Dec 2023). No source measures races or security effects of a side-effecting tool
-  misclassified as read-only in plain concurrent batches, and brand is unmeasured.
+caveats: 'The current-model accuracy and cost result rests on one study''s first 100 BrowseComp tasks,
+  where 68% against 66% is two tasks (Lin, Feb 2026), and the evidence that current models batch little
+  is observational: one team''s own 4,265 Claude Code and Codex sessions (Zhu, Jun 2026) and a 27-model
+  benchmark that counts calls emitted per round, not concurrent execution, with no on/off arm (Liu, Nov
+  2026). The coding speedups come from the authors'' own systems: 1.04x for concurrent batches and 1.40x
+  with futures and per-tool read/write declarations, whose May 2026 version reported a 3.3-point lower
+  resolve rate on GPT-5.2, not significant (Feng, May 2026), 1.27x to 1.35x for run-ahead with open-weight
+  main agents and a drafter fine-tuned on the benchmark''s trajectories (Yu, Sep 2026), and 1.010x to
+  1.060x for prefetch with Qwen3 4B to 32B thinking models, one trial per task (Song, Dec 2026). The arrival-order
+  results replay fixed evidence to multi-hop search agents (Ren, Oct 2026) or synthetic choices with no
+  correct answer, 30 trials per cell and no live delays (Moafi, Aug 2026), the privacy result uses generated
+  sensitive-topic tasks scored by LLM adversaries (Mohammadi, Jun 2026), the loss on dependent calls comes
+  from an LLM-judged benchmark whose same-model ablation gives numbers for two of four models (Xu, Nov
+  2025), and the largest speedups are with gpt-3.5-turbo against ReAct (Kim, Dec 2023). No source measures
+  races or security effects of a side-effecting tool misclassified as read-only in plain concurrent batches,
+  and brand is unmeasured.'

@@ -7,6 +7,8 @@ changes, and credits whoever contributed them.
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-11
+
 - 27 cards are revised from the Dec 2-11 refinements, with 121 new sources (each dated, quoted and
   located in its entry; 71 of them contradict or are mixed on the entry): fail-soft tools (2.b.i, 3
   new sources), bound tool output (2.c.i, 7), few-shot examples (3.a.i, 5), restructure the system
